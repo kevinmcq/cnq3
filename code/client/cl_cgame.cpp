@@ -698,7 +698,7 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 
 	case CG_EXT_NDP_STARTVIDEO:
 		Cvar_Set( cl_aviFrameRate->name, va( "%d", (int)args[2] ) );
-		return CL_OpenAVIForWriting( va( "videos/%s", (const char*)VMA(1) ), qfalse );
+		return CL_OpenAVIForWriting( VMA(1) );
 
 	case CG_EXT_NDP_STOPVIDEO:
 		CL_CloseAVI();

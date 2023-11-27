@@ -4,6 +4,16 @@ See the end of this file for known issues.
 
 DD Mmm YY - 1.54
 
+add: FFmpeg piping support for compression of audio/video captures
+  cl_ffmpeg <0|1> (default: 0) uses FFmpeg instead of writing raw .avi files
+  cl_ffmpegCommand <string> are the FFmpeg command-line options for the output file
+  cl_ffmpegExePath <string> (default: "ffmpeg") is the path of the FFmpeg executable to use
+    note that the path cannot contain spaces on Windows
+  cl_ffmpegOutPath <string> (default: "") is the video output directory
+    leave empty to write to cpma/videos as with .avi files
+  cl_ffmpegOutExt <string> (default: "mp4") is the output file extension
+  cl_ffmpegLog <0|1> (default: 0) enables the creation of 1 log file per capture
+
 add: togglegui and toggleguiinput to toggle (the mouse input of) the built-in GUI system
 
 add: key binds starting with "keycatchgui" always take precedence over everything else
