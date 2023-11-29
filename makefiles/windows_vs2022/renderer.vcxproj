@@ -130,6 +130,7 @@
     <ClCompile Include="..\..\code\renderer\grp_imgui.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_mip_gen.cpp" />
+    <ClCompile Include="..\..\code\renderer\grp_nuklear.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_post.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_smaa.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_ui.cpp" />
@@ -150,6 +151,7 @@
     <ClCompile Include="..\..\code\renderer\tr_mesh.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_model.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_noise.cpp" />
+    <ClCompile Include="..\..\code\renderer\tr_nuklear.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_renderdoc.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_scene.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_shade_calc.cpp" />
@@ -181,6 +183,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\hlsl\mip_3.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\hlsl\nuklear.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\hlsl\post_gamma.hlsl">

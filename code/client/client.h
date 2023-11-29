@@ -290,6 +290,9 @@ typedef struct {
 	// extension: forward input to cgame regardless of keycatcher state?
 	int			cgameForwardInput;	// 1=mouse, 2=keys (note: we don't forward the escape key)
 
+	// extension: forward char events to cgame the same way it's done for ui
+	qbool		cgameCharEvents;
+
 	int			framecount;
 	int			frametime;			// msec since last frame
 
