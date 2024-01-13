@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -28,25 +28,25 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "../client/cl_imgui.h"
 namespace zpp
 {
-#include "hlsl/depth_pre_pass_vs.h"
-#include "hlsl/depth_pre_pass_ps.h"
+#include "compshaders/grp/depth_pre_pass_vs.h"
+#include "compshaders/grp/depth_pre_pass_ps.h"
 }
 namespace fog
 {
-#include "hlsl/fog_vs.h"
+#include "compshaders/grp/fog_vs.h"
 }
 namespace fog_inside
 {
-#include "hlsl/fog_inside_ps.h"
+#include "compshaders/grp/fog_inside_ps.h"
 }
 namespace fog_outside
 {
-#include "hlsl/fog_outside_ps.h"
+#include "compshaders/grp/fog_outside_ps.h"
 }
 namespace dyn_light
 {
-#include "hlsl/dynamic_light_vs.h"
-#include "hlsl/dynamic_light_ps.h"
+#include "compshaders/grp/dynamic_light_vs.h"
+#include "compshaders/grp/dynamic_light_ps.h"
 }
 
 
@@ -126,40 +126,6 @@ static bool HasStaticGeo(int staticGeoChunk, const shader_t* shader)
 		staticGeoChunk < ARRAY_LEN(grp.world.statChunks);
 }
 
-static void UpdateEntityData(bool& depthHack, int entityNum, double originalTime)
-{
-	depthHack = false;
-
-	if(entityNum != ENTITYNUM_WORLD)
-	{
-		backEnd.currentEntity = &backEnd.refdef.entities[entityNum];
-		if(backEnd.currentEntity->intShaderTime)
-			backEnd.refdef.floatTime = originalTime - (double)backEnd.currentEntity->e.shaderTime.iShaderTime / 1000.0;
-		else
-			backEnd.refdef.floatTime = originalTime - backEnd.currentEntity->e.shaderTime.fShaderTime;
-		// we have to reset the shaderTime as well otherwise image animations start
-		// from the wrong frame
-		tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;
-
-		// set up the transformation matrix
-		R_RotateForEntity(backEnd.currentEntity, &backEnd.viewParms, &backEnd.orient);
-
-		if(backEnd.currentEntity->e.renderfx & RF_DEPTHHACK)
-		{
-			depthHack = true;
-		}
-	}
-	else
-	{
-		backEnd.currentEntity = &tr.worldEntity;
-		backEnd.refdef.floatTime = originalTime;
-		backEnd.orient = backEnd.viewParms.world;
-		// we have to reset the shaderTime as well otherwise image animations on
-		// the world (like water) continue with the wrong frame
-		tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;
-	}
-}
-
 static int GetDynamicLightPipelineIndex(cullType_t cullType, qbool polygonOffset, qbool depthTestEquals)
 {
 	return (int)cullType + CT_COUNT * (int)polygonOffset + CT_COUNT * 2 * (int)depthTestEquals;
@@ -168,7 +134,7 @@ static int GetDynamicLightPipelineIndex(cullType_t cullType, qbool polygonOffset
 
 void World::Init()
 {
-	if(grp.firstInit)
+	if(srp.firstInit)
 	{
 		fogDescriptorTable = RHI_MAKE_NULL_HANDLE();
 	}
@@ -192,7 +158,7 @@ void World::Init()
 		}
 	}
 
-	if(grp.firstInit)
+	if(srp.firstInit)
 	{
 		//
 		// depth pre-pass
@@ -314,23 +280,6 @@ void World::Init()
 		}
 
 		//
-		// shader trace
-		//
-		{
-			BufferDesc desc("shader trace opaque", 2 * sizeof(uint32_t), ResourceStates::UnorderedAccessBit);
-			traceRenderBuffer = CreateBuffer(desc);
-
-			DescriptorTableUpdate update;
-			update.SetRWBuffers(1, &traceRenderBuffer, MAX_DRAWIMAGES * 2);
-			UpdateDescriptorTable(grp.descriptorTable, update);
-		}
-		{
-			BufferDesc desc("shader trace opaque readback", 2 * sizeof(uint32_t), ResourceStates::Common);
-			desc.memoryUsage = MemoryUsage::Readback;
-			traceReadbackBuffer = CreateBuffer(desc);
-		}
-
-		//
 		// dynamic lights
 		//
 		{
@@ -425,34 +374,11 @@ void World::BeginFrame()
 
 void World::EndFrame()
 {
-	tr.tracedWorldShaderIndex = -1;
-	if(tr.traceWorldShader && tr.world != NULL)
-	{
-		// schedule a GPU -> CPU transfer
-		{
-			BufferBarrier barrier(traceRenderBuffer, ResourceStates::CopySourceBit);
-			CmdBarrier(0, NULL, 1, &barrier);
-		}
-		CmdCopyBuffer(traceReadbackBuffer, traceRenderBuffer);
-		{
-			BufferBarrier barrier(traceRenderBuffer, ResourceStates::UnorderedAccessBit);
-			CmdBarrier(0, NULL, 1, &barrier);
-		}
-
-		// grab last frame's result
-		uint32_t* shaderIndices = (uint32_t*)MapBuffer(traceReadbackBuffer);
-		const uint32_t shaderIndex = shaderIndices[RHI::GetFrameIndex() ^ 1];
-		UnmapBuffer(traceReadbackBuffer);
-		if(shaderIndex < (uint32_t)tr.numShaders)
-		{
-			tr.tracedWorldShaderIndex = (int)shaderIndex;
-		}
-	}
 }
 
 void World::Begin()
 {
-	grp.renderMode = RenderMode::World;
+	srp.renderMode = RenderMode::World;
 
 	if(backEnd.viewParms.isPortal)
 	{
@@ -495,7 +421,7 @@ void World::Begin()
 
 void World::End()
 {
-	grp.renderMode = RenderMode::None;
+	srp.renderMode = RenderMode::None;
 }
 
 void World::DrawPrePass(const drawSceneViewCommand_t& cmd)

@@ -65,21 +65,55 @@ add: r_shadingRate <0 to 6> (default: 0) sets the variable-rate shading (VRS) mo
   prefer horizontal subsampling as many maps have textures with thin horizontal lines
   which become an aliased mess when vertically subsampled
 
+add: Cinematic Rendering Pipeline CVars
+  depth of field:
+    crp_dof <0|1|2> (default: 1) selects the depth of field mode
+      0 - disabled
+      1 - scatter-as-gather
+      2 - accumulation
+    crp_dof_overlay <0|1|2> (default: 0) draws a debug overlay mode
+      0 - disabled
+      1 - colorized blur
+      2 - focus plane
+    crp_dof_blades <0 to 16> (default: 6) is the aperture's blade count
+      set to less than 3 for a disk shape
+    crp_dof_angle <0 to 360> (default: 20) is the aperture's angle, in degrees
+  scatter-as-gather depth of field (fast, doesn't handle transparency properly):
+    crp_gatherDof_focusNearDist <1 to 2048> (default: 192) is the near-field's focus distance
+    crp_gatherDof_focusNearRange <1 to 2048> (default: 256) is the near-field's focus range
+    crp_gatherDof_focusFarDist <1 to 2048> (default: 512) is the far-field's focus distance
+    crp_gatherDof_focusFarRange <1 to 2048> (default: 384) is the far-field's focus range
+    crp_gatherDof_brightness <0 to 8> (default: 2) is the blur brightness' weight
+  accumulation depth of field (extremely slow, looks perfect with enough samples):
+    crp_accumDof_focusDist <2 to 2048> (default: 256) is the focus distance
+    crp_accumDof_radius <0.001 to 20> (default: 0.1) is the aperture radius in world units
+    crp_accumDof_samples <1 to 12> (default: 2) is per-axis sampling density
+      density N means (2N + 1)^2 scene renders in total, so be careful or you'll trigger TDR
+    crp_accumDof_preview <0|1|2> (default: 0) selects the real-time preview mode
+      0 - disabled
+      1 - 1/4 pixel count, 9 samples total
+      2 - 1/16 pixel count, 25 samples total
+
 chg: dropped 32-bit support
 
 chg: dropped Linux/FreeBSD client
 
 chg: Windows support is limited to 10 and 11
 
-chg: much improved rendering:
-  - removed all Direct3D 11 and OpenGL code
-  - rendering with Direct3D 12 (improved performance and better worst case input latency)
+chg: reworked renderer with 2 new rendering pipelines
+  - removed all the Direct3D 11 and OpenGL code, now using Direct3D 12
   - much improved input latency when V-Sync is enabled
-  - improved frame-time consistency
-  - surfaces are sorted and rendered more efficiently
+  - improved frame-time consistency ("frame pacing")
   - fog handling has been completely overhauled (faster, simpler, decoupled from surfaces)
   - MSAA and alpha-to-coverage have been removed
-  - added SMAA for anti-aliasing (gamma-corrected and not applied to UI for best results)
+  - Gameplay Rendering Pipeline (GRP)
+    - improved performance and better worst case input latency
+    - added SMAA for anti-aliasing (gamma-corrected and not applied to UI for best results)
+    - added VRS (Variable Rate Shading) support
+  - Cinematic Rendering Pipeline (CRP)
+    - order-independent transparency
+    - depth of field (scatter-as-gather or accumulation)
+    - all corresponding CVars have the "crp_" prefix
 
 chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCoverage, r_alphaToCoverageMipBoost
   removed r_d3d11_syncOffsets, r_d3d11_presentMode, r_gl3_geoStream, r_ignoreGLErrors, r_finish, r_khr_debug

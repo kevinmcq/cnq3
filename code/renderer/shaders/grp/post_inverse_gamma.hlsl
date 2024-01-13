@@ -18,28 +18,54 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// mip-map generation: gamma-space to linear-space transform
+// post-processing: moves from gamma to linear space
 
+
+struct VOut
+{
+	float4 position : SV_Position;
+	float2 texCoords : TEXCOORD0;
+};
+
+
+#if VERTEX_SHADER
+
+VOut vs(uint id : SV_VertexID)
+{
+	VOut output;
+	output.position.x = (float)(id / 2) * 4.0 - 1.0;
+	output.position.y = (float)(id % 2) * 4.0 - 1.0;
+	output.position.z = 0.0;
+	output.position.w = 1.0;
+	output.texCoords.x = (float)(id / 2) * 2.0;
+	output.texCoords.y = 1.0 - (float)(id % 2) * 2.0;
+
+	return output;
+}
+
+#endif
+
+
+#if PIXEL_SHADER
+
+// X3571: pow(f, e) won't work if f is negative
+#pragma warning(disable : 3571)
 
 cbuffer RootConstants
 {
 	float gamma;
-}
+	float invBrightness;
+};
 
-RWTexture2D<float4> src : register(u2);
-RWTexture2D<float4> dst : register(u0);
+Texture2D texture0 : register(t0);
+SamplerState sampler0 : register(s0);
 
-[numthreads(8, 8, 1)]
-void cs(uint3 id : SV_DispatchThreadID)
+float4 ps(VOut input) : SV_Target
 {
-	// @TODO: is this actually required?
-	uint w, h;
-	dst.GetDimensions(w, h);
-	if(any(id.xy >= uint2(w, h)))
-	{
-		return;
-	}
+	float3 base = texture0.Sample(sampler0, input.texCoords).rgb;
+	float3 linearSpace = pow(base * invBrightness, gamma);
 
-	float4 v = src[id.xy];
-	dst[id.xy] = float4(pow(v.xyz, gamma), v.a);
+	return float4(linearSpace, 1.0);
 }
+
+#endif

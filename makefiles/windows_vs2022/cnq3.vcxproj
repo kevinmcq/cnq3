@@ -201,16 +201,18 @@ copy "..\..\.bin\release\cnq3.pdb" "$(QUAKE3DIR)"</Command>
     <ClInclude Include="..\..\code\qcommon\vm_local.h" />
     <ClInclude Include="..\..\code\qcommon\vm_shim.h" />
     <ClInclude Include="..\..\code\renderer\D3D12MemAlloc.h" />
+    <ClInclude Include="..\..\code\renderer\crp_local.h" />
     <ClInclude Include="..\..\code\renderer\grp_local.h" />
+    <ClInclude Include="..\..\code\renderer\grp_uber_shaders.h" />
     <ClInclude Include="..\..\code\renderer\rhi_local.h" />
     <ClInclude Include="..\..\code\renderer\rhi_public.h" />
     <ClInclude Include="..\..\code\renderer\smaa_area_texture.h" />
     <ClInclude Include="..\..\code\renderer\smaa_search_texture.h" />
+    <ClInclude Include="..\..\code\renderer\srp_local.h" />
     <ClInclude Include="..\..\code\renderer\stb_image.h" />
     <ClInclude Include="..\..\code\renderer\tr_help.h" />
     <ClInclude Include="..\..\code\renderer\tr_local.h" />
     <ClInclude Include="..\..\code\renderer\tr_public.h" />
-    <ClInclude Include="..\..\code\renderer\uber_shaders.h" />
     <ClInclude Include="..\..\code\server\server.h" />
     <ClInclude Include="..\..\code\win32\resource.h" />
     <ClInclude Include="..\..\code\win32\win_help.h" />
@@ -289,6 +291,9 @@ copy "..\..\.bin\release\cnq3.pdb" "$(QUAKE3DIR)"</Command>
     <ClCompile Include="..\..\code\win32\win_snd.cpp" />
     <ClCompile Include="..\..\code\win32\win_syscon.cpp" />
     <ClCompile Include="..\..\code\win32\win_wndproc.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\premake5.lua" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="botlib.vcxproj">

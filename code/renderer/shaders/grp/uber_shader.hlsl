@@ -165,6 +165,8 @@ VOut vs(VIn input)
 
 #if USE_INCLUDES
 #include "shared.hlsli"
+#include "../common/state_bits.h.hlsli"
+#include "../common/blend.hlsli"
 #endif
 
 cbuffer RootConstants
@@ -190,86 +192,6 @@ cbuffer RootConstants
 Texture2D textures2D[4096] : register(t0);
 SamplerState samplers[96] : register(s0);
 RWByteAddressBuffer shaderIndexBuffer : register(u0);
-
-#define GLS_SRCBLEND_ZERO						0x00000001
-#define GLS_SRCBLEND_ONE						0x00000002
-#define GLS_SRCBLEND_DST_COLOR					0x00000003
-#define GLS_SRCBLEND_ONE_MINUS_DST_COLOR		0x00000004
-#define GLS_SRCBLEND_SRC_ALPHA					0x00000005
-#define GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA		0x00000006
-#define GLS_SRCBLEND_DST_ALPHA					0x00000007
-#define GLS_SRCBLEND_ONE_MINUS_DST_ALPHA		0x00000008
-#define GLS_SRCBLEND_ALPHA_SATURATE				0x00000009
-#define		GLS_SRCBLEND_BITS					0x0000000f
-
-#define GLS_DSTBLEND_ZERO						0x00000010
-#define GLS_DSTBLEND_ONE						0x00000020
-#define GLS_DSTBLEND_SRC_COLOR					0x00000030
-#define GLS_DSTBLEND_ONE_MINUS_SRC_COLOR		0x00000040
-#define GLS_DSTBLEND_SRC_ALPHA					0x00000050
-#define GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA		0x00000060
-#define GLS_DSTBLEND_DST_ALPHA					0x00000070
-#define GLS_DSTBLEND_ONE_MINUS_DST_ALPHA		0x00000080
-#define		GLS_DSTBLEND_BITS					0x000000f0
-
-#define GLS_ATEST_GT_0							0x10000000
-#define GLS_ATEST_LT_80							0x20000000
-#define GLS_ATEST_GE_80							0x40000000
-#define		GLS_ATEST_BITS						0x70000000
-
-float4 BlendSource(float4 src, float4 dst, uint stateBits)
-{
-	if(stateBits == GLS_SRCBLEND_ZERO)
-		return float4(0.0, 0.0, 0.0, 0.0);
-	else if(stateBits == GLS_SRCBLEND_ONE)
-		return src;
-	else if(stateBits == GLS_SRCBLEND_DST_COLOR)
-		return src * dst;
-	else if(stateBits == GLS_SRCBLEND_ONE_MINUS_DST_COLOR)
-		return src * (float4(1.0, 1.0, 1.0, 1.0) - dst);
-	else if(stateBits == GLS_SRCBLEND_SRC_ALPHA)
-		return src * float4(src.a, src.a, src.a, 1.0);
-	else if(stateBits == GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA)
-		return src * float4(1.0 - src.a, 1.0 - src.a, 1.0 - src.a, 1.0);
-	else if(stateBits == GLS_SRCBLEND_DST_ALPHA)
-		return src * float4(dst.a, dst.a, dst.a, 1.0);
-	else if(stateBits == GLS_SRCBLEND_ONE_MINUS_DST_ALPHA)
-		return src * float4(1.0 - dst.a, 1.0 - dst.a, 1.0 - dst.a, 1.0);
-	else if(stateBits == GLS_SRCBLEND_ALPHA_SATURATE)
-		return src * float4(src.a, src.a, src.a, 1.0); // ?????????
-	else
-		return src;
-}
-
-float4 BlendDest(float4 src, float4 dst, uint stateBits)
-{
-	if(stateBits == GLS_DSTBLEND_ZERO)
-		return float4(0.0, 0.0, 0.0, 0.0);
-	else if(stateBits == GLS_DSTBLEND_ONE)
-		return dst;
-	else if(stateBits == GLS_DSTBLEND_SRC_COLOR)
-		return dst * src;
-	else if(stateBits == GLS_DSTBLEND_ONE_MINUS_SRC_COLOR)
-		return dst * float4(1.0 - src.r, 1.0 - src.g, 1.0 - src.b, 1.0 - src.a);
-	else if(stateBits == GLS_DSTBLEND_SRC_ALPHA)
-		return dst * float4(src.a, src.a, src.a, 1.0);
-	else if(stateBits == GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA)
-		return dst * float4(1.0 - src.a, 1.0 - src.a, 1.0 - src.a, 0.0);
-	else if(stateBits == GLS_DSTBLEND_DST_ALPHA)
-		return dst * float4(dst.a, dst.a, dst.a, 1.0);
-	else if(stateBits == GLS_DSTBLEND_ONE_MINUS_DST_ALPHA)
-		return dst * float4(1.0 - dst.a, 1.0 - dst.a, 1.0 - dst.a, 1.0);
-	else
-		return float4(0.0, 0.0, 0.0, 0.0);
-}
-
-float4 Blend(float4 src, float4 dst, uint stateBits)
-{
-	float4 srcOut = BlendSource(src, dst, stateBits & GLS_SRCBLEND_BITS);
-	float4 dstOut = BlendDest(src, dst, stateBits & GLS_DSTBLEND_BITS);
-
-	return srcOut + dstOut;
-}
 
 bool FailsAlphaTest(float alpha, uint stateBits)
 {

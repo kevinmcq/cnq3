@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -169,6 +169,7 @@ namespace RHI
 			R8_UNorm,
 			Depth24_Stencil8,
 			R10G10B10A2_UNorm,
+			R32_UInt,
 			Count
 		};
 	};
@@ -353,6 +354,11 @@ namespace RHI
 			name = name_;
 			rootSignature = rootSignature_;
 		}
+		explicit GraphicsPipelineDesc(const char* name_)
+		{
+			name = name_;
+			rootSignature = RHI_MAKE_NULL_HANDLE();
+		}
 
 		const char* name = NULL;
 		bool shortLifeTime = false;
@@ -433,6 +439,11 @@ namespace RHI
 		{
 			name = name_;
 			rootSignature = rootSignature_;
+		}
+		explicit ComputePipelineDesc(const char* name_)
+		{
+			name = name_;
+			rootSignature = RHI_MAKE_NULL_HANDLE();
 		}
 
 		const char* name = NULL;
@@ -677,7 +688,15 @@ namespace RHI
 		const ShaderMacro* macros = NULL;
 	};
 
-	bool Init(); // true when a full init happened (the device was created)
+	struct InitDesc
+	{
+		// HLSL 6.6 Dynamic Resources
+		// - all shader resources are exclusively used through ResourceDescriptorHeap and SamplerDescriptorHeap
+		// - all root signature and descriptor table functions are disabled
+		bool directDescriptorHeapIndexing = false;
+	};
+
+	bool Init(const InitDesc& desc); // true when a full init happened (the device was created)
 	void ShutDown(bool destroyWindow);
 
 	void BeginFrame();
@@ -721,6 +740,8 @@ namespace RHI
 	void CmdSetViewport(uint32_t x, uint32_t y, uint32_t w, uint32_t h, float minDepth = 0.0f, float maxDepth = 1.0f);
 	void CmdSetScissor(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 	void CmdSetRootConstants(HRootSignature rootSignature, ShaderStage::Id shaderType, const void* constants);
+	void CmdSetGraphicsRootConstants(uint32_t byteOffset, uint32_t byteCount, const void* constants);
+	void CmdSetComputeRootConstants(uint32_t byteOffset, uint32_t byteCount, const void* constants);
 	void CmdDraw(uint32_t vertexCount, uint32_t firstVertex);
 	void CmdDrawIndexed(uint32_t indexCount, uint32_t firstIndex, uint32_t firstVertex);
 	void CmdDispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ);
@@ -729,13 +750,22 @@ namespace RHI
 	void CmdBarrier(uint32_t texCount, const TextureBarrier* textures, uint32_t buffCount = 0, const BufferBarrier* buffers = NULL);
 	void CmdClearColorTarget(HTexture texture, const vec4_t clearColor, const Rect* rect = NULL);
 	void CmdClearDepthStencilTarget(HTexture texture, bool clearDepth, float depth, bool clearStencil = false, uint8_t stencil = 0, const Rect* rect = NULL);
-	void CmdClearTextureUAV(HTexture texture, HDescriptorTable descTable, uint32_t tableIndex, uint32_t mipIndex, const uint32_t* values);
+	void CmdClearTextureUAV(HTexture texture, uint32_t mipIndex, const uint32_t* values);
 	void CmdInsertDebugLabel(const char* name, float r = 1.0f, float g = 1.0f, float b = 1.0f);
 	void CmdBeginDebugLabel(const char* name, float r = 1.0f, float g = 1.0f, float b = 1.0f);
 	void CmdEndDebugLabel();
 	void CmdSetStencilReference(uint8_t stencilRef);
 	void CmdCopyBuffer(HBuffer dest, HBuffer source);
 	void CmdSetShadingRate(ShadingRate::Id shadingRate);
+
+	// only available when dynamic resources are enabled
+	uint32_t GetTextureIndexSRV(HTexture texture);
+	uint32_t GetTextureIndexUAV(HTexture texture, uint32_t mipIndex);
+	uint32_t GetBufferIndexSRV(HBuffer buffer);
+	uint32_t GetBufferIndexUAV(HBuffer buffer);
+	uint32_t GetBufferIndexCBV(HBuffer buffer);
+	uint32_t GetSamplerIndex(HSampler sampler);
+	void CmdBarrierUAV();
 
 	// the duration at index 0 is for the entire frame
 	uint32_t GetDurationCount();
@@ -755,6 +785,8 @@ namespace RHI
 	void EndTextureReadback();
 
 	void WaitUntilDeviceIsIdle();
+
+	void SubmitAndContinue();
 
 	const Handle HandleIndexBitCount = 16;
 	const Handle HandleIndexBitOffset = 0;

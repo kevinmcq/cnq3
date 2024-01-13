@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,13 +18,20 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// post-processing: moves from gamma to linear space
+// accumulation depth of field: accumulation pass
 
+
+#include "common.hlsli"
+
+
+cbuffer RootConstants
+{
+	uint textureIndex;
+};
 
 struct VOut
 {
 	float4 position : SV_Position;
-	float2 texCoords : TEXCOORD0;
 };
 
 
@@ -33,12 +40,7 @@ struct VOut
 VOut vs(uint id : SV_VertexID)
 {
 	VOut output;
-	output.position.x = (float)(id / 2) * 4.0 - 1.0;
-	output.position.y = (float)(id % 2) * 4.0 - 1.0;
-	output.position.z = 0.0;
-	output.position.w = 1.0;
-	output.texCoords.x = (float)(id / 2) * 2.0;
-	output.texCoords.y = 1.0 - (float)(id % 2) * 2.0;
+	output.position = FSTrianglePosFromVertexId(id);
 
 	return output;
 }
@@ -48,24 +50,16 @@ VOut vs(uint id : SV_VertexID)
 
 #if PIXEL_SHADER
 
-// X3571: pow(f, e) won't work if f is negative
-#pragma warning(disable : 3571)
-
-cbuffer RootConstants
-{
-	float gamma;
-	float invBrightness;
-};
-
-Texture2D texture0 : register(t0);
-SamplerState sampler0 : register(s0);
-
 float4 ps(VOut input) : SV_Target
 {
-	float3 base = texture0.Sample(sampler0, input.texCoords).rgb;
-	float3 linearSpace = pow(base * invBrightness, gamma);
+	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
 
-	return float4(linearSpace, 1.0f);
+	int2 tc = int2(input.position.xy);
+	float3 color = texture0.Load(int3(tc.x, tc.y, 0)).rgb;
+	float weight = 1.0 + Brightness(color);
+	float4 result = float4(color * weight, weight);
+
+	return result;
 }
 
 #endif

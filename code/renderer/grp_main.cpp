@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -22,14 +22,42 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "grp_local.h"
-#include "uber_shaders.h"
-#include "hlsl/uber_shader.h"
-#include "hlsl/complete_uber_vs.h"
-#include "hlsl/complete_uber_ps.h"
+#include "grp_uber_shaders.h"
+#include "compshaders/grp/uber_shader.h"
+#include "compshaders/grp/complete_uber_vs.h"
+#include "compshaders/grp/complete_uber_ps.h"
 #include "../client/cl_imgui.h"
+namespace ui
+{
+#include "compshaders/grp/ui_vs.h"
+#include "compshaders/grp/ui_ps.h"
+}
+namespace imgui
+{
+#include "compshaders/grp/imgui_vs.h"
+#include "compshaders/grp/imgui_ps.h"
+}
+namespace nuklear
+{
+#include "compshaders/grp/nuklear_vs.h"
+#include "compshaders/grp/nuklear_ps.h"
+}
+namespace mip_1
+{
+#include "compshaders/grp/mip_1_cs.h"
+}
+namespace mip_2
+{
+#include "compshaders/grp/mip_2_cs.h"
+}
+namespace mip_3
+{
+#include "compshaders/grp/mip_3_cs.h"
+}
 
 
 GRP grp;
+IRenderPipeline* grpp = &grp;
 
 static const ShaderByteCode vertexShaderByteCodes[8] =
 {
@@ -64,79 +92,6 @@ static const uint32_t uberPixelShaderCacheSize = UBER_SHADER_PS_LIST(PS) 0;
 static UberPixelShaderState uberPixelShaderStates[uberPixelShaderCacheSize];
 
 
-static ImPlotPoint FrameTimeGetter(int index, void*)
-{
-	const FrameStats& fs = grp.frameStats;
-	const int realIndex = (fs.frameIndex + index) % fs.frameCount;
-	const float value = fs.p2pMS[realIndex];
-
-	ImPlotPoint p;
-	p.x = index;
-	p.y = value;
-
-	return p;
-}
-
-static void UpdateAnimatedImage(image_t* image, int w, int h, const byte* data, qbool dirty)
-{
-	if(w != image->width || h != image->height)
-	{
-		// @TODO: ?
-		/*image->width = w;
-		image->height = h;
-		CreateTexture(&d3d.textures[image->texnum], image, 1, w, h);
-		GAL_UpdateTexture(image, 0, 0, 0, w, h, data);*/
-	}
-	else if(dirty)
-	{
-		// @TODO: ?
-		//GAL_UpdateTexture(image, 0, 0, 0, w, h, data);
-	}
-}
-
-const image_t* GetBundleImage(const textureBundle_t& bundle)
-{
-	return R_UpdateAndGetBundleImage(&bundle, &UpdateAnimatedImage);
-}
-
-uint32_t GetSamplerIndex(textureWrap_t wrap, TextureFilter::Id filter, uint32_t minLOD)
-{
-	Q_assert((uint32_t)wrap < TW_COUNT);
-	Q_assert((uint32_t)filter < TextureFilter::Count);
-
-	const uint32_t index =
-		(uint32_t)filter +
-		(uint32_t)TextureFilter::Count * (uint32_t)wrap +
-		(uint32_t)TextureFilter::Count * (uint32_t)TW_COUNT * minLOD;
-
-	return index;
-}
-
-uint32_t GetSamplerIndex(const image_t* image)
-{
-	TextureFilter::Id filter = TextureFilter::Anisotropic;
-	if(r_lego->integer &&
-		grp.renderMode == RenderMode::World &&
-		(image->flags & (IMG_LMATLAS | IMG_EXTLMATLAS | IMG_NOPICMIP)) == 0)
-	{
-		filter = TextureFilter::Point;
-	}
-	else if((image->flags & IMG_NOAF) != 0 ||
-		grp.renderMode != RenderMode::World)
-	{
-		filter = TextureFilter::Linear;
-	}
-
-	int minLOD = 0;
-	if(grp.renderMode == RenderMode::World &&
-		(image->flags & IMG_NOPICMIP) == 0)
-	{
-		minLOD = Com_ClampInt(0, MaxTextureMips - 1, r_picmip->integer);
-	}
-
-	return GetSamplerIndex(image->wrapClampMode, filter, (uint32_t)minLOD);
-}
-
 static bool IsCommutativeBlendState(unsigned int stateBits)
 {
 	const unsigned int blendStates[] =
@@ -159,42 +114,14 @@ static bool IsCommutativeBlendState(unsigned int stateBits)
 	return false;
 }
 
-static cullType_t GetMirrorredCullType(cullType_t cullType)
-{
-	switch(cullType)
-	{
-		case CT_BACK_SIDED: return CT_FRONT_SIDED;
-		case CT_FRONT_SIDED: return CT_BACK_SIDED;
-		default: return CT_TWO_SIDED;
-	}
-}
-
-
-void FrameStats::EndFrame()
-{
-	frameCount = min(frameCount + 1, (int)MaxFrames);
-	frameIndex = (frameIndex + 1) % MaxFrames;
-	Com_StatsFromArray(p2pMS, frameCount, temp, &p2pStats);
-}
-
-
-void RenderPassStats::EndFrame(uint32_t cpu, uint32_t gpu)
-{
-	static uint32_t tempSamples[MaxStatsFrameCount];
-	samplesCPU[index] = cpu;
-	samplesGPU[index] = gpu;
-	count = min(count + 1, (uint32_t)MaxStatsFrameCount);
-	index = (index + 1) % MaxStatsFrameCount;
-	Com_StatsFromArray((const int*)samplesCPU, count, (int*)tempSamples, &statsCPU);
-	Com_StatsFromArray((const int*)samplesGPU, count, (int*)tempSamples, &statsGPU);
-}
-
 
 void GRP::Init()
 {
-	firstInit = RHI::Init();
+	InitDesc initDesc;
+	initDesc.directDescriptorHeapIndexing = false;
+	srp.firstInit = RHI::Init(initDesc);
 
-	if(firstInit)
+	if(srp.firstInit)
 	{
 		RootSignatureDesc desc("main");
 		desc.usingVertexBuffers = true;
@@ -223,6 +150,11 @@ void GRP::Init()
 				Q_assert(!"ParseUberPixelShaderState failed!");
 			}
 		}
+
+		srp.CreateShaderTraceBuffers();
+		DescriptorTableUpdate update;
+		update.SetRWBuffers(1, &srp.traceRenderBuffer, MAX_DRAWIMAGES * 2);
+		UpdateDescriptorTable(descriptorTable, update);
 	}
 
 	// we recreate the samplers on every vid_restart to create the right level
@@ -235,7 +167,7 @@ void GRP::Init()
 			{
 				const textureWrap_t wrap = (textureWrap_t)w;
 				const TextureFilter::Id filter = (TextureFilter::Id)f;
-				const uint32_t s = GetSamplerIndex(wrap, filter, m);
+				const uint32_t s = GetBaseSamplerIndex(wrap, filter, m);
 				SamplerDesc desc(wrap, filter, (float)m);
 				desc.shortLifeTime = true;
 				samplers[s] = CreateSampler(desc);
@@ -291,16 +223,18 @@ void GRP::Init()
 		readbackRenderTarget = RHI::CreateTexture(desc);
 	}
 
-	ui.Init();
+	ui.Init(false, ShaderByteCode(ui::g_vs), ShaderByteCode(ui::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	world.Init();
-	mipMapGen.Init();
-	imgui.Init();
-	nuklear.Init();
+	mipMapGen.Init(false, ShaderByteCode(mip_1::g_cs), ShaderByteCode(mip_2::g_cs), ShaderByteCode(mip_3::g_cs));
+	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(imgui::g_vs), ShaderByteCode(imgui::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
+	const uint32_t fontAtlasSRV = RegisterTexture(fontAtlas);
+	imgui.RegisterFontAtlas(fontAtlasSRV);
+	nuklear.Init(false, ShaderByteCode(nuklear::g_vs), ShaderByteCode(nuklear::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	post.Init();
 	post.SetToneMapInput(renderTarget);
 	smaa.Init(); // must be after post
 
-	firstInit = false;
+	srp.firstInit = false;
 }
 
 void GRP::ShutDown(bool fullShutDown)
@@ -310,14 +244,15 @@ void GRP::ShutDown(bool fullShutDown)
 
 void GRP::BeginFrame()
 {
-	renderPasses[tr.frameCount % FrameCount].count = 0;
+	srp.psoCount = psoCount;
+	srp.psoChangeCount = world.psoChangeCount;
+	srp.psoStatsValid = true;
 
-	R_SetColorMappings();
-
+	srp.BeginFrame();
 	smaa.Update();
 
 	// have it be first to we can use ImGUI in the other components too
-	grp.imgui.SafeBeginFrame();
+	grp.imgui.BeginFrame();
 
 	RHI::BeginFrame();
 	ui.BeginFrame();
@@ -330,35 +265,19 @@ void GRP::BeginFrame()
 	CmdClearColorTarget(renderTarget, clearColor);
 
 	// nothing is bound to the command list yet!
-	renderMode = RenderMode::None;
+	srp.renderMode = RenderMode::None;
 
 	frameSeed = (float)rand() / (float)RAND_MAX;
 }
 
 void GRP::EndFrame()
 {
-	DrawGUI();
-	R_DrawGUI();
-	imgui.Draw();
+	srp.DrawGUI();
+	imgui.Draw(renderTarget);
 	post.Draw("Post-process", GetSwapChainTexture());
 	world.EndFrame();
 	UpdateReadbackTexture();
-	RHI::EndFrame();
-
-	if(rhie.presentToPresentUS > 0)
-	{
-		frameStats.p2pMS[frameStats.frameIndex] = (float)rhie.presentToPresentUS / 1000.0f;
-		frameStats.EndFrame();
-	}
-	else
-	{
-		frameStats.skippedFrames++;
-	}
-
-	if(backEnd.renderFrame)
-	{
-		Sys_V_EndFrame();
-	}
+	srp.EndFrame();
 }
 
 void GRP::UpdateReadbackTexture()
@@ -525,206 +444,6 @@ uint32_t GRP::RegisterTexture(HTexture htexture)
 	return index;
 }
 
-uint32_t GRP::BeginRenderPass(const char* name, float r, float g, float b)
-{
-	RenderPassFrame& f = renderPasses[tr.frameCount % FrameCount];
-	if(f.count >= ARRAY_LEN(f.passes))
-	{
-		Q_assert(0);
-		return UINT32_MAX;
-	}
-
-	CmdBeginDebugLabel(name, r, g, b);
-
-	const uint32_t index = f.count++;
-	RenderPassQueries& q = f.passes[index];
-	Q_strncpyz(q.name, name, sizeof(q.name));
-	q.cpuStartUS = Sys_Microseconds();
-	q.queryIndex = CmdBeginDurationQuery();
-
-	return index;
-}
-
-void GRP::EndRenderPass(uint32_t index)
-{
-	RenderPassFrame& f = renderPasses[tr.frameCount % FrameCount];
-	if(index >= f.count)
-	{
-		Q_assert(0);
-		return;
-	}
-
-	CmdEndDebugLabel();
-
-	RenderPassQueries& q = f.passes[index];
-	q.cpuDurationUS = (uint32_t)(Sys_Microseconds() - q.cpuStartUS);
-	CmdEndDurationQuery(q.queryIndex);
-}
-
-void GRP::DrawGUI()
-{
-	uint32_t durations[MaxDurationQueries];
-	GetDurations(durations);
-
-	wholeFrameStats.EndFrame(rhie.renderToPresentUS, durations[0]);
-
-	const RenderPassFrame& currFrame = renderPasses[(tr.frameCount % FrameCount) ^ 1];
-	RenderPassFrame& tempFrame = tempRenderPasses;
-
-	// see if the render pass list is the same as the previous frame's
-	bool sameRenderPass = true;
-	if(currFrame.count == tempRenderPasses.count)
-	{
-		for(uint32_t p = 0; p < currFrame.count; ++p)
-		{
-			if(Q_stricmp(currFrame.passes[p].name, tempRenderPasses.passes[p].name) != 0)
-			{
-				sameRenderPass = false;
-				break;
-			}
-		}
-	}
-	else
-	{
-		sameRenderPass = false;
-	}
-
-	// write out the displayed timings into the temp buffer
-	tempFrame.count = currFrame.count;
-	if(sameRenderPass)
-	{
-		for(uint32_t p = 0; p < currFrame.count; ++p)
-		{
-			const uint32_t index = currFrame.passes[p].queryIndex;
-			if(index < MaxDurationQueries)
-			{
-				renderPassStats[p].EndFrame(currFrame.passes[p].cpuDurationUS, durations[index]);
-				tempFrame.passes[p].gpuDurationUS = renderPassStats[p].statsGPU.median;
-				tempFrame.passes[p].cpuDurationUS = renderPassStats[p].statsCPU.median;
-			}
-		}
-	}
-	else
-	{
-		for(uint32_t p = 0; p < currFrame.count; ++p)
-		{
-			const uint32_t index = currFrame.passes[p].queryIndex;
-			if(index < MaxDurationQueries)
-			{
-				tempFrame.passes[p].gpuDurationUS = durations[index];
-				tempFrame.passes[p].cpuDurationUS = currFrame.passes[p].cpuDurationUS;
-			}
-		}
-	}
-
-	static bool breakdownActive = false;
-	ToggleBooleanWithShortcut(breakdownActive, ImGuiKey_F);
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame breakdown", "Ctrl+F", &breakdownActive);
-	if(breakdownActive)
-	{
-		if(ImGui::Begin("Frame breakdown", &breakdownActive, ImGuiWindowFlags_AlwaysAutoResize))
-		{
-			if(BeginTable("Frame breakdown", 3))
-			{
-				TableHeader(3, "Pass", "GPU [us]", "CPU [us]");
-
-				TableRow(3, "Whole frame",
-					va("%d", (int)wholeFrameStats.statsGPU.median),
-					va("%d", (int)wholeFrameStats.statsCPU.median));
-
-				for(uint32_t p = 0; p < currFrame.count; ++p)
-				{
-					const RenderPassQueries& rp = tempFrame.passes[p];
-					if(rp.queryIndex < MaxDurationQueries)
-					{
-						TableRow(3, rp.name,
-							va("%d", (int)rp.gpuDurationUS),
-							va("%d", (int)rp.cpuDurationUS));
-					}
-				}
-
-				ImGui::EndTable();
-			}
-
-			ImGui::Text("PSO count: %d", (int)grp.psoCount);
-			ImGui::Text("PSO changes: %d", (int)grp.world.psoChangeCount);
-		}
-		ImGui::End();
-	}
-
-	// save the current render pass list in the temp buffer
-	memcpy(&tempFrame, &currFrame, sizeof(tempFrame));
-
-	static bool frameTimeActive = false;
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame stats", NULL, &frameTimeActive);
-	if(frameTimeActive)
-	{
-		if(ImGui::Begin("Frame stats", &frameTimeActive, ImGuiWindowFlags_AlwaysAutoResize))
-		{
-			if(BeginTable("Frame stats", 2))
-			{
-				const FrameStats& fs = frameStats;
-				const stats_t& s = fs.p2pStats;
-				TableRow2("Skipped frames", fs.skippedFrames);
-				TableRow2("Frame time target", rhie.targetFrameDurationMS);
-				TableRow2("Frame time average", s.average);
-				TableRow2("Frame time std dev.", s.stdDev);
-				TableRow2("Input to render", (float)rhie.inputToRenderUS / 1000.0f);
-				TableRow2("Input to present", (float)rhie.inputToPresentUS / 1000.0f);
-
-				ImGui::EndTable();
-			}
-		}
-		ImGui::End();
-	}
-
-	static bool graphsActive = false;
-	ToggleBooleanWithShortcut(graphsActive, ImGuiKey_G);
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame time graphs", "Ctrl+G", &graphsActive);
-	if(graphsActive)
-	{
-		const int windowFlags =
-			ImGuiWindowFlags_NoDecoration |
-			ImGuiWindowFlags_NoBackground |
-			ImGuiWindowFlags_NoMove;
-		ImGui::SetNextWindowSize(ImVec2(glConfig.vidWidth, glConfig.vidHeight / 2), ImGuiCond_Always);
-		ImGui::SetNextWindowPos(ImVec2(0, glConfig.vidHeight / 2), ImGuiCond_Always);
-		if(ImGui::Begin("Frame time graphs", &graphsActive, windowFlags))
-		{
-			const FrameStats& fs = frameStats;
-			const double target = (double)rhie.targetFrameDurationMS;
-
-			static bool autoFit = false;
-			ImGui::Checkbox("Auto-fit", &autoFit);
-
-			if(ImPlot::BeginPlot("Frame Times", ImVec2(-1, -1), ImPlotFlags_NoInputs))
-			{
-				const int axisFlags = 0; // ImPlotAxisFlags_NoTickLabels
-				const int axisFlagsY = axisFlags | (autoFit ? ImPlotAxisFlags_AutoFit : 0);
-				ImPlot::SetupAxes(NULL, NULL, axisFlags, axisFlagsY);
-				ImPlot::SetupAxisLimits(ImAxis_X1, 0, FrameStats::MaxFrames, ImGuiCond_Always);
-				if(!autoFit)
-				{
-					ImPlot::SetupAxisLimits(ImAxis_Y1, max(target - 2.0, 0.0), target + 2.0, ImGuiCond_Always);
-				}
-
-				ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
-				ImPlot::SetNextLineStyle(IMPLOT_AUTO_COL, 1.0f);
-				ImPlot::PlotInfLines("Target", &target, 1, ImPlotInfLinesFlags_Horizontal);
-
-				ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
-				ImPlot::SetNextLineStyle(IMPLOT_AUTO_COL, 1.0f);
-				ImPlot::PlotLineG("Frame Time", &FrameTimeGetter, NULL, fs.frameCount, ImPlotLineFlags_None);
-
-				ImPlot::EndPlot();
-			}
-		}
-		ImGui::End();
-	}
-
-	GUI_DrawMainMenu();
-}
-
 uint32_t GRP::CreatePSO(CachedPSO& cache, const char* name)
 {
 	Q_assert(cache.stageCount > 0);
@@ -785,6 +504,9 @@ uint32_t GRP::CreatePSO(CachedPSO& cache, const char* name)
 	{
 		uint32_t macroCount = 0;
 		ShaderMacro macros[64];
+		macros[macroCount].name = "DISABLE_PRAGMA_ONCE";
+		macros[macroCount].value = "1";
+		macroCount++;
 		macros[macroCount].name = "STAGE_COUNT";
 		macros[macroCount].value = va("%d", cache.stageCount);
 		macroCount++;
@@ -908,16 +630,16 @@ void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
 		switch(commandId)
 		{
 			case RC_UI_SET_COLOR:
-				UISetColor(*(const uiSetColorCommand_t*)data);
+				ui.CmdSetColor(*(const uiSetColorCommand_t*)data);
 				break;
 			case RC_UI_DRAW_QUAD:
-				UIDrawQuad(*(const uiDrawQuadCommand_t*)data);
+				ui.CmdDrawQuad(*(const uiDrawQuadCommand_t*)data);
 				break;
 			case RC_UI_DRAW_TRIANGLE:
-				UIDrawTriangle(*(const uiDrawTriangleCommand_t*)data);
+				ui.CmdDrawTriangle(*(const uiDrawTriangleCommand_t*)data);
 				break;
 			case RC_DRAW_SCENE_VIEW:
-				DrawSceneView(*(const drawSceneViewCommand_t*)data);
+				world.DrawSceneView(*(const drawSceneViewCommand_t*)data);
 				break;
 			case RC_BEGIN_FRAME:
 				BeginFrame();
@@ -926,7 +648,7 @@ void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
 				EndFrame();
 				break;
 			case RC_BEGIN_UI:
-				ui.Begin();
+				ui.Begin(renderTarget);
 				break;
 			case RC_END_UI:
 				ui.End();
@@ -941,7 +663,7 @@ void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
 				smaa.Draw(((const endSceneCommand_t*)data)->viewParms);
 				break;
 			case RC_BEGIN_NK:
-				nuklear.Begin();
+				nuklear.Begin(renderTarget);
 				break;
 			case RC_END_NK:
 				nuklear.End();
@@ -963,49 +685,5 @@ void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
 
 void GRP::ReadPixels(int w, int h, int alignment, colorSpace_t colorSpace, void* outPixels)
 {
-	MappedTexture mapped;
-	BeginTextureReadback(mapped, grp.readbackRenderTarget);
-
-	byte* const out0 = (byte*)outPixels;
-	const byte* const in0 = mapped.mappedData;
-
-	if(colorSpace == CS_RGBA)
-	{
-		const int dstRowSizeNoPadding = w * 4;
-		mapped.dstRowByteCount = AlignUp(dstRowSizeNoPadding, alignment);
-
-		for(int y = 0; y < mapped.rowCount; ++y)
-		{
-			byte* out = out0 + (mapped.rowCount - 1 - y) * mapped.dstRowByteCount;
-			const byte* in = in0 + y * mapped.srcRowByteCount;
-			memcpy(out, in, dstRowSizeNoPadding);
-		}
-	}
-	else if(colorSpace == CS_BGR)
-	{
-		mapped.dstRowByteCount = AlignUp(w * 3, alignment);
-
-		for(int y = 0; y < mapped.rowCount; ++y)
-		{
-			byte* out = out0 + (mapped.rowCount - 1 - y) * mapped.dstRowByteCount;
-			const byte* in = in0 + y * mapped.srcRowByteCount;
-			for(int x = 0; x < mapped.columnCount; ++x)
-			{
-				out[2] = in[0];
-				out[1] = in[1];
-				out[0] = in[2];
-				out += 3;
-				in += 4;
-			}
-		}
-	}
-	else
-	{
-		Q_assert(!"Unsupported color space");
-	}
-
-	EndTextureReadback();
+	ReadTextureImage(outPixels, readbackRenderTarget, w, h, alignment, colorSpace);
 }
-
-// @TODO: move out once the cinematic render pipeline is added
-IRenderPipeline* renderPipeline = &grp;

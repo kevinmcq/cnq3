@@ -28,6 +28,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/qfiles.h"
 #include "../qcommon/qcommon.h"
 #include "tr_public.h"
+#include "shaders/common/state_bits.h.hlsli" // contains all the shared GLS_* macros
+
+
+#define GLS_DEFAULT			GLS_DEPTHMASK_TRUE
+#define GLS_DEFAULT_2D		(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA)
 
 
 extern const float s_flipMatrix[16];
@@ -427,6 +432,9 @@ struct shader_t {
 	pipeline_t pipelines[MAX_SHADER_STAGES];
 	int numPipelines;
 
+	pipeline_t transpPipelines[MAX_SHADER_STAGES];
+	int numTranspPipelines;
+
 	shader_t* next;
 };
 
@@ -473,6 +481,7 @@ typedef struct {
 	float		projectionMatrix[16];
 	cplane_t	frustum[4];
 	vec3_t		visBounds[2];
+	float		zNear;
 	float		zFar;
 } viewParms_t;
 
@@ -1061,6 +1070,7 @@ extern	cvar_t	*r_picmip;				// controls picmip values
 
 extern	cvar_t	*r_vsync;
 extern	cvar_t	*r_lego;
+extern	cvar_t	*r_pipeline;
 
 extern	cvar_t	*r_vertexLight;			// vertex lighting mode for better performance
 extern	cvar_t	*r_uiFullScreen;		// ui is running fullscreen
@@ -1112,48 +1122,10 @@ int R_CullPointAndRadius( const vec3_t origin, float radius );
 int R_CullLocalPointAndRadius( const vec3_t origin, float radius );
 
 void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, orientationr_t* orient );
+void R_CreateWorldModelMatrix( const vec3_t origin, const vec3_t axis[3], float* viewMatrix );
 
 typedef void (*updateAnimatedImage_t)( image_t* image, int w, int h, const byte* data, qbool dirty );
 const image_t* R_UpdateAndGetBundleImage( const textureBundle_t* bundle, updateAnimatedImage_t updateImage );
-
-
-#define GLS_SRCBLEND_ZERO						0x00000001
-#define GLS_SRCBLEND_ONE						0x00000002
-#define GLS_SRCBLEND_DST_COLOR					0x00000003
-#define GLS_SRCBLEND_ONE_MINUS_DST_COLOR		0x00000004
-#define GLS_SRCBLEND_SRC_ALPHA					0x00000005
-#define GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA		0x00000006
-#define GLS_SRCBLEND_DST_ALPHA					0x00000007
-#define GLS_SRCBLEND_ONE_MINUS_DST_ALPHA		0x00000008
-#define GLS_SRCBLEND_ALPHA_SATURATE				0x00000009
-#define		GLS_SRCBLEND_BITS					0x0000000f
-
-#define GLS_DSTBLEND_ZERO						0x00000010
-#define GLS_DSTBLEND_ONE						0x00000020
-#define GLS_DSTBLEND_SRC_COLOR					0x00000030
-#define GLS_DSTBLEND_ONE_MINUS_SRC_COLOR		0x00000040
-#define GLS_DSTBLEND_SRC_ALPHA					0x00000050
-#define GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA		0x00000060
-#define GLS_DSTBLEND_DST_ALPHA					0x00000070
-#define GLS_DSTBLEND_ONE_MINUS_DST_ALPHA		0x00000080
-#define		GLS_DSTBLEND_BITS					0x000000f0
-
-#define		GLS_BLEND_BITS						0x000000ff
-
-#define GLS_DEPTHMASK_TRUE						0x00000100	// enable depth writes
-
-#define GLS_POLYMODE_LINE						0x00001000	// wireframe polygon filling, not line rendering
-
-#define GLS_DEPTHTEST_DISABLE					0x00010000	// disable depth tests
-#define GLS_DEPTHFUNC_EQUAL						0x00020000
-
-#define GLS_ATEST_GT_0							0x10000000
-#define GLS_ATEST_LT_80							0x20000000
-#define GLS_ATEST_GE_80							0x40000000
-#define		GLS_ATEST_BITS						0x70000000
-
-#define GLS_DEFAULT			GLS_DEPTHMASK_TRUE
-#define GLS_DEFAULT_2D		(GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA)
 
 void		RE_LoadWorldMap( const char *mapname );
 void		RE_SetWorldVisData( const byte *vis );
@@ -1309,6 +1281,9 @@ struct shaderCommands_t
 
 	// how to process the colors of the current batch
 	float greyscale;
+
+	// identifier of the code currently tessellating geometry
+	int tessellator;
 };
 
 extern shaderCommands_t tess;
@@ -1490,7 +1465,6 @@ struct drawSceneViewCommand_t : renderCommandBase_t {
 
 struct endSceneCommand_t : renderCommandBase_t {
 	viewParms_t viewParms;
-	uint32_t padding2;
 };
 
 struct nuklearUploadCommand_t : renderCommandBase_t {
@@ -1631,6 +1605,11 @@ void R_CameraAxisVectorsFromMatrix( const float* modelView, vec3_t axisX, vec3_t
 void R_MakeIdentityMatrix( float* m );
 void R_MakeOrthoProjectionMatrix( float* m, float w, float h );
 
+// LinearDepth(depthZW, A, B) -> B / (depthZW - A)
+void R_LinearDepthConstantsFromProjectionMatrix( const float* projMatrix, float* A, float* B );
+void R_LinearDepthConstantsFromClipPlanes( float zNear, float zFar, float* A, float* B );
+void RB_LinearDepthConstants( float* A, float* B );
+
 
 ///////////////////////////////////////////////////////////////
 
@@ -1693,19 +1672,17 @@ struct IRenderPipeline
 	virtual void EndTextureUpload() = 0;
 
 	virtual void ExecuteRenderCommands(const byte* data, bool readbackRequested) = 0;
-
-	virtual void UISetColor(const uiSetColorCommand_t& cmd) = 0;
-	virtual void UIDrawQuad(const uiDrawQuadCommand_t& cmd) = 0;
-	virtual void UIDrawTriangle(const uiDrawTriangleCommand_t& cmd) = 0;
-	virtual void DrawSceneView(const drawSceneViewCommand_t& cmd) = 0;
 	virtual void TessellationOverflow() = 0;
 	virtual void DrawSkyBox() = 0;
 	virtual void DrawClouds() = 0;
-
 	virtual void ReadPixels(int w, int h, int alignment, colorSpace_t colorSpace, void* out) = 0;
+
+	virtual uint32_t GetSamplerDescriptorIndexFromBaseIndex(uint32_t baseIndex) = 0;
 };
 
 extern IRenderPipeline* renderPipeline;
+
+void R_SelectRenderPipeline();
 
 struct RHIExport
 {

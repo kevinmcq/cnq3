@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,26 +18,10 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Gameplay Rendering Pipeline - texture mip-map generation
+// Shared Rendering Pipeline - texture mip-map generation
 
 
-// @TODO: test for OOB accesses in the shaders and return
-// (also, is it needed with feature level 12.0 and HLSL 5.1/6.0 ?)
-
-
-#include "grp_local.h"
-namespace start
-{
-#include "hlsl/mip_1_cs.h"
-}
-namespace down
-{
-#include "hlsl/mip_2_cs.h"
-}
-namespace end
-{
-#include "hlsl/mip_3_cs.h"
-}
+#include "srp_local.h"
 
 
 #pragma pack(push, 4)
@@ -45,6 +29,8 @@ namespace end
 struct StartConstants
 {
 	float gamma;
+	uint32_t srcTexture;
+	uint32_t dstTexture;
 };
 
 struct DownConstants
@@ -56,6 +42,8 @@ struct DownConstants
 	uint32_t clampMode; // 0 = repeat
 	uint32_t srcMip;
 	uint32_t dstMip;
+	uint32_t srcTexture;
+	uint32_t dstTexture;
 };
 
 struct EndConstants
@@ -65,17 +53,21 @@ struct EndConstants
 	float invGamma; // 1.0 / gamma
 	uint32_t srcMip;
 	uint32_t dstMip;
+	uint32_t srcTexture;
+	uint32_t dstTexture;
 };
 
 #pragma pack(pop)
 
 
-void MipMapGenerator::Init()
+void MipMapGenerator::Init(bool ddhi_, const ShaderByteCode& g2l, const ShaderByteCode& down, const ShaderByteCode& l2g)
 {
-	if(!grp.firstInit)
+	if(!srp.firstInit)
 	{
 		return;
 	}
+
+	ddhi = ddhi_;
 
 	for(int t = 0; t < 2; ++t)
 	{
@@ -88,26 +80,33 @@ void MipMapGenerator::Init()
 
 	const char* const stageNames[] = { "start", "down", "end" };
 	const uint32_t stageRCByteCount[] = { sizeof(StartConstants), sizeof(DownConstants), sizeof(EndConstants) };
-	const ShaderByteCode stageShaders[] = { ShaderByteCode(start::g_cs), ShaderByteCode(down::g_cs), ShaderByteCode(end::g_cs) };
 	const uint32_t stageExtraMips[] = { 1, 0, MaxTextureMips };
+	const ShaderByteCode stageShaders[] = { g2l, down, l2g };
 
 	for(int s = 0; s < 3; ++s)
 	{
 		Stage& stage = stages[s];
+		if(ddhi)
 		{
-			RootSignatureDesc desc(va("mip-map %s", stageNames[s]));
-			desc.pipelineType = PipelineType::Compute;
-			desc.constants[ShaderStage::Compute].byteCount = stageRCByteCount[s];
-			desc.AddRange(DescriptorType::RWTexture, 0, MipSlice::Count + stageExtraMips[s]);
-			stage.rootSignature = CreateRootSignature(desc);
+			stage.rootSignature = RHI_MAKE_NULL_HANDLE();
 		}
+		else
 		{
-			const DescriptorTableDesc desc(DescriptorTableDesc(va("mip-map %s", stageNames[s]), stage.rootSignature));
-			stage.descriptorTable = CreateDescriptorTable(desc);
+			{
+				RootSignatureDesc desc(va("mip-map %s", stageNames[s]));
+				desc.pipelineType = PipelineType::Compute;
+				desc.constants[ShaderStage::Compute].byteCount = stageRCByteCount[s];
+				desc.AddRange(DescriptorType::RWTexture, 0, MipSlice::Count + stageExtraMips[s]);
+				stage.rootSignature = CreateRootSignature(desc);
+			}
+			{
+				const DescriptorTableDesc desc(DescriptorTableDesc(va("mip-map %s", stageNames[s]), stage.rootSignature));
+				stage.descriptorTable = CreateDescriptorTable(desc);
 
-			DescriptorTableUpdate update;
-			update.SetRWTexturesSlice(ARRAY_LEN(textures), textures, 0, 0);
-			UpdateDescriptorTable(stage.descriptorTable, update);
+				DescriptorTableUpdate update;
+				update.SetRWTexturesSlice(ARRAY_LEN(textures), textures, 0, 0);
+				UpdateDescriptorTable(stage.descriptorTable, update);
+			}
 		}
 		{
 			ComputePipelineDesc desc(va("mip-map %s", stageNames[s]), stage.rootSignature);
@@ -119,7 +118,7 @@ void MipMapGenerator::Init()
 
 void MipMapGenerator::GenerateMipMaps(HTexture texture)
 {
-	// @FIXME:
+	// @TODO: better look-up
 	image_t* image = NULL;
 	for(int i = 0; i < tr.numImages; ++i)
 	{
@@ -153,19 +152,22 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		CmdBarrier(ARRAY_LEN(allBarriers), allBarriers);
 	}
 
-	// this must happen after the BeginTempCommandList call because
-	// it has a CPU wait that guarantees it's safe to update the descriptor tables
+	if(!ddhi)
 	{
-		Stage& stage = stages[Stage::Start];
-		DescriptorTableUpdate update;
-		update.SetRWTexturesSlice(1, &texture, MipSlice::Count, 0);
-		UpdateDescriptorTable(stage.descriptorTable, update);
-	}
-	{
-		Stage& stage = stages[Stage::End];
-		DescriptorTableUpdate update;
-		update.SetRWTexturesChain(1, &texture, MipSlice::Count);
-		UpdateDescriptorTable(stage.descriptorTable, update);
+		// this must happen after the BeginTempCommandList call because
+		// it has a CPU wait that guarantees it's safe to update the descriptor tables
+		{
+			Stage& stage = stages[Stage::Start];
+			DescriptorTableUpdate update;
+			update.SetRWTexturesSlice(1, &texture, MipSlice::Count, 0);
+			UpdateDescriptorTable(stage.descriptorTable, update);
+		}
+		{
+			Stage& stage = stages[Stage::End];
+			DescriptorTableUpdate update;
+			update.SetRWTexturesChain(1, &texture, MipSlice::Count);
+			UpdateDescriptorTable(stage.descriptorTable, update);
+		}
 	}
 
 	int w = image->width;
@@ -180,10 +182,22 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		StartConstants rc = {};
 		rc.gamma = r_mipGenGamma->value;
 
-		CmdBindRootSignature(stage.rootSignature);
+		if(!ddhi)
+		{
+			CmdBindRootSignature(stage.rootSignature);
+		}
 		CmdBindPipeline(stage.pipeline);
-		CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
-		CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+		if(ddhi)
+		{
+			rc.srcTexture = GetTextureIndexUAV(texture, 0);
+			rc.dstTexture = GetTextureIndexUAV(textures[MipSlice::Float16_0], 0);
+			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+		}
+		else
+		{
+			CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
+			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+		}
 		Dispatch(w, h);
 	}
 
@@ -207,10 +221,22 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		rc.srcMip = MipSlice::Float16_0;
 		rc.dstMip = MipSlice::Count + destMip;
 
-		CmdBindRootSignature(stage.rootSignature);
+		if(!ddhi)
+		{
+			CmdBindRootSignature(stage.rootSignature);
+		}
 		CmdBindPipeline(stage.pipeline);
-		CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
-		CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+		if(ddhi)
+		{
+			rc.srcTexture = GetTextureIndexUAV(textures[MipSlice::Float16_0], 0);
+			rc.dstTexture = GetTextureIndexUAV(texture, destMip);
+			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+		}
+		else
+		{
+			CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
+			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+		}
 		CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 		Dispatch(w, h);
 	}
@@ -229,9 +255,15 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			rc.clampMode = image->wrapClampMode == TW_REPEAT ? 0 : 1;
 			memcpy(rc.weights, tr.mipFilter, sizeof(rc.weights));
 
-			CmdBindRootSignature(stage.rootSignature);
+			if(!ddhi)
+			{
+				CmdBindRootSignature(stage.rootSignature);
+			}
 			CmdBindPipeline(stage.pipeline);
-			CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
+			if(!ddhi)
+			{
+				CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
+			}
 
 			// down-sample on the X-axis
 			rc.srcMip = MipSlice::Float16_0;
@@ -242,7 +274,16 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			rc.maxSize[1] = hs - 1;
 			rc.offset[0] = 1;
 			rc.offset[1] = 0;
-			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			if(ddhi)
+			{
+				rc.srcTexture = GetTextureIndexUAV(textures[MipSlice::Float16_0], 0);
+				rc.dstTexture = GetTextureIndexUAV(textures[MipSlice::Float16_1], 0);
+				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			}
+			else
+			{
+				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			}
 			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, hs);
 
@@ -255,7 +296,16 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			rc.maxSize[1] = hs - 1;
 			rc.offset[0] = 0;
 			rc.offset[1] = 1;
-			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			if(ddhi)
+			{
+				rc.srcTexture = GetTextureIndexUAV(textures[MipSlice::Float16_1], 0);
+				rc.dstTexture = GetTextureIndexUAV(textures[MipSlice::Float16_0], 0);
+				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			}
+			else
+			{
+				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			}
 			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, h);
 		}
@@ -272,10 +322,22 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			rc.srcMip = MipSlice::Float16_0;
 			rc.dstMip = MipSlice::Count + destMip;
 
-			CmdBindRootSignature(stage.rootSignature);
+			if(!ddhi)
+			{
+				CmdBindRootSignature(stage.rootSignature);
+			}
 			CmdBindPipeline(stage.pipeline);
-			CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
-			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			if(ddhi)
+			{
+				rc.srcTexture = GetTextureIndexUAV(textures[MipSlice::Float16_0], 0);
+				rc.dstTexture = GetTextureIndexUAV(texture, destMip);
+				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			}
+			else
+			{
+				CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
+				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
+			}
 			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, h);
 		}

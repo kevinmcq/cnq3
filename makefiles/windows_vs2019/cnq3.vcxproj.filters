@@ -243,7 +243,13 @@
     <ClInclude Include="..\..\code\renderer\D3D12MemAlloc.h">
       <Filter>renderer</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\code\renderer\crp_local.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\code\renderer\grp_local.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\code\renderer\grp_uber_shaders.h">
       <Filter>renderer</Filter>
     </ClInclude>
     <ClInclude Include="..\..\code\renderer\rhi_local.h">
@@ -258,6 +264,9 @@
     <ClInclude Include="..\..\code\renderer\smaa_search_texture.h">
       <Filter>renderer</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\code\renderer\srp_local.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\code\renderer\stb_image.h">
       <Filter>renderer</Filter>
     </ClInclude>
@@ -268,9 +277,6 @@
       <Filter>renderer</Filter>
     </ClInclude>
     <ClInclude Include="..\..\code\renderer\tr_public.h">
-      <Filter>renderer</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\code\renderer\uber_shaders.h">
       <Filter>renderer</Filter>
     </ClInclude>
     <ClInclude Include="..\..\code\server\server.h">
@@ -503,5 +509,8 @@
     <ClCompile Include="..\..\code\win32\win_wndproc.cpp">
       <Filter>win32</Filter>
     </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\premake5.lua" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,11 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // helper functions used by multiple shader files
 
 
+#if !defined(DISABLE_PRAGMA_ONCE)
+#pragma once
+#endif
+
+
 float4 MakeGreyscale(float4 input, float amount)
 {
 	float grey = dot(input.rgb, float3(0.299, 0.587, 0.114));

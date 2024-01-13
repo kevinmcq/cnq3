@@ -1591,11 +1591,34 @@ static void CL_CheckUserinfo()
 }
 
 
+static void CL_CheckCRP()
+{
+	// demo playback and listen servers are always OK
+	if ( Cvar_VariableIntegerValue( "r_pipeline" ) != 1 ||
+		CL_DemoPlaying() ||
+		Cvar_VariableIntegerValue( "sv_running" ) )
+		return;
+
+	switch ( cls.state ) {
+		case CA_CHALLENGING:
+		case CA_CONNECTING:
+		case CA_CONNECTED:
+			Cbuf_AddText( "r_pipeline 0\nvid_restart\nreconnect\n" );
+			Com_Printf( "^3WARNING: switched to GRP (r_pipeline 0) for online play\n" );
+			break;
+		default:
+			break;
+	}
+}
+
+
 void CL_Frame( int msec )
 {
 	if ( !com_cl_running->integer ) {
 		return;
 	}
+
+	CL_CheckCRP();
 
 	if ( cls.cddialog ) {
 		// bring up the cd error dialog if needed
@@ -3013,4 +3036,10 @@ void CL_SetMenuData( qboolean typeOnly )
 			Cvar_SetMenuData( cvar->name, cvar->categories, cvar->guiName, cvar->guiDesc, cvar->guiHelp, cvar->guiValues );
 		}
 	}
+}
+
+
+qbool CL_DemoPlaying()
+{
+	return clc.demoplaying;
 }

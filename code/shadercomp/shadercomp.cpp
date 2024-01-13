@@ -1,9 +1,44 @@
+/*
+===========================================================================
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+
+This file is part of Challenge Quake 3 (CNQ3).
+
+Challenge Quake 3 is free software; you can redistribute it
+and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation; either version 2 of the License,
+or (at your option) any later version.
+
+Challenge Quake 3 is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
+===========================================================================
+*/
+// compiles core shaders as byte code to be embedded into the CNQ3 client
+
+
 #include <Windows.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <assert.h>
+#include <shlwapi.h>
+#include <sal.h>
 
-#include "../renderer/uber_shaders.h"
+#include "../renderer/grp_uber_shaders.h"
+
+
+char repoPath[MAX_PATH];
+char outputPath[MAX_PATH];
+char bin2headerPath[MAX_PATH];
+char dxcPath[MAX_PATH];
+
+const char* targetVS = "vs_6_0";
+const char* targetPS = "ps_6_0";
+const char* targetCS = "cs_6_0";
 
 
 #define PS(Data) #Data,
@@ -22,7 +57,7 @@ const char* uberShaderPixelStates[] =
 // -Wno-warning disables the warning
 
 
-const char* va(const char* format, ...)
+const char* va(_Printf_format_string_ const char* format, ...)
 {
 	static char string[64][32000];
 	static int index = 0;
@@ -49,12 +84,14 @@ void CompileShader(const ShaderArgs& args, int extraCount = 0, const char** extr
 {
 	static char temp[4096];
 
+	const char* headerPath = va("%s\\%s", outputPath, args.headerPath);
+
 	// -Ges: Enable strict mode
 	// -Gis: Force IEEE strictness
 	// -Zi: Embed debug info
 	// -Qembed_debug: Embed debug info in shader container
-	strcpy(temp, va("dxc.exe -Fh %s -E %s -T %s -WX -Ges -Gis -Zi -Qembed_debug",
-		args.headerPath, args.entryPoint, args.targetProfile));
+	strcpy(temp, va("%s -Fh %s -E %s -T %s -WX -Ges -Gis -Zi -Qembed_debug",
+		dxcPath, headerPath, args.entryPoint, args.targetProfile));
 
 	for(int i = 0; i < extraCount; ++i)
 	{
@@ -93,7 +130,7 @@ void CompileSMAAShader(const SMAAArgs& smaaArgs)
 	args.entryPoint = smaaArgs.vertexShader ? "vs" : "ps";
 	args.headerPath = smaaArgs.headerPath;
 	args.shaderPath = smaaArgs.shaderPath;
-	args.targetProfile = smaaArgs.vertexShader ? "vs_6_0" : "ps_6_0";
+	args.targetProfile = smaaArgs.vertexShader ? targetVS : targetPS;
 	CompileShader(args, _countof(extras), extras);
 }
 
@@ -130,7 +167,7 @@ void CompileVS(const char* headerPath, const char* shaderPath)
 	args.entryPoint = "vs";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
-	args.targetProfile = "vs_6_0";
+	args.targetProfile = targetVS;
 	CompileShader(args, _countof(extras), extras);
 }
 
@@ -142,7 +179,7 @@ void CompilePS(const char* headerPath, const char* shaderPath)
 	args.entryPoint = "ps";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
-	args.targetProfile = "ps_6_0";
+	args.targetProfile = targetPS;
 	CompileShader(args, _countof(extras), extras);
 }
 
@@ -154,7 +191,7 @@ void CompileCS(const char* headerPath, const char* shaderPath)
 	args.entryPoint = "cs";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
-	args.targetProfile = "cs_6_0";
+	args.targetProfile = targetCS;
 	CompileShader(args, _countof(extras), extras);
 }
 
@@ -177,7 +214,7 @@ void CompileUberVS(const char* headerPath, const char* shaderPath, int stageCoun
 	args.entryPoint = "vs";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
-	args.targetProfile = "vs_6_0";
+	args.targetProfile = targetVS;
 	CompileShader(args, _countof(extras), extras);
 }
 
@@ -213,26 +250,38 @@ void CompileUberPS(const char* stateString)
 	args.entryPoint = "ps";
 	args.headerPath = va("uber_shader_ps_%s.h", stateString);
 	args.shaderPath = "uber_shader.hlsl";
-	args.targetProfile = "ps_6_0";
+	args.targetProfile = targetPS;
 	CompileShader(args, extraCount, extras);
 }
 
-int main(int /*argc*/, const char** argv)
+const char* Canonicalize(const char* path)
 {
-	char dirPath[MAX_PATH];
-	strcpy(dirPath, argv[0]);
-	int l = strlen(dirPath);
-	while(l-- > 0)
-	{
-		if(dirPath[l] == '/' || dirPath[l] == '\\')
-		{
-			dirPath[l] = '\0';
-			break;
-		}
-	}
-	SetCurrentDirectoryA(dirPath);
+	static char canonPath[MAX_PATH];
 
-	system("del *.h");
+	PathCanonicalizeA(canonPath, path);
+
+	return canonPath;
+}
+
+void InitDirectory(const char* dirName)
+{
+	const char* rendererPath = va("%s\\code\\renderer", repoPath);
+	const char* cd = Canonicalize(va("%s\\shaders\\%s", rendererPath, dirName));
+	SetCurrentDirectoryA(cd);
+	const char* out = Canonicalize(va("%s\\compshaders\\%s", rendererPath, dirName));
+	strcpy(outputPath, out);
+	CreateDirectoryA(outputPath, NULL);
+
+	system(va("del %s\\*.h", outputPath));
+	system(va("del %s\\*.temp", outputPath));
+}
+
+void ProcessGRP()
+{
+	InitDirectory("grp");
+	targetVS = "vs_6_0";
+	targetPS = "ps_6_0";
+	targetCS = "cs_6_0";
 
 	CompileVSAndPS("post_gamma", "post_gamma.hlsl");
 	CompileVSAndPS("post_inverse_gamma", "post_inverse_gamma.hlsl");
@@ -249,25 +298,91 @@ int main(int /*argc*/, const char** argv)
 	CompileCS("mip_3_cs.h", "mip_3.hlsl");
 
 	CompileSMAAShaders();
-	system("type smaa*.h > complete_smaa.h");
+	system(va("type %s\\smaa*.h > %s\\complete_smaa.h", outputPath, outputPath));
 
-	system("type shared.hlsli uber_shader.hlsl > uber_shader.temp"); // combines both files into one
-	system("..\\..\\..\\tools\\bin2header.exe --output uber_shader.h --hname uber_shader_string uber_shader.temp");
-	system("del uber_shader.temp");
+	// type combines all files into one
+	system(va("type ..\\common\\state_bits.h.hlsli ..\\common\\blend.hlsli shared.hlsli uber_shader.hlsl > %s\\uber_shader.temp", outputPath));
+	system(va("%s --output %s\\uber_shader.h --hname uber_shader_string %s\\uber_shader.temp", bin2headerPath, outputPath, outputPath));
+	system(va("del %s\\uber_shader.temp", outputPath));
 
 	for(int i = 0; i < 8; ++i)
 	{
 		CompileUberVS(va("uber_shader_vs_%i.h", i + 1), "uber_shader.hlsl", i + 1);
 	}
-	system("type uber_shader_vs_*.h > complete_uber_vs.h");
-	system("del uber_shader_vs_*.h");
+	system(va("type %s\\uber_shader_vs_*.h > %s\\complete_uber_vs.h", outputPath, outputPath));
+	system(va("del %s\\uber_shader_vs_*.h", outputPath));
 
 	for(int i = 0; i < _countof(uberShaderPixelStates); ++i)
 	{
 		CompileUberPS(uberShaderPixelStates[i]);
 	}
-	system("type uber_shader_ps_*.h > complete_uber_ps.h");
-	system("del uber_shader_ps_*.h");
+	system(va("type %s\\uber_shader_ps_*.h > %s\\complete_uber_ps.h", outputPath, outputPath));
+	system(va("del %s\\uber_shader_ps_*.h", outputPath));
+}
+
+void ProcessCRP()
+{
+	InitDirectory("crp");
+	targetVS = "vs_6_6";
+	targetPS = "ps_6_6";
+	targetCS = "cs_6_6";
+
+	CompileVSAndPS("blit", "blit.hlsl");
+	CompileVSAndPS("ui", "ui.hlsl");
+	CompileVSAndPS("imgui", "imgui.hlsl");
+	CompileVSAndPS("nuklear", "nuklear.hlsl");
+	CompileCS("mip_1_cs.h", "mip_1.hlsl");
+	CompileCS("mip_2_cs.h", "mip_2.hlsl");
+	CompileCS("mip_3_cs.h", "mip_3.hlsl");
+
+	CompileVSAndPS("opaque", "opaque.hlsl");
+	CompileVSAndPS("transp_draw", "transp_draw.hlsl");
+	CompileVSAndPS("transp_resolve", "transp_resolve.hlsl");
+	CompileVSAndPS("tone_map", "tone_map.hlsl");
+	CompileVSAndPS("tone_map_inverse", "tone_map_inverse.hlsl");
+	CompileVSAndPS("accumdof_accum", "accumdof_accum.hlsl");
+	CompileVSAndPS("accumdof_norm", "accumdof_norm.hlsl");
+	CompileVSAndPS("accumdof_debug", "accumdof_debug.hlsl");
+	CompileCS("gatherdof_split.h", "gatherdof_split.hlsl");
+	CompileCS("gatherdof_coc_tile_gen.h", "gatherdof_coc_tile_gen.hlsl");
+	CompileCS("gatherdof_coc_tile_max.h", "gatherdof_coc_tile_max.hlsl");
+	CompileCS("gatherdof_blur.h", "gatherdof_blur.hlsl");
+	CompileCS("gatherdof_fill.h", "gatherdof_fill.hlsl");
+	CompileVSAndPS("gatherdof_combine", "gatherdof_combine.hlsl");
+	CompileVSAndPS("gatherdof_debug", "gatherdof_debug.hlsl");
+	CompileVSAndPS("fog_inside", "fog_inside.hlsl");
+	CompileVSAndPS("fog_outside", "fog_outside.hlsl");
+}
+
+int main(int /*argc*/, const char** argv)
+{
+	char dirPath[MAX_PATH];
+	strcpy(dirPath, argv[0]);
+	int l = strlen(dirPath);
+	while(l-- > 0)
+	{
+		if(dirPath[l] == '/' || dirPath[l] == '\\')
+		{
+			dirPath[l] = '\0';
+			break;
+		}
+	}
+	strcpy(repoPath, Canonicalize(va("%s\\..\\..", dirPath)));
+	strcpy(bin2headerPath, Canonicalize(va("%s\\tools\\bin2header.exe", repoPath)));
+
+	char* path = getenv("DXCPATH");
+	if(path != NULL)
+	{
+		strcpy(dxcPath, path);
+	}
+	else
+	{
+		strcpy(dxcPath, "dxc.exe");
+	}
+	system(va("%s --version", dxcPath));
+
+	ProcessGRP();
+	ProcessCRP();
 
 	return 0;
 }

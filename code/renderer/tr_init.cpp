@@ -90,6 +90,7 @@ cvar_t	*r_picmip;
 cvar_t	*r_clear;
 cvar_t	*r_vsync;
 cvar_t	*r_lego;
+cvar_t	*r_pipeline;
 cvar_t	*r_lockpvs;
 cvar_t	*r_noportals;
 cvar_t	*r_portalOnly;
@@ -445,9 +446,15 @@ static const cvarTableItem_t r_cvars[] =
 	},
 	{
 		&r_vsync, "r_vsync", "0", CVAR_ARCHIVE | CVAR_LATCH, CVART_BOOL, NULL, NULL, "enables v-sync",
-		"V-Sync", CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "Enabling locks the framerate to the monitor's refresh rate", ""
+		"V-Sync", CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "Enabling locks the framerate to the monitor's refresh rate", "",
 		CVAR_GUI_VALUE("0", "Frame cap", "The framerate is capped by CNQ3's own limiter")
 		CVAR_GUI_VALUE("1", "V-Sync", "The framerate matches the monitor's refresh rate")
+	},
+	{
+		&r_pipeline, "r_pipeline", "0", CVAR_ARCHIVE | CVAR_LATCH, CVART_BOOL, NULL, NULL, "rendering pipeline",
+		"Rendering pipeline", CVARCAT_GRAPHICS, "", "",
+		CVAR_GUI_VALUE("0", "Gameplay", "Use to play the game")
+		CVAR_GUI_VALUE("1", "Cinematic", "Use for screenshots and movies")
 	},
 
 	//
@@ -751,6 +758,7 @@ void R_Init()
 
 	R_InitMipFilter();
 
+	R_SelectRenderPipeline();
 	renderPipeline->Init();
 
 	R_InitImages();
@@ -773,6 +781,9 @@ static void RE_Shutdown( qbool destroyWindow )
 
 	if ( tr.registered ) {
 		ri.Cmd_UnregisterModule();
+		if ( !destroyWindow && r_pipeline->latchedString != NULL ) {
+			destroyWindow = qtrue;
+		}
 		renderPipeline->ShutDown( destroyWindow );
 	}
 

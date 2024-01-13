@@ -640,17 +640,9 @@ solution "cnq3"
 			kind "ConsoleApp"
 			language "C++"
 			AddSourcesAndHeaders("shadercomp")
-			postbuildcommands { string.format("{copyfile} \"%%{cfg.buildtarget.directory}/%%{cfg.buildtarget.basename}.exe\" \"%s/renderer/hlsl\"", make_path_src) }
-			postbuildcommands { string.format("{copyfile} \"%%{cfg.buildtarget.directory}/%%{cfg.buildtarget.basename}.pdb\" \"%s/renderer/hlsl\"", make_path_src) }
-			postbuildcommands { string.format("\"%s/renderer/hlsl/%%{cfg.buildtarget.name}\"", make_path_src) }
+			postbuildcommands { "$(TargetPath)" }
 			ApplyProjectSettings(true)
-			--[[
-			VC++ STILL requires absolute paths for these... maybe it will be fixed a few decades after I'm in the grave
-			local debug_path_dir = string.format("%s/renderer/hlsl", make_path_src)
-			local debug_path_exe = string.format("%s/%%{cfg.buildtarget.name}", debug_path_dir)
-			debugdir(debug_path_dir)
-			debugcommand(debug_path_exe)
-			--]]
+			links { "Shlwapi" }
 
 		project "renderer"
 
@@ -662,8 +654,8 @@ solution "cnq3"
 				includedirs { "/usr/local/include" }
 			end
 			if os.istarget("windows") then
-				files { string.format("%s/renderer/hlsl/*.hlsl", path_src) }
-				files { string.format("%s/renderer/hlsl/*.hlsli", path_src) }
+				files { string.format("%s/renderer/shaders/**.hlsl", path_src) }
+				files { string.format("%s/renderer/shaders/**.hlsli", path_src) }
 				filter "files:**.hlsl"
 					flags { "ExcludeFromBuild" }
 				filter { }
@@ -686,6 +678,8 @@ solution "cnq3"
 			if os.istarget("windows") then
 				includedirs { path_src.."/imgui" }
 				libdirs { path_src.."/nvapi" }
+				files { string.format("premake5.lua", path_make) }
+				vpaths { ["*"] = "../code/" } -- don't allow "code" to be the parent filter
 			end
 			if os.istarget("bsd") then
 				includedirs { "/usr/local/include" }

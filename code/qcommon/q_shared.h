@@ -178,6 +178,13 @@ typedef int		clipHandle_t;
 #define STRINGIZE_NE(x)		#x					// no expansion
 #define STRINGIZE(x)		STRINGIZE_NE(x)		// with expansion
 
+// #define A 42
+// #define B 69
+// CONCAT_NE(A, B) -> AB
+// CONCAT(A, B)    -> 4269
+#define CONCAT_NE(x, y)		x ## y				// no expansion
+#define CONCAT(x, y)		CONCAT_NE(x, y)		// with expansion
+
 // angle indexes
 #define	PITCH				0		// up / down
 #define	YAW					1		// left / right
@@ -259,12 +266,24 @@ typedef float vec_t;
 typedef vec_t vec2_t[2];
 typedef vec_t vec3_t[3];
 typedef vec_t vec4_t[4];
+extern const vec3_t vec2_zero;
+extern const vec3_t vec2_one;
 extern const vec3_t vec3_origin;
+extern const vec3_t vec3_zero;
+extern const vec3_t vec3_one;
 extern const vec4_t vec4_zero;
+extern const vec4_t vec4_one;
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f // matches value in gcc v2 math.h
 #endif
+
+#define M_PI_D2 (M_PI / 2.0f)
+#define M_PI_D4 (M_PI / 4.0f)
+#define M_PI_D8 (M_PI / 8.0f)
+#define M_PI_M2 (M_PI * 2.0f)
+#define M_PI_M4 (M_PI * 4.0f)
+#define M_PI_M8 (M_PI * 8.0f)
 
 
 // all drawing is done to a 640*480 virtual screen size

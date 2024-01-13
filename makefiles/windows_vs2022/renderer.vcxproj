@@ -114,28 +114,41 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\..\code\renderer\D3D12MemAlloc.h" />
+    <ClInclude Include="..\..\code\renderer\crp_local.h" />
     <ClInclude Include="..\..\code\renderer\grp_local.h" />
+    <ClInclude Include="..\..\code\renderer\grp_uber_shaders.h" />
     <ClInclude Include="..\..\code\renderer\rhi_local.h" />
     <ClInclude Include="..\..\code\renderer\rhi_public.h" />
     <ClInclude Include="..\..\code\renderer\smaa_area_texture.h" />
     <ClInclude Include="..\..\code\renderer\smaa_search_texture.h" />
+    <ClInclude Include="..\..\code\renderer\srp_local.h" />
     <ClInclude Include="..\..\code\renderer\stb_image.h" />
     <ClInclude Include="..\..\code\renderer\tr_help.h" />
     <ClInclude Include="..\..\code\renderer\tr_local.h" />
     <ClInclude Include="..\..\code\renderer\tr_public.h" />
-    <ClInclude Include="..\..\code\renderer\uber_shaders.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\code\renderer\D3D12MemAlloc.cpp" />
-    <ClCompile Include="..\..\code\renderer\grp_imgui.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_dof_accum.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_dof_gather.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_fog.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_geometry.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
+    <ClCompile Include="..\..\code\renderer\grp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_main.cpp" />
-    <ClCompile Include="..\..\code\renderer\grp_mip_gen.cpp" />
-    <ClCompile Include="..\..\code\renderer\grp_nuklear.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_post.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_smaa.cpp" />
-    <ClCompile Include="..\..\code\renderer\grp_ui.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_world.cpp" />
     <ClCompile Include="..\..\code\renderer\rhi_d3d12.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_imgui.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_main.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_mip_gen.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_nuklear.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_ui.cpp" />
     <ClCompile Include="..\..\code\renderer\stb_image.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_backend.cpp" />
     <ClCompile Include="..\..\code\renderer\tr_bsp.cpp" />
@@ -161,59 +174,141 @@
     <ClCompile Include="..\..\code\renderer\tr_world.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <FxCompile Include="..\..\code\renderer\hlsl\depth_pre_pass.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\accumdof_accum.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\dynamic_light.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\accumdof_debug.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\fog_inside.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\accumdof_norm.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\fog_outside.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\blit.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\imgui.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\fog_inside.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\mip_1.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\fog_outside.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\mip_2.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_blur.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\mip_3.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_coc_tile_gen.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\nuklear.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_coc_tile_max.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\post_gamma.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_combine.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\post_inverse_gamma.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_debug.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\smaa_1.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_fill.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\smaa_2.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_split.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\smaa_3.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\imgui.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\uber_shader.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\mip_1.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\hlsl\ui.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\mip_2.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\mip_3.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\nuklear.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\opaque.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\tone_map.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\tone_map_inverse.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\transp_draw.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\transp_resolve.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\ui.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\depth_pre_pass.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\dynamic_light.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\fog_inside.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\fog_outside.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\imgui.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\mip_1.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\mip_2.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\mip_3.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\nuklear.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\post_gamma.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\post_inverse_gamma.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\smaa_1.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\smaa_2.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\smaa_3.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\uber_shader.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\ui.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\..\code\renderer\hlsl\fog.hlsli" />
-    <None Include="..\..\code\renderer\hlsl\shared.hlsli" />
-    <None Include="..\..\code\renderer\hlsl\smaa.hlsli" />
+    <None Include="..\..\code\renderer\shaders\common\blend.hlsli" />
+    <None Include="..\..\code\renderer\shaders\common\mip_gen.hlsli" />
+    <None Include="..\..\code\renderer\shaders\common\state_bits.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\common.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\dof.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\fog.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\world.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\world.hlsli" />
+    <None Include="..\..\code\renderer\shaders\grp\fog.hlsli" />
+    <None Include="..\..\code\renderer\shaders\grp\shared.hlsli" />
+    <None Include="..\..\code\renderer\shaders\grp\smaa.hlsli" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

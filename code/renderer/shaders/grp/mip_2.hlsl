@@ -21,6 +21,9 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // mip-map generation: 8-tap 1D filter
 
 
+#include "../common/mip_gen.hlsli"
+
+
 cbuffer RootConstants
 {
 	float4 weights;
@@ -34,41 +37,10 @@ cbuffer RootConstants
 
 RWTexture2D<float4> mips[2] : register(u0);
 
-uint2 FixCoords(int2 c)
-{
-	if(clampMode > 0)
-	{
-		// clamp
-		return uint2(clamp(c, int2(0, 0), maxSize));
-	}
-
-	// repeat
-	return uint2(c & maxSize);
-}
-
 [numthreads(8, 8, 1)]
 void cs(uint3 id : SV_DispatchThreadID)
 {
 	RWTexture2D<float4> src = mips[srcMip];
 	RWTexture2D<float4> dst = mips[dstMip];
-
-	// @TODO: is this actually required?
-	uint w, h;
-	dst.GetDimensions(w, h);
-	if(any(id.xy >= uint2(w, h)))
-	{
-		return;
-	}
-
-	int2 base = int2(id.xy) * scale;
-	float4 r = float4(0, 0, 0, 0);
-	r += src[FixCoords(base - offset * 3)] * weights.x;
-	r += src[FixCoords(base - offset * 2)] * weights.y;
-	r += src[FixCoords(base - offset * 1)] * weights.z;
-	r += src[base] * weights.w;
-	r += src[base + offset] * weights.w;
-	r += src[FixCoords(base + offset * 2)] * weights.z;
-	r += src[FixCoords(base + offset * 3)] * weights.y;
-	r += src[FixCoords(base + offset * 4)] * weights.x;
-	dst[id.xy] = r;
+	MipGen_DownSample(dst, src, id, maxSize, clampMode, scale, offset, weights);
 }

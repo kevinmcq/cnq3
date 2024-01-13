@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -577,6 +577,35 @@ namespace RHI
 		bool canBeginAndEnd;
 	};
 
+	struct DynamicResources
+	{
+		struct DescriptorRange
+		{
+			void Init(D3D12_DESCRIPTOR_RANGE_TYPE type, uint32_t start, uint32_t count);
+			uint32_t Allocate();
+
+			D3D12_DESCRIPTOR_RANGE_TYPE type;
+			uint32_t start;
+			uint32_t count;
+			uint32_t index;
+		};
+
+		static const uint32_t MaxDescriptorsSRV = 65536;
+		static const uint32_t MaxDescriptorsUAV = 65536;
+		static const uint32_t MaxDescriptorsCBV = 65536;
+		static const uint32_t MaxDescriptorsSamplers = 1024;
+		static const uint32_t MaxDescriptorsGeneric = MaxDescriptorsSRV + MaxDescriptorsUAV + MaxDescriptorsCBV;
+
+		ID3D12RootSignature* rootSignature;
+		ID3D12DescriptorHeap* genericDescriptorHeap; // CPU write, GPU read
+		ID3D12DescriptorHeap* samplerDescriptorHeap; // CPU write, GPU read
+		ID3D12DescriptorHeap* genericCPUDescriptorHeap; // CPU read/write, for UAV clears and the like
+		DescriptorRange srvIndex;
+		DescriptorRange uavIndex;
+		DescriptorRange cbvIndex;
+		DescriptorRange samplerIndex;
+	};
+
 	struct RHIPrivate
 	{
 		bool initialized;
@@ -622,6 +651,8 @@ namespace RHI
 		bool frameBegun;
 		bool baseVRSSupport;
 		bool extendedVRSSupport;
+		bool useDynamicResources;
+		DynamicResources dynamicResources;
 
 		HMODULE dxcModule;
 		HMODULE dxilModule;
@@ -694,6 +725,9 @@ namespace RHI
 #if !defined(D3DDDIERR_DEVICEREMOVED)
 #	define D3DDDIERR_DEVICEREMOVED ((HRESULT)0x88760870L)
 #endif
+
+#define ASSERT_DR_ENABLED()  ASSERT_OR_DIE(rhi.useDynamicResources,  "RHI API requires DR on")
+#define ASSERT_DR_DISABLED() ASSERT_OR_DIE(!rhi.useDynamicResources, "RHI API requires DR off")
 
 	static const char* GetSystemErrorString(HRESULT hr)
 	{
@@ -1240,11 +1274,6 @@ namespace RHI
 		Q_assert(resource);
 		Q_assert(type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
-		if(desc.Format == DXGI_FORMAT_D32_FLOAT)
-		{
-			desc.Format = DXGI_FORMAT_R32_FLOAT;
-		}
-
 		const uint32_t index = freeList.Allocate();
 		rhi.device->CreateShaderResourceView(resource, &desc, GetCPUHandle(index));
 
@@ -1302,6 +1331,23 @@ namespace RHI
 		rhi.device->CreateSampler(&desc, GetCPUHandle(index));
 
 		return index;
+	}
+
+	uint32_t DynamicResources::DescriptorRange::Allocate()
+	{
+		ASSERT_OR_DIE(index + 1 < start + count, "Not enough descriptors");
+
+		return index++;
+	}
+
+	void DynamicResources::DescriptorRange::Init(D3D12_DESCRIPTOR_RANGE_TYPE type_, uint32_t start_, uint32_t count_)
+	{
+		Q_assert(count_ > 0);
+
+		type = type_;
+		start = start_;
+		count = count_;
+		index = start_;
 	}
 
 	static const char* GetDeviceRemovedReasonString(HRESULT reason)
@@ -1632,6 +1678,7 @@ namespace RHI
 			case TextureFormat::RG16_UNorm: return DXGI_FORMAT_R8G8_UNORM;
 			case TextureFormat::R8_UNorm: return DXGI_FORMAT_R8_UNORM;
 			case TextureFormat::R10G10B10A2_UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
+			case TextureFormat::R32_UInt: return DXGI_FORMAT_R32_UINT;
 			default: Q_assert(!"Unsupported texture format"); return DXGI_FORMAT_R8G8B8A8_UNORM;
 		}
 	}
@@ -2183,6 +2230,400 @@ namespace RHI
 		}
 	}
 
+	static uint32_t CreateSRV(ID3D12Resource* resource, D3D12_SHADER_RESOURCE_VIEW_DESC& desc)
+	{
+		Q_assert(resource);
+
+		if(desc.Format == DXGI_FORMAT_D32_FLOAT)
+		{
+			desc.Format = DXGI_FORMAT_R32_FLOAT;
+		}
+
+		if(!rhi.useDynamicResources)
+		{
+			return rhi.descHeapGeneric.CreateSRV(resource, desc);
+		}
+
+		DynamicResources& dr = rhi.dynamicResources;
+		const uint32_t index = dr.srvIndex.Allocate();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		rhi.device->CreateShaderResourceView(resource, &desc, handle);
+
+		return index;
+	}
+
+	static uint32_t CreateUAV(ID3D12Resource* resource, D3D12_UNORDERED_ACCESS_VIEW_DESC& desc)
+	{
+		Q_assert(resource);
+
+		if(!rhi.useDynamicResources)
+		{
+			return rhi.descHeapGeneric.CreateUAV(resource, desc);
+		}
+
+		DynamicResources& dr = rhi.dynamicResources;
+		const uint32_t index = dr.uavIndex.Allocate();
+		D3D12_CPU_DESCRIPTOR_HANDLE handleGPU = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		handleGPU.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		rhi.device->CreateUnorderedAccessView(resource, NULL, &desc, handleGPU);
+
+		// make a CPU-visible copy at the same offset in another heap to enable UAV clears
+		D3D12_CPU_DESCRIPTOR_HANDLE handleCPU = dr.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		handleCPU.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		rhi.device->CreateUnorderedAccessView(resource, NULL, &desc, handleCPU);
+
+		return index;
+	}
+
+	static uint32_t CreateCBV(D3D12_CONSTANT_BUFFER_VIEW_DESC& desc)
+	{
+		if(!rhi.useDynamicResources)
+		{
+			return rhi.descHeapGeneric.CreateCBV(desc);
+		}
+
+		DynamicResources& dr = rhi.dynamicResources;
+		const uint32_t index = dr.cbvIndex.Allocate();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		rhi.device->CreateConstantBufferView(&desc, handle);
+
+		return index;
+	}
+
+	static uint32_t CreateSampler(D3D12_SAMPLER_DESC& desc)
+	{
+		if(!rhi.useDynamicResources)
+		{
+			return rhi.descHeapSamplers.CreateSampler(desc);
+		}
+
+		DynamicResources& dr = rhi.dynamicResources;
+		const uint32_t index = dr.samplerIndex.Allocate();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.samplerDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+		rhi.device->CreateSampler(&desc, handle);
+
+		return index;
+	}
+
+	static void CreateBufferDescriptors(Buffer& buffer)
+	{
+		const BufferDesc& rhiDesc = buffer.desc;
+		ID3D12Resource* const resource = buffer.buffer;
+
+		uint32_t srvIndex = InvalidDescriptorIndex;
+		if(rhiDesc.initialState & ResourceStates::ShaderAccessBits)
+		{
+			D3D12_SHADER_RESOURCE_VIEW_DESC srv = {};
+			srv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+			srv.Buffer.FirstElement = 0;
+			if(rhiDesc.structureByteCount > 0)
+			{
+				srv.Format = DXGI_FORMAT_UNKNOWN;
+				srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+				srv.Buffer.NumElements = rhiDesc.byteCount / rhiDesc.structureByteCount;
+				srv.Buffer.StructureByteStride = rhiDesc.structureByteCount;
+				srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
+			}
+			else
+			{
+				srv.Format = DXGI_FORMAT_R32_TYPELESS;
+				srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+				srv.Buffer.NumElements = rhiDesc.byteCount / 4;
+				srv.Buffer.StructureByteStride = 0;
+				srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+			}
+			srvIndex = CreateSRV(resource, srv);
+		}
+
+		uint32_t cbvIndex = InvalidDescriptorIndex;
+		if(rhiDesc.initialState & ResourceStates::ConstantBufferBit)
+		{
+			D3D12_CONSTANT_BUFFER_VIEW_DESC cbv = {};
+			cbv.BufferLocation = resource->GetGPUVirtualAddress();
+			cbv.SizeInBytes = rhiDesc.byteCount;
+			cbvIndex = CreateCBV(cbv);
+		}
+
+		uint32_t uavIndex = InvalidDescriptorIndex;
+		if(rhiDesc.initialState & ResourceStates::UnorderedAccessBit)
+		{
+			D3D12_UNORDERED_ACCESS_VIEW_DESC uav = {};
+			uav.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+			uav.Buffer.CounterOffsetInBytes = 0;
+			uav.Buffer.FirstElement = 0;
+			if(rhiDesc.structureByteCount > 0)
+			{
+				uav.Format = DXGI_FORMAT_UNKNOWN;
+				uav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_NONE;
+				uav.Buffer.NumElements = rhiDesc.byteCount / rhiDesc.structureByteCount;
+				uav.Buffer.StructureByteStride = rhiDesc.structureByteCount;
+			}
+			else
+			{
+				uav.Format = DXGI_FORMAT_R32_TYPELESS;
+				uav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+				uav.Buffer.NumElements = rhiDesc.byteCount / 4;
+				uav.Buffer.StructureByteStride = 0;
+			}
+			uavIndex = CreateUAV(resource, uav);
+		}
+
+		buffer.cbvIndex = cbvIndex;
+		buffer.uavIndex = uavIndex;
+		buffer.srvIndex = srvIndex;
+	}
+
+	static void CreateTextureDescriptors(Texture& texture)
+	{
+		const TextureDesc& rhiDesc = texture.desc;
+		ID3D12Resource* const resource = texture.texture;
+
+		if(rhiDesc.allowedState & ResourceStates::ShaderAccessBits)
+		{
+			D3D12_SHADER_RESOURCE_VIEW_DESC srv = {};
+			srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+			srv.Format = GetD3DFormat(rhiDesc.format);
+			srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+			srv.Texture2D.MipLevels = rhiDesc.mipCount;
+			srv.Texture2D.MostDetailedMip = 0;
+			srv.Texture2D.PlaneSlice = 0;
+			srv.Texture2D.ResourceMinLODClamp = 0.0f;
+			if(rhiDesc.format == TextureFormat::Depth24_Stencil8)
+			{
+				srv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; // @TODO:
+			}
+			texture.srvIndex = CreateSRV(resource, srv);
+		}
+		else
+		{
+			texture.srvIndex = InvalidDescriptorIndex;
+		}
+
+		if(rhiDesc.allowedState & ResourceStates::UnorderedAccessBit)
+		{
+			for(uint32_t m = 0; m < rhiDesc.mipCount; ++m)
+			{
+				D3D12_UNORDERED_ACCESS_VIEW_DESC uav = {};
+				uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+				uav.Format = GetD3DFormat(rhiDesc.format);
+				uav.Texture2D.MipSlice = m;
+				uav.Texture2D.PlaneSlice = 0;
+				texture.mips[m].uavIndex = CreateUAV(resource, uav);
+			}
+		}
+		else
+		{
+			for(uint32_t m = 0; m < rhiDesc.mipCount; ++m)
+			{
+				texture.mips[m].uavIndex = InvalidDescriptorIndex;
+			}
+		}
+	}
+
+	static void InitDynamicResourceDescriptorRanges()
+	{
+		const uint32_t uavStart = DynamicResources::MaxDescriptorsSRV;
+		const uint32_t cbvStart = uavStart + DynamicResources::MaxDescriptorsUAV;
+		DynamicResources& dr = rhi.dynamicResources;
+		dr.srvIndex.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, DynamicResources::MaxDescriptorsSRV);
+		dr.uavIndex.Init(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, uavStart, DynamicResources::MaxDescriptorsUAV);
+		dr.cbvIndex.Init(D3D12_DESCRIPTOR_RANGE_TYPE_CBV, cbvStart, DynamicResources::MaxDescriptorsCBV);
+		dr.samplerIndex.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 0, 1024);
+	}
+
+	static void CreateDynamicResources()
+	{
+		if(!rhi.useDynamicResources)
+		{
+			return;
+		}
+
+		const uint32_t genericDescriptorCount = DynamicResources::MaxDescriptorsGeneric;
+		const uint32_t samplerDescriptorCount = DynamicResources::MaxDescriptorsSamplers;
+		DynamicResources& dr = rhi.dynamicResources;
+		InitDynamicResourceDescriptorRanges();
+		
+		{
+			// keep 1.0 behavior for max. flexibility,
+			// effectively disabling optimizations
+			const D3D12_DESCRIPTOR_RANGE_FLAGS genericRangeFlags =
+				D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE |
+				D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE;
+			const D3D12_DESCRIPTOR_RANGE_FLAGS samplerRangeFlags =
+				D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE;
+
+			const DynamicResources::DescriptorRange generic[3] =
+			{
+				dr.srvIndex,
+				dr.uavIndex,
+				dr.cbvIndex
+			};
+			D3D12_DESCRIPTOR_RANGE1 mainRanges[3] = {};
+			for(uint32_t i = 0; i < ARRAY_LEN(generic); ++i)
+			{
+				mainRanges[i].RangeType = generic[i].type;
+				mainRanges[i].BaseShaderRegister = generic[i].start;
+				mainRanges[i].NumDescriptors = generic[i].count;
+				mainRanges[i].RegisterSpace = 0;
+				mainRanges[i].OffsetInDescriptorsFromTableStart = generic[i].start;
+				mainRanges[i].Flags = genericRangeFlags;
+			}
+			D3D12_DESCRIPTOR_RANGE1 samplerRange = {};
+			samplerRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
+			samplerRange.BaseShaderRegister = 0;
+			samplerRange.NumDescriptors = samplerDescriptorCount;
+			samplerRange.RegisterSpace = 0;
+			samplerRange.OffsetInDescriptorsFromTableStart = 0;
+			samplerRange.Flags = samplerRangeFlags;
+
+			D3D12_ROOT_PARAMETER1 rootParameters[3] = {};
+			rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+			rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+			rootParameters[0].DescriptorTable.NumDescriptorRanges = ARRAY_LEN(mainRanges);
+			rootParameters[0].DescriptorTable.pDescriptorRanges = mainRanges;
+			rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+			rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+			rootParameters[1].DescriptorTable.NumDescriptorRanges = 1;
+			rootParameters[1].DescriptorTable.pDescriptorRanges = &samplerRange;
+			rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+			rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+			rootParameters[2].Constants.Num32BitValues = 64 - 2; // all the available space minus the 2 tables
+			rootParameters[2].Constants.ShaderRegister = 0; // access the RC at register b0
+
+			D3D12_VERSIONED_ROOT_SIGNATURE_DESC desc;
+			desc.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
+			desc.Desc_1_1.Flags =
+				D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
+				D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED |
+				D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED |
+				D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS |
+				D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS |
+				D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS |
+				D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS |
+				D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
+			desc.Desc_1_1.NumParameters = ARRAY_LEN(rootParameters);
+			desc.Desc_1_1.pParameters = rootParameters;
+			desc.Desc_1_1.NumStaticSamplers = 0;
+			desc.Desc_1_1.pStaticSamplers = NULL;
+
+			ID3DBlob* blob;
+			ID3DBlob* errorBlob;
+			if(FAILED(D3D12SerializeVersionedRootSignature(&desc, &blob, &errorBlob)))
+			{
+				ri.Error(ERR_FATAL, "Root signature creation failed!\n%s\n", (const char*)errorBlob->GetBufferPointer());
+			}
+			COM_RELEASE(errorBlob);
+
+			ID3D12RootSignature* signature;
+			D3D(rhi.device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&signature)));
+			COM_RELEASE(blob);
+			SetDebugName(signature, "Uber", D3DResourceType::RootSignature);
+			dr.rootSignature = signature;
+		}
+
+		{
+			ID3D12DescriptorHeap* heap;
+			D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
+			heapDesc.NumDescriptors = genericDescriptorCount;
+			heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+			heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+			D3D(rhi.device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&heap)));
+			SetDebugName(heap, "Uber GPU generic", D3DResourceType::DescriptorHeap);
+			dr.genericDescriptorHeap = heap;
+
+			heapDesc.NumDescriptors = samplerDescriptorCount;
+			heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER;
+			D3D(rhi.device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&heap)));
+			SetDebugName(heap, "Uber GPU sampler", D3DResourceType::DescriptorHeap);
+			dr.samplerDescriptorHeap = heap;
+
+			heapDesc.NumDescriptors = genericDescriptorCount;
+			heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+			heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+			D3D(rhi.device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&heap)));
+			SetDebugName(heap, "Uber CPU generic", D3DResourceType::DescriptorHeap);
+			dr.genericCPUDescriptorHeap = heap;
+		}
+	}
+
+	static void DestroyDynamicResources()
+	{
+		DynamicResources& dr = rhi.dynamicResources;
+		COM_RELEASE(dr.rootSignature);
+		COM_RELEASE(dr.genericDescriptorHeap);
+		COM_RELEASE(dr.samplerDescriptorHeap);
+		COM_RELEASE(dr.genericCPUDescriptorHeap);
+	}
+
+	static void BindDynamicResources()
+	{
+		if(!rhi.useDynamicResources)
+		{
+			return;
+		}
+
+		// @NOTE: Set*RootSignature must be called after SetDescriptorHeaps
+		DynamicResources& dr = rhi.dynamicResources;
+		ID3D12DescriptorHeap* heaps[] = { dr.genericDescriptorHeap, dr.samplerDescriptorHeap };
+		rhi.commandList->SetDescriptorHeaps(ARRAY_LEN(heaps), heaps);
+		if(rhi.commandList->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT)
+		{
+			rhi.commandList->SetGraphicsRootSignature(dr.rootSignature);
+			rhi.commandList->SetGraphicsRootDescriptorTable(0, dr.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+			rhi.commandList->SetGraphicsRootDescriptorTable(1, dr.samplerDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+		}
+		rhi.commandList->SetComputeRootSignature(dr.rootSignature);
+		rhi.commandList->SetComputeRootDescriptorTable(0, dr.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+		rhi.commandList->SetComputeRootDescriptorTable(1, dr.samplerDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+	}
+
+	static void UpdateDynamicResources()
+	{
+		if(!rhi.useDynamicResources)
+		{
+			return;
+		}
+
+		InitDynamicResourceDescriptorRanges();
+
+		Texture* texture;
+		HTexture htexture;
+		for(int i = 0; rhi.textures.FindNext(&texture, &htexture, &i);)
+		{
+			CreateTextureDescriptors(*texture);
+		}
+
+		Buffer* buffer;
+		HBuffer hbuffer;
+		for(int i = 0; rhi.buffers.FindNext(&buffer, &hbuffer, &i);)
+		{
+			CreateBufferDescriptors(*buffer);
+		}
+	}
+
+	static void SetRootConstants(uint32_t byteOffset, uint32_t byteCount, const void* constants, bool graphics)
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(byteCount > 0);
+		Q_assert(byteCount % 4 == 0);
+		Q_assert(byteOffset % 4 == 0);
+		Q_assert(byteOffset + byteCount <= 256 - 2 * 4); // 8 bytes are used for the 2 descriptor tables
+		Q_assert(constants);
+
+		// parameter index is 2 because the 2 descriptor tables come first
+		if(graphics)
+		{
+			rhi.commandList->SetGraphicsRoot32BitConstants(2, (UINT)byteCount / 4, constants, (UINT)byteOffset / 4);
+		}
+		else
+		{
+			rhi.commandList->SetComputeRoot32BitConstants(2, (UINT)byteCount / 4, constants, (UINT)byteOffset / 4);
+		}
+	}
+
 	static void DrawResourceUsage()
 	{
 		if(BeginTable("Handles", 3))
@@ -2211,10 +2652,23 @@ namespace RHI
 			TableHeader(3, "Type", "Count", "Max");
 
 #define ITEM(Name, Variable) TableRow(3, Name, va("%d", (int)Variable.allocatedItemCount), va("%d", (int)Variable.size))
-			ITEM("CBV/SRV/UAV", rhi.descHeapGeneric.freeList);
-			ITEM("Samplers", rhi.descHeapSamplers.freeList);
-			ITEM("RTV", rhi.descHeapRTVs.freeList);
-			ITEM("DSV", rhi.descHeapDSVs.freeList);
+#define DRITEM(Name, Index) TableRow(3, Name, va("%d", (int)(Index.index - Index.start)), va("%d", (int)Index.count));
+			if(rhi.useDynamicResources)
+			{
+				const DynamicResources& dr = rhi.dynamicResources;
+				DRITEM("GPU SRV", dr.srvIndex);
+				DRITEM("GPU UAV", dr.uavIndex);
+				DRITEM("GPU CBV", dr.cbvIndex);
+				DRITEM("GPU Samplers", dr.samplerIndex);
+			}
+			else
+			{
+				ITEM("CPU CBV/SRV/UAV", rhi.descHeapGeneric.freeList);
+				ITEM("CPU Samplers", rhi.descHeapSamplers.freeList);
+			}
+			ITEM("CPU RTV", rhi.descHeapRTVs.freeList);
+			ITEM("CPU DSV", rhi.descHeapDSVs.freeList);
+#undef DRITEM
 #undef ITEM
 
 			ImGui::EndTable();
@@ -2465,7 +2919,7 @@ namespace RHI
 		}
 	}
 
-	bool Init()
+	bool Init(const InitDesc& initDesc)
 	{
 		Sys_V_Init();
 
@@ -2553,11 +3007,14 @@ namespace RHI
 
 			rhi.vsync = vsync;
 
+			UpdateDynamicResources();
+
 			return false;
 		}
 
 		// @NOTE: we can't use memset because of the StaticPool members
 		new (&rhi) RHIPrivate();
+		rhi.useDynamicResources = initDesc.directDescriptorHeapIndexing;
 
 		// check for the presence of our 3 DLLs ASAP
 		{
@@ -2633,6 +3090,28 @@ namespace RHI
 		}
 
 		D3D(D3D12CreateDevice(rhi.adapter, FeatureLevel, IID_PPV_ARGS(&rhi.device)));
+
+		if(rhi.useDynamicResources)
+		{
+			D3D12_FEATURE_DATA_D3D12_OPTIONS options0 = {};
+			if(SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options0, sizeof(options0))))
+			{
+				if(options0.ResourceBindingTier < D3D12_RESOURCE_BINDING_TIER_3)
+				{
+					ri.Error(ERR_FATAL, "The CRP requires Resource Binding Tier 3 capable hardware\n");
+				}
+			}
+
+			D3D12_FEATURE_DATA_SHADER_MODEL shaderModel = {};
+			shaderModel.HighestShaderModel = D3D_SHADER_MODEL_6_6;
+			if(SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel))))
+			{
+				if(shaderModel.HighestShaderModel < D3D_SHADER_MODEL_6_6)
+				{
+					ri.Error(ERR_FATAL, "The CRP requires Shader Model 6.6 capable hardware\n");
+				}
+			}
+		}
 
 		{
 			D3D12MA::ALLOCATOR_DESC desc = {};
@@ -2825,6 +3304,7 @@ namespace RHI
 			rhi.timeStampBuffers[f] = CreateBuffer(desc);
 		}
 
+		CreateDynamicResources();
 		CreateNullResources();
 
 		// queue some actual work...
@@ -2950,6 +3430,11 @@ namespace RHI
 
 		WaitUntilDeviceIsIdle();
 
+		if(destroyWindow)
+		{
+			DestroyDynamicResources();
+		}
+
 		if(rhi.frameLatencyWaitableObject != NULL)
 		{
 			CloseHandle(rhi.frameLatencyWaitableObject);
@@ -3047,6 +3532,7 @@ namespace RHI
 		// reclaim used memory and start recording
 		D3D(rhi.mainCommandAllocators[rhi.frameIndex]->Reset());
 		D3D(rhi.commandList->Reset(rhi.mainCommandAllocators[rhi.frameIndex], NULL));
+		BindDynamicResources();
 
 		rhi.frameDurationQueryIndex = CmdBeginDurationQuery();
 
@@ -3200,64 +3686,6 @@ namespace RHI
 		AllocateAndFixName(rhiDesc);
 		SetDebugName(resource, rhiDesc.name, D3DResourceType::Buffer);
 
-		uint32_t srvIndex = InvalidDescriptorIndex;
-		if(rhiDesc.initialState & ResourceStates::ShaderAccessBits)
-		{
-			D3D12_SHADER_RESOURCE_VIEW_DESC srv = {};
-			srv.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
-			srv.Buffer.FirstElement = 0;
-			if(rhiDesc.structureByteCount > 0)
-			{
-				srv.Format = DXGI_FORMAT_UNKNOWN;
-				srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-				srv.Buffer.NumElements = rhiDesc.byteCount / rhiDesc.structureByteCount;
-				srv.Buffer.StructureByteStride = rhiDesc.structureByteCount;
-				srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
-			}
-			else
-			{
-				srv.Format = DXGI_FORMAT_R32_TYPELESS;
-				srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-				srv.Buffer.NumElements = rhiDesc.byteCount / 4;
-				srv.Buffer.StructureByteStride = 0;
-				srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
-			}
-			srvIndex = rhi.descHeapGeneric.CreateSRV(resource, srv);
-		}
-
-		uint32_t cbvIndex = InvalidDescriptorIndex;
-		if(rhiDesc.initialState & ResourceStates::ConstantBufferBit)
-		{
-			D3D12_CONSTANT_BUFFER_VIEW_DESC cbv = { 0 };
-			cbv.BufferLocation = resource->GetGPUVirtualAddress();
-			cbv.SizeInBytes = rhiDesc.byteCount;
-			cbvIndex = rhi.descHeapGeneric.CreateCBV(cbv);
-		}
-
-		uint32_t uavIndex = InvalidDescriptorIndex;
-		if(rhiDesc.initialState & ResourceStates::UnorderedAccessBit)
-		{
-			D3D12_UNORDERED_ACCESS_VIEW_DESC uav = { 0 };
-			uav.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
-			uav.Buffer.CounterOffsetInBytes = 0;
-			uav.Buffer.FirstElement = 0;
-			if(rhiDesc.structureByteCount > 0)
-			{
-				uav.Format = DXGI_FORMAT_UNKNOWN;
-				uav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_NONE;
-				uav.Buffer.NumElements = rhiDesc.byteCount / rhiDesc.structureByteCount;
-				uav.Buffer.StructureByteStride = rhiDesc.structureByteCount;
-			}
-			else
-			{
-				uav.Format = DXGI_FORMAT_R32_TYPELESS;
-				uav.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
-				uav.Buffer.NumElements = rhiDesc.byteCount / 4;
-				uav.Buffer.StructureByteStride = 0;
-			}
-			uavIndex = rhi.descHeapGeneric.CreateUAV(resource, uav);
-		}
-
 		Buffer buffer = {};
 		buffer.desc = rhiDesc;
 		buffer.allocation = allocation;
@@ -3265,8 +3693,7 @@ namespace RHI
 		buffer.gpuAddress = resource->GetGPUVirtualAddress();
 		buffer.currentState = resourceState;
 		buffer.shortLifeTime = rhiDesc.shortLifeTime;
-		buffer.cbvIndex = cbvIndex;
-		buffer.uavIndex = uavIndex;
+		CreateBufferDescriptors(buffer);
 
 		const HBuffer hbuffer = rhi.buffers.Add(buffer);
 		if(transitionNeeded)
@@ -3283,6 +3710,21 @@ namespace RHI
 		if(buffer.mapped)
 		{
 			UnmapBuffer(handle);
+		}
+		if(!rhi.useDynamicResources)
+		{
+			if(buffer.srvIndex != InvalidDescriptorIndex)
+			{
+				rhi.descHeapGeneric.Free(buffer.srvIndex);
+			}
+			if(buffer.uavIndex != InvalidDescriptorIndex)
+			{
+				rhi.descHeapGeneric.Free(buffer.uavIndex);
+			}
+			if(buffer.cbvIndex != InvalidDescriptorIndex)
+			{
+				rhi.descHeapGeneric.Free(buffer.cbvIndex);
+			}
 		}
 		COM_RELEASE(buffer.buffer);
 		COM_RELEASE(buffer.allocation);
@@ -3402,24 +3844,6 @@ namespace RHI
 		AllocateAndFixName(rhiDesc);
 		SetDebugName(resource, rhiDesc.name, D3DResourceType::Texture);
 
-		uint32_t srvIndex = InvalidDescriptorIndex;
-		if(rhiDesc.allowedState & ResourceStates::ShaderAccessBits)
-		{
-			D3D12_SHADER_RESOURCE_VIEW_DESC srv = { 0 };
-			srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-			srv.Format = desc.Format;
-			srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-			srv.Texture2D.MipLevels = desc.MipLevels;
-			srv.Texture2D.MostDetailedMip = 0;
-			srv.Texture2D.PlaneSlice = 0;
-			srv.Texture2D.ResourceMinLODClamp = 0.0f;
-			if(rhiDesc.format == TextureFormat::Depth24_Stencil8)
-			{
-				srv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; // @TODO:
-			}
-			srvIndex = rhi.descHeapGeneric.CreateSRV(resource, srv);
-		}
-
 		uint32_t rtvIndex = InvalidDescriptorIndex;
 		if(rhiDesc.allowedState & ResourceStates::RenderTargetBit)
 		{
@@ -3450,30 +3874,11 @@ namespace RHI
 		texture.desc = rhiDesc;
 		texture.allocation = allocation;
 		texture.texture = resource;
-		texture.srvIndex = srvIndex;
 		texture.rtvIndex = rtvIndex;
 		texture.dsvIndex = dsvIndex;
 		texture.currentState = D3D12_RESOURCE_STATE_COPY_DEST;
 		texture.shortLifeTime = rhiDesc.shortLifeTime;
-		if(rhiDesc.allowedState & ResourceStates::UnorderedAccessBit)
-		{
-			for(uint32_t m = 0; m < rhiDesc.mipCount; ++m)
-			{
-				D3D12_UNORDERED_ACCESS_VIEW_DESC uav = { 0 };
-				uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-				uav.Format = desc.Format;
-				uav.Texture2D.MipSlice = m;
-				uav.Texture2D.PlaneSlice = 0;
-				texture.mips[m].uavIndex = rhi.descHeapGeneric.CreateUAV(resource, uav);
-			}
-		}
-		else
-		{
-			for(uint32_t m = 0; m < rhiDesc.mipCount; ++m)
-			{
-				texture.mips[m].uavIndex = InvalidDescriptorIndex;
-			}
-		}
+		CreateTextureDescriptors(texture);
 
 		const HTexture handle = rhi.textures.Add(texture);
 		if(rhiDesc.nativeResource == NULL)
@@ -3487,10 +3892,6 @@ namespace RHI
 	void DestroyTexture(HTexture handle)
 	{
 		Texture& texture = rhi.textures.Get(handle);
-		if(texture.srvIndex != InvalidDescriptorIndex)
-		{
-			rhi.descHeapGeneric.Free(texture.srvIndex);
-		}
 		if(texture.rtvIndex != InvalidDescriptorIndex)
 		{
 			rhi.descHeapRTVs.Free(texture.rtvIndex);
@@ -3499,12 +3900,20 @@ namespace RHI
 		{
 			rhi.descHeapDSVs.Free(texture.dsvIndex);
 		}
-		for(uint32_t m = 0; m < texture.desc.mipCount; ++m)
+		if(!rhi.useDynamicResources)
 		{
-			const uint32_t uavIndex = texture.mips[m].uavIndex;
-			if(uavIndex != InvalidDescriptorIndex)
+			if(texture.srvIndex != InvalidDescriptorIndex)
 			{
-				rhi.descHeapGeneric.Free(uavIndex);
+				rhi.descHeapGeneric.Free(texture.srvIndex);
+			}
+
+			for(uint32_t m = 0; m < texture.desc.mipCount; ++m)
+			{
+				const uint32_t uavIndex = texture.mips[m].uavIndex;
+				if(uavIndex != InvalidDescriptorIndex)
+				{
+					rhi.descHeapGeneric.Free(uavIndex);
+				}
 			}
 		}
 		COM_RELEASE(texture.texture);
@@ -3537,7 +3946,7 @@ namespace RHI
 		desc.MinLOD = rhiDesc.minLOD;
 		desc.MipLODBias = rhiDesc.mipLODBias;
 		desc.Filter = filter;
-		const uint32_t index = rhi.descHeapSamplers.CreateSampler(desc);
+		const uint32_t index = CreateSampler(desc);
 
 		Sampler sampler;
 		sampler.desc = rhiDesc;
@@ -3551,7 +3960,10 @@ namespace RHI
 	void DestroySampler(HSampler hsampler)
 	{
 		const Sampler& sampler = rhi.samplers.Get(hsampler);
-		rhi.descHeapSamplers.Free(sampler.heapIndex);
+		if(!rhi.useDynamicResources)
+		{
+			rhi.descHeapSamplers.Free(sampler.heapIndex);
+		}
 		rhi.samplers.Remove(hsampler);
 	}
 
@@ -3567,6 +3979,8 @@ namespace RHI
 
 	HRootSignature CreateRootSignature(const RootSignatureDesc& rhiDesc)
 	{
+		ASSERT_DR_DISABLED();
+
 		RootSignature rhiSignature = { 0 };
 		rhiSignature.genericTableIndex = UINT32_MAX;
 		rhiSignature.samplerTableIndex = UINT32_MAX;
@@ -3709,12 +4123,16 @@ namespace RHI
 
 	void DestroyRootSignature(HRootSignature signature)
 	{
+		ASSERT_DR_DISABLED();
+
 		COM_RELEASE(rhi.rootSignatures.Get(signature).signature);
 		rhi.rootSignatures.Remove(signature);
 	}
 
 	HDescriptorTable CreateDescriptorTable(const DescriptorTableDesc& desc)
 	{
+		ASSERT_DR_DISABLED();
+
 		const RootSignature& sig = rhi.rootSignatures.Get(desc.rootSignature);
 
 		const char* srvName = AllocateName(va("%s GPU-visible CBV SRV UAV", desc.name), desc.shortLifeTime);
@@ -3764,6 +4182,8 @@ namespace RHI
 
 	void UpdateDescriptorTable(HDescriptorTable htable, const DescriptorTableUpdate& update)
 	{
+		ASSERT_DR_DISABLED();
+
 		Q_assert(update.textures != NULL);
 
 		DescriptorTable& table = rhi.descriptorTables.Get(htable);
@@ -3831,6 +4251,8 @@ namespace RHI
 
 	void DestroyDescriptorTable(HDescriptorTable handle)
 	{
+		ASSERT_DR_DISABLED();
+
 		DescriptorTable& table = rhi.descriptorTables.Get(handle);
 		COM_RELEASE(table.genericHeap);
 		COM_RELEASE(table.samplerHeap);
@@ -3840,11 +4262,17 @@ namespace RHI
 
 	HPipeline CreateGraphicsPipeline(const GraphicsPipelineDesc& rhiDesc)
 	{
-		Q_assert(rhi.rootSignatures.Get(rhiDesc.rootSignature).desc.pipelineType == PipelineType::Graphics);
+		if(!rhi.useDynamicResources)
+		{
+			Q_assert(!IsNullHandle(rhiDesc.rootSignature));
+			Q_assert(rhi.rootSignatures.Get(rhiDesc.rootSignature).desc.pipelineType == PipelineType::Graphics);
+		}
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC desc = { 0 };
 		desc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE; // none available so far
-		desc.pRootSignature = rhi.rootSignatures.Get(rhiDesc.rootSignature).signature;
+		desc.pRootSignature = rhi.useDynamicResources ?
+			rhi.dynamicResources.rootSignature :
+			rhi.rootSignatures.Get(rhiDesc.rootSignature).signature;
 		desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
 		desc.SampleDesc.Count = 1;
 		desc.SampleMask = UINT_MAX;
@@ -3936,11 +4364,17 @@ namespace RHI
 
 	HPipeline CreateComputePipeline(const ComputePipelineDesc& rhiDesc)
 	{
-		Q_assert(rhi.rootSignatures.Get(rhiDesc.rootSignature).desc.pipelineType == PipelineType::Compute);
+		if(!rhi.useDynamicResources)
+		{
+			Q_assert(!IsNullHandle(rhiDesc.rootSignature));
+			Q_assert(rhi.rootSignatures.Get(rhiDesc.rootSignature).desc.pipelineType == PipelineType::Compute);
+		}
 
 		D3D12_COMPUTE_PIPELINE_STATE_DESC desc = { 0 };
 		desc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE; // none available so far
-		desc.pRootSignature = rhi.rootSignatures.Get(rhiDesc.rootSignature).signature;
+		desc.pRootSignature = rhi.useDynamicResources ?
+			rhi.dynamicResources.rootSignature :
+			rhi.rootSignatures.Get(rhiDesc.rootSignature).signature;
 		desc.CS.pShaderBytecode = rhiDesc.shader.data;
 		desc.CS.BytecodeLength = rhiDesc.shader.byteCount;
 
@@ -4229,6 +4663,8 @@ namespace RHI
 
 	void CmdSetRootConstants(HRootSignature rootSignature, ShaderStage::Id shaderType, const void* constants)
 	{
+		ASSERT_DR_DISABLED();
+
 		Q_assert(CanWriteCommands());
 		Q_assert(constants);
 
@@ -4246,6 +4682,22 @@ namespace RHI
 		{
 			rhi.commandList->SetComputeRoot32BitConstants(parameterIndex, constantCount, constants, 0);
 		}
+	}
+
+	void CmdSetGraphicsRootConstants(uint32_t byteOffset, uint32_t byteCount, const void* constants)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(CanWriteCommands());
+
+		SetRootConstants(byteOffset, byteCount, constants, true);
+	}
+
+	void CmdSetComputeRootConstants(uint32_t byteOffset, uint32_t byteCount, const void* constants)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(CanWriteCommands());
+
+		SetRootConstants(byteOffset, byteCount, constants, false);
 	}
 
 	void CmdDraw(uint32_t vertexCount, uint32_t firstVertex)
@@ -4405,8 +4857,9 @@ namespace RHI
 		rhi.commandList->ClearDepthStencilView(dsvHandle, flags, depth, stencil, rectCount, d3dRectPtr);
 	}
 
-	void CmdClearTextureUAV(HTexture htexture, HDescriptorTable hdescTable, uint32_t tableIndex, uint32_t mipIndex, const uint32_t* values)
+	void CmdClearTextureUAV(HTexture htexture, uint32_t mipIndex, const uint32_t* values)
 	{
+		ASSERT_DR_ENABLED();
 		Q_assert(CanWriteCommands());
 		Q_assert(values);
 		static_assert(sizeof(UINT) == 4, "sizeof(UINT) isn't 4 as expected");
@@ -4414,12 +4867,12 @@ namespace RHI
 		const Texture& texture = rhi.textures.Get(htexture);
 		Q_assert(mipIndex < texture.desc.mipCount);
 
-		const uint32_t cpuDescIndex = texture.mips[mipIndex].uavIndex;
-		const D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = rhi.descHeapGeneric.GetCPUHandle(cpuDescIndex);
-		const DescriptorTable& descTable = rhi.descriptorTables.Get(hdescTable);
-		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = descTable.genericHeap->GetGPUDescriptorHandleForHeapStart();
-		const uint32_t gpuDescIndex = tableIndex;
-		gpuHandle.ptr += gpuDescIndex * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		const uint32_t descIndex = texture.mips[mipIndex].uavIndex;
+		const UINT descSize = rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = rhi.dynamicResources.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = rhi.dynamicResources.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+		cpuHandle.ptr += descIndex * descSize;
+		gpuHandle.ptr += descIndex * descSize;
 		rhi.commandList->ClearUnorderedAccessViewUint(gpuHandle, cpuHandle, texture.texture, values, 0, NULL);
 	}
 
@@ -4549,6 +5002,8 @@ namespace RHI
 
 		// GPU wait for the copy queue to be done executing on the GPU
 		rhi.upload.WaitToStartDrawing(rhi.computeCommandQueue);
+
+		BindDynamicResources();
 	}
 
 	void EndTempCommandList()
@@ -4593,6 +5048,106 @@ namespace RHI
 
 		// upload queue
 		rhi.upload.fence.WaitOnCPU(rhi.upload.fenceValue);
+	}
+
+	void SubmitAndContinue()
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(rhi.commandList == rhi.mainCommandList);
+
+		CmdInsertDebugLabel("RHI::SubmitAndWaitOnCPU", 0.8f, 0.8f, 0.8f);
+
+		rhi.frameBegun = false;
+		D3D(rhi.commandList->Close());
+		ID3D12CommandList* commandListArray[] = { rhi.commandList };
+		rhi.mainCommandQueue->ExecuteCommandLists(ARRAY_LEN(commandListArray), commandListArray);
+		const UINT64 currentFenceValue = rhi.mainFenceValues[rhi.frameIndex];
+#if RHI_DEBUG_FENCE
+		Sys_DebugPrintf("Signal: %d (SubmitAndWaitOnCPU)\n", (int)currentFenceValue);
+		Sys_DebugPrintf("Wait: %d (SubmitAndWaitOnCPU)\n", (int)currentFenceValue);
+#endif
+		rhi.mainFence.Signal(rhi.mainCommandQueue, currentFenceValue);
+		rhi.mainFence.WaitOnCPU(currentFenceValue);
+		rhi.mainFenceValues[rhi.frameIndex] = currentFenceValue + 1;
+		D3D(rhi.mainCommandAllocators[rhi.frameIndex]->Reset());
+		D3D(rhi.commandList->Reset(rhi.mainCommandAllocators[rhi.frameIndex], NULL));
+		BindDynamicResources();
+		rhi.commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		rhi.currentRootSignature = RHI_MAKE_NULL_HANDLE();
+		rhi.frameBegun = true;
+	}
+
+	uint32_t GetTextureIndexSRV(HTexture htexture)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(htexture));
+
+		Texture& texture = rhi.textures.Get(htexture);
+
+		return texture.srvIndex;
+	}
+
+	uint32_t GetTextureIndexUAV(HTexture htexture, uint32_t mipIndex)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(htexture));
+
+		Texture& texture = rhi.textures.Get(htexture);
+		Q_assert(mipIndex < texture.desc.mipCount);
+
+		return texture.mips[mipIndex].uavIndex;
+	}
+
+	uint32_t GetBufferIndexSRV(HBuffer hbuffer)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(hbuffer));
+
+		Buffer& buffer = rhi.buffers.Get(hbuffer);
+
+		return buffer.srvIndex;
+	}
+
+	uint32_t GetBufferIndexUAV(HBuffer hbuffer)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(hbuffer));
+
+		Buffer& buffer = rhi.buffers.Get(hbuffer);
+
+		return buffer.uavIndex;
+	}
+
+	uint32_t GetBufferIndexCBV(HBuffer hbuffer)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(hbuffer));
+
+		Buffer& buffer = rhi.buffers.Get(hbuffer);
+
+		return buffer.cbvIndex;
+	}
+
+	uint32_t GetSamplerIndex(HSampler hsampler)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(!IsNullHandle(hsampler));
+
+		const Sampler& sampler = rhi.samplers.Get(hsampler);
+
+		return sampler.heapIndex;
+	}
+
+	void CmdBarrierUAV()
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(CanWriteCommands());
+
+		D3D12_RESOURCE_BARRIER barrier = {};
+		barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+		barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+		barrier.UAV.pResource = NULL;
+		rhi.commandList->ResourceBarrier(1, &barrier);
 	}
 }
 

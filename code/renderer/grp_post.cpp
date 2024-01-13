@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -24,13 +24,13 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "grp_local.h"
 namespace tone_map
 {
-#include "hlsl/post_gamma_vs.h"
-#include "hlsl/post_gamma_ps.h"
+#include "compshaders/grp/post_gamma_vs.h"
+#include "compshaders/grp/post_gamma_ps.h"
 }
 namespace inverse_tone_map
 {
-#include "hlsl/post_inverse_gamma_vs.h"
-#include "hlsl/post_inverse_gamma_ps.h"
+#include "compshaders/grp/post_inverse_gamma_vs.h"
+#include "compshaders/grp/post_inverse_gamma_ps.h"
 }
 
 
@@ -60,7 +60,7 @@ struct InverseGammaPixelRC
 
 void PostProcess::Init()
 {
-	if(!grp.firstInit)
+	if(!srp.firstInit)
 	{
 		return;
 	}

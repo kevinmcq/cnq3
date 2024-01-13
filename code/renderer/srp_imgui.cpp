@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,13 +18,11 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Gameplay Rendering Pipeline - Dear ImGUI integration
+// Shared Rendering Pipeline - Dear ImGUI integration
 
 
-#include "grp_local.h"
+#include "srp_local.h"
 #include "../imgui/imgui.h"
-#include "hlsl/imgui_vs.h"
-#include "hlsl/imgui_ps.h"
 
 
 #define MAX_VERTEX_COUNT (64 << 10)
@@ -46,13 +44,16 @@ struct PixelRC
 #pragma pack(pop)
 
 
-void ImGUI::Init()
+HTexture ImGUI::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode& ps, TextureFormat::Id rtFormat, HDescriptorTable descTable, RootSignatureDesc* rootSigDesc)
 {
+	ddhi = ddhi_;
+	descriptorTable = descTable;
+
 	ImGuiIO& io = ImGui::GetIO();
 	io.DisplaySize.x = glConfig.vidWidth;
 	io.DisplaySize.y = glConfig.vidHeight;
 
-	if(grp.firstInit)
+	if(srp.firstInit)
 	{
 		io.BackendRendererUserData = this;
 		io.BackendRendererName = "CNQ3 Direct3D 12";
@@ -71,8 +72,13 @@ void ImGUI::Init()
 			fr->vertexBuffer = CreateBuffer(idx);
 		}
 
+		if(ddhi)
 		{
-			RootSignatureDesc desc = grp.rootSignatureDesc;
+			rootSignature = RHI_MAKE_NULL_HANDLE();
+		}
+		else
+		{
+			RootSignatureDesc desc = *rootSigDesc;
 			desc.name = "Dear ImGUI";
 			desc.constants[ShaderStage::Vertex].byteCount = sizeof(VertexRC);
 			desc.constants[ShaderStage::Pixel].byteCount = sizeof(PixelRC);
@@ -100,8 +106,8 @@ void ImGUI::Init()
 	{
 		GraphicsPipelineDesc desc("Dear ImGUI", rootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_vs);
-		desc.pixelShader = ShaderByteCode(g_ps);
+		desc.vertexShader = vs;
+		desc.pixelShader = ps;
 		desc.vertexLayout.bindingStrides[0] = sizeof(ImDrawVert);
 		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position,
 			DataType::Float32, 2, offsetof(ImDrawVert, pos));
@@ -114,36 +120,39 @@ void ImGUI::Init()
 		desc.depthStencil.enableDepthTest = false;
 		desc.depthStencil.enableDepthWrites = false;
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
-		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, grp.renderTargetFormat);
+		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, rtFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
 
-	RegisterFontAtlas();
+	if(ddhi)
+	{
+		const uint32_t fontIndex = GetTextureIndexSRV(fontAtlas);
+		io.Fonts->SetTexID((ImTextureID)fontIndex);
+	}
+
+	return fontAtlas;
 }
 
-void ImGUI::RegisterFontAtlas()
+void ImGUI::RegisterFontAtlas(uint32_t fontIndex)
 {
-	ImGuiIO& io = ImGui::GetIO();
-
-	const uint32_t fontIndex = grp.RegisterTexture(fontAtlas);
-	io.Fonts->SetTexID((ImTextureID)fontIndex);
+	ImGui::GetIO().Fonts->SetTexID((ImTextureID)fontIndex);
 }
 
-void ImGUI::Draw()
+void ImGUI::Draw(HTexture renderTarget)
 {
 	if(r_debugUI->integer == 0)
 	{
-		SafeEndFrame();
+		EndFrame();
 		return;
 	}
 
-	grp.renderMode = RenderMode::ImGui;
+	srp.renderMode = RenderMode::ImGui;
 
 	ImGuiIO& io = ImGui::GetIO();
 	io.DisplaySize.x = glConfig.vidWidth;
 	io.DisplaySize.y = glConfig.vidHeight;
 
-	SafeEndFrame();
+	EndFrame();
 	ImGui::Render();
 
 	const ImDrawData* drawData = ImGui::GetDrawData();
@@ -151,7 +160,7 @@ void ImGUI::Draw()
 	// avoid rendering when minimized
 	if(drawData->DisplaySize.x <= 0.0f || drawData->DisplaySize.y <= 0.0f)
 	{
-		grp.renderMode = RenderMode::None;
+		srp.renderMode = RenderMode::None;
 		return;
 	}
 
@@ -201,14 +210,27 @@ void ImGUI::Draw()
 	const uint32_t vertexStride = sizeof(ImDrawVert);
 	static_assert(sizeof(ImDrawIdx) == 4, "uint32 indices expected!");
 
-	CmdBindRenderTargets(1, &grp.renderTarget, NULL);
-	CmdBindRootSignature(rootSignature);
+	CmdBindRenderTargets(1, &renderTarget, NULL);
+	if(!ddhi)
+	{
+		CmdBindRootSignature(rootSignature);
+	}
 	CmdBindPipeline(pipeline);
-	CmdBindDescriptorTable(rootSignature, grp.descriptorTable);
+	if(!ddhi)
+	{
+		CmdBindDescriptorTable(rootSignature, descriptorTable);
+	}
 	CmdBindVertexBuffers(1, &fr->vertexBuffer, &vertexStride, NULL);
 	CmdBindIndexBuffer(fr->indexBuffer, IndexType::UInt32, 0);
 	CmdSetViewport(0, 0, drawData->DisplaySize.x, drawData->DisplaySize.y);
-	CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	if(ddhi)
+	{
+		CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
+	}
+	else
+	{
+		CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	}
 
 	// Render command lists
 	// (Because we merged all buffers into a single one, we maintain our own offset into them)
@@ -234,7 +256,14 @@ void ImGUI::Draw()
 			pixelRC.texture = (uint32_t)cmd->TextureId & 0xFFFF;
 			pixelRC.sampler = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 			pixelRC.mip = (float)(((uint32_t)cmd->TextureId >> 16) & 0xFFFF);
-			CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+			if(ddhi)
+			{
+				CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);
+			}
+			else
+			{
+				CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+			}
 
 			// Apply Scissor/clipping rectangle, Draw
 			CmdSetScissor(clip_min.x, clip_min.y, clip_max.x - clip_min.x, clip_max.y - clip_min.y);
@@ -245,10 +274,10 @@ void ImGUI::Draw()
 		globalVtxOffset += cmdList->VtxBuffer.Size;
 	}
 
-	grp.renderMode = RenderMode::None;
+	srp.renderMode = RenderMode::None;
 }
 
-void ImGUI::SafeBeginFrame()
+void ImGUI::BeginFrame()
 {
 	if(!frameStarted)
 	{
@@ -257,7 +286,7 @@ void ImGUI::SafeBeginFrame()
 	}
 }
 
-void ImGUI::SafeEndFrame()
+void ImGUI::EndFrame()
 {
 	if(frameStarted)
 	{

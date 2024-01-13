@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,16 +18,13 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Gameplay Rendering Pipeline - UI/2D rendering
+// Shared Rendering Pipeline - UI/2D rendering
 
 
-#include "grp_local.h"
-#include "hlsl/ui_vs.h"
-#include "hlsl/ui_ps.h"
+#include "srp_local.h"
 
 
 #pragma pack(push, 4)
-
 struct VertexRC
 {
 	float scale[2];
@@ -38,16 +35,23 @@ struct PixelRC
 	uint32_t texture;
 	uint32_t sampler;
 };
-
 #pragma pack(pop)
 
 
-void UI::Init()
+void UI::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode& ps, TextureFormat::Id rtFormat, HDescriptorTable descTable, RootSignatureDesc* rootSigDesc)
 {
-	if(grp.firstInit)
+	ddhi = ddhi_;
+	descriptorTable = descTable;
+
+	if(srp.firstInit)
 	{
+		if(ddhi)
 		{
-			RootSignatureDesc desc = grp.rootSignatureDesc;
+			rootSignature = RHI_MAKE_NULL_HANDLE();
+		}
+		else
+		{
+			RootSignatureDesc desc = *rootSigDesc;
 			desc.name = "UI";
 			desc.constants[ShaderStage::Vertex].byteCount = 8;
 			desc.constants[ShaderStage::Pixel].byteCount = 8;
@@ -71,8 +75,8 @@ void UI::Init()
 	{
 		GraphicsPipelineDesc desc("UI", rootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_vs);
-		desc.pixelShader = ShaderByteCode(g_ps);
+		desc.vertexShader = vs;
+		desc.pixelShader = ps;
 		desc.vertexLayout.bindingStrides[0] = sizeof(UI::Vertex);
 		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position,
 			DataType::Float32, 2, offsetof(UI::Vertex, position));
@@ -85,7 +89,7 @@ void UI::Init()
 		desc.depthStencil.enableDepthTest = false;
 		desc.depthStencil.enableDepthWrites = false;
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
-		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, grp.renderTargetFormat);
+		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, rtFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
 }
@@ -99,20 +103,29 @@ void UI::BeginFrame()
 	renderPassIndex = UINT32_MAX;
 }
 
-void UI::Begin()
+void UI::Begin(HTexture renderTarget)
 {
-	grp.renderMode = RenderMode::UI;
+	srp.renderMode = RenderMode::UI;
 
-	renderPassIndex = grp.BeginRenderPass("UI", 0.0f, 0.85f, 1.0f);
+	renderPassIndex = srp.BeginRenderPass("UI", 0.0f, 0.85f, 1.0f);
 
-	CmdBindRenderTargets(1, &grp.renderTarget, NULL);
+	const TextureBarrier tb(renderTarget, ResourceStates::RenderTargetBit);
+	CmdBarrier(1, &tb);
+
+	CmdBindRenderTargets(1, &renderTarget, NULL);
 
 	// UI always uses the entire render surface
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
-	CmdBindRootSignature(rootSignature);
+	if(!ddhi)
+	{
+		CmdBindRootSignature(rootSignature);
+	}
 	CmdBindPipeline(pipeline);
-	CmdBindDescriptorTable(rootSignature, grp.descriptorTable);
+	if(!ddhi)
+	{
+		CmdBindDescriptorTable(rootSignature, descriptorTable);
+	}
 	const uint32_t stride = sizeof(UI::Vertex);
 	CmdBindVertexBuffers(1, &vertexBuffer, &stride, NULL);
 	CmdBindIndexBuffer(indexBuffer, indexType, 0);
@@ -120,16 +133,23 @@ void UI::Begin()
 	VertexRC vertexRC = {};
 	vertexRC.scale[0] = 2.0f / glConfig.vidWidth;
 	vertexRC.scale[1] = 2.0f / glConfig.vidHeight;
-	CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	if(ddhi)
+	{
+		CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
+	}
+	else
+	{
+		CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	}
 }
 
 void UI::End()
 {
 	DrawBatch();
 
-	grp.EndRenderPass(renderPassIndex);
+	srp.EndRenderPass(renderPassIndex);
 
-	grp.renderMode = RenderMode::None;
+	srp.renderMode = RenderMode::None;
 }
 
 void UI::DrawBatch()
@@ -146,7 +166,14 @@ void UI::DrawBatch()
 	PixelRC pixelRC = {};
 	pixelRC.texture = GetBundleImage(bundle)->textureIndex;
 	pixelRC.sampler = GetSamplerIndex(wrapMode, TextureFilter::Linear);
-	CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+	if(ddhi)
+	{
+		CmdSetGraphicsRootConstants(sizeof(VertexRC), sizeof(PixelRC), &pixelRC);
+	}
+	else
+	{
+		CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+	}
 
 	CmdDrawIndexed(indexCount, firstIndex, 0);
 	firstIndex += indexCount;
@@ -155,7 +182,7 @@ void UI::DrawBatch()
 	vertexCount = 0;
 }
 
-void UI::UISetColor(const uiSetColorCommand_t& cmd)
+void UI::CmdSetColor(const uiSetColorCommand_t& cmd)
 {
 	const float rgbScale = tr.identityLight * 255.0f;
 	byte* const colors = (byte*)&color;
@@ -165,7 +192,7 @@ void UI::UISetColor(const uiSetColorCommand_t& cmd)
 	colors[3] = (byte)(cmd.color[3] * 255.0f);
 }
 
-void UI::UIDrawQuad(const uiDrawQuadCommand_t& cmd)
+void UI::CmdDrawQuad(const uiDrawQuadCommand_t& cmd)
 {
 	if(vertexCount + 4 > maxVertexCount ||
 		indexCount + 6 > maxIndexCount)
@@ -217,7 +244,7 @@ void UI::UIDrawQuad(const uiDrawQuadCommand_t& cmd)
 	vertices[v + 3].color = color;
 }
 
-void UI::UIDrawTriangle(const uiDrawTriangleCommand_t& cmd)
+void UI::CmdDrawTriangle(const uiDrawTriangleCommand_t& cmd)
 {
 	if(vertexCount + 3 > maxVertexCount ||
 		indexCount + 3 > maxIndexCount)

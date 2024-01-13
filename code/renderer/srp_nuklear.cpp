@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -21,9 +21,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // Gameplay Rendering Pipeline - Nuklear integration
 
 
-#include "grp_local.h"
-#include "hlsl/nuklear_vs.h"
-#include "hlsl/nuklear_ps.h"
+#include "srp_local.h"
 
 
 #define MAX_NUKLEAR_VERTEX_COUNT    (1024 * 1024)
@@ -53,9 +51,12 @@ struct NuklearVertex
 #pragma pack(pop)
 
 
-void Nuklear::Init()
+void Nuklear::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode& ps, TextureFormat::Id rtFormat, HDescriptorTable descTable, RootSignatureDesc* rootSigDesc)
 {
-	if(grp.firstInit)
+	ddhi = ddhi_;
+	descriptorTable = descTable;
+
+	if(srp.firstInit)
 	{
 		for(int i = 0; i < FrameCount; i++)
 		{
@@ -70,8 +71,9 @@ void Nuklear::Init()
 			fr->vertexBuffer = CreateBuffer(idx);
 		}
 
+		if(!ddhi)
 		{
-			RootSignatureDesc desc = grp.rootSignatureDesc;
+			RootSignatureDesc desc = *rootSigDesc;
 			desc.name = "Nuklear";
 			desc.constants[ShaderStage::Vertex].byteCount = sizeof(VertexRC);
 			desc.constants[ShaderStage::Pixel].byteCount = sizeof(PixelRC);
@@ -82,8 +84,8 @@ void Nuklear::Init()
 	{
 		GraphicsPipelineDesc desc("Nuklear", rootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_vs);
-		desc.pixelShader = ShaderByteCode(g_ps);
+		desc.vertexShader = vs;
+		desc.pixelShader = ps;
 		desc.vertexLayout.bindingStrides[0] = sizeof(NuklearVertex);
 		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position,
 			DataType::Float32, 2, offsetof(NuklearVertex, position));
@@ -96,7 +98,7 @@ void Nuklear::Init()
 		desc.depthStencil.enableDepthTest = false;
 		desc.depthStencil.enableDepthWrites = false;
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
-		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, grp.renderTargetFormat);
+		desc.AddRenderTarget(GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA, rtFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
 }
@@ -109,24 +111,30 @@ void Nuklear::BeginFrame()
 	numIndexes = 0;
 }
 
-void Nuklear::Begin()
+void Nuklear::Begin(HTexture renderTarget)
 {
-	if(grp.renderMode == RenderMode::Nuklear)
+	if(srp.renderMode == RenderMode::Nuklear)
 	{
 		return;
 	}
 
-	grp.renderMode = RenderMode::Nuklear;
+	srp.renderMode = RenderMode::Nuklear;
 
-	renderPassIndex = grp.BeginRenderPass("Nuklear", 0.75f, 0.75f, 1.0f);
+	renderPassIndex = srp.BeginRenderPass("Nuklear", 0.75f, 0.75f, 1.0f);
 
 	FrameResources* const fr = &frameResources[GetFrameIndex()];
 
 	const uint32_t vertexStride = sizeof(NuklearVertex);
-	CmdBindRenderTargets(1, &grp.renderTarget, NULL);
-	CmdBindRootSignature(rootSignature);
+	CmdBindRenderTargets(1, &renderTarget, NULL);
+	if(!ddhi)
+	{
+		CmdBindRootSignature(rootSignature);
+	}
 	CmdBindPipeline(pipeline);
-	CmdBindDescriptorTable(rootSignature, grp.descriptorTable);
+	if(!ddhi)
+	{
+		CmdBindDescriptorTable(rootSignature, descriptorTable);
+	}
 	CmdBindVertexBuffers(1, &fr->vertexBuffer, &vertexStride, NULL);
 	CmdBindIndexBuffer(fr->indexBuffer, IndexType::UInt32, 0);
 	CmdSetViewport(0, 0, glConfig.vidWidth, glConfig.vidHeight);
@@ -142,7 +150,14 @@ void Nuklear::Begin()
 		0.0f,              0.0f,              0.5f, 0.0f,
 		(R + L) / (L - R), (T + B) / (B - T), 0.5f, 1.0f
 	};
-	CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	if(ddhi)
+	{
+		CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
+	}
+	else
+	{
+		CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &vertexRC);
+	}
 
 	for(int i = 0; i < 4; ++i)
 	{
@@ -152,9 +167,9 @@ void Nuklear::Begin()
 
 void Nuklear::End()
 {
-	grp.EndRenderPass(renderPassIndex);
+	srp.EndRenderPass(renderPassIndex);
 
-	grp.renderMode = RenderMode::None;
+	srp.renderMode = RenderMode::None;
 }
 
 void Nuklear::Upload(const nuklearUploadCommand_t& cmd)
@@ -196,7 +211,14 @@ void Nuklear::Draw(const nuklearDrawCommand_t& cmd)
 	PixelRC pixelRC = {};
 	pixelRC.texture = (uint32_t)image->textureIndex;
 	pixelRC.sampler = GetSamplerIndex(image->wrapClampMode, TextureFilter::Linear);
-	CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+	if(ddhi)
+	{
+		CmdSetGraphicsRootConstants(sizeof(VertexRC), sizeof(pixelRC), &pixelRC);
+	}
+	else
+	{
+		CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &pixelRC);
+	}
 
 	if(memcmp(cmd.scissorRect, prevScissorRect, sizeof(prevScissorRect)) != 0)
 	{

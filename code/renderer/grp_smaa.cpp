@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -24,7 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "grp_local.h"
 #include "smaa_area_texture.h"
 #include "smaa_search_texture.h"
-#include "hlsl/complete_smaa.h"
+#include "compshaders/grp/complete_smaa.h"
 
 
 #define SMAA_PRESET_LIST(P) \
@@ -96,7 +96,7 @@ void SMAA::Update()
 	bool createPresetDep = justEnabled || (alwaysEnabled && presetChanged);
 	bool destroyPresetDep = justDisabled || (alwaysEnabled && presetChanged);
 
-	if(grp.firstInit)
+	if(srp.firstInit)
 	{
 		// first init or device change: we have nothing to destroy
 		const bool enableSMAA = newMode != Mode::Disabled;

@@ -18,41 +18,56 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// mip-map generation: linear-space to gamma-space transform
+// Dear ImGui integration
 
 
-cbuffer RootConstants
+struct VOut
 {
-	float4 blendColor;
-	float intensity;
-	float invGamma; // 1.0 / gamma
-	uint srcMip;
-	uint dstMip;
+	float4 pos : SV_POSITION;
+	float4 col : COLOR0;
+	float2 uv : TEXCOORD0;
+};
+
+cbuffer RootConstants : register(b0)
+{
+	float4x4 projectionMatrix;
+	uint textureIndex;
+	uint samplerIndex;
+	float mipIndex;
+};
+
+
+#if VERTEX_SHADER
+
+struct VIn
+{
+	float2 pos : POSITION;
+	float4 col : COLOR0;
+	float2 uv : TEXCOORD0;
+};
+
+VOut vs(VIn input)
+{
+	VOut output;
+	output.pos = mul(projectionMatrix, float4(input.pos.xy, 0.0, 1.0));
+	output.col = input.col;
+	output.uv = input.uv;
+
+	return output;
 }
 
-RWTexture2D<float4> mips[2 + 16] : register(u0);
+#endif
 
-[numthreads(8, 8, 1)]
-void cs(uint3 id : SV_DispatchThreadID)
+
+#if PIXEL_SHADER
+
+float4 ps(VOut input) : SV_Target
 {
-	RWTexture2D<float4> src = mips[srcMip];
-	RWTexture2D<float4> dst = mips[dstMip];
+	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
+	SamplerState sampler0 = SamplerDescriptorHeap[samplerIndex];
+	float4 result = input.col * texture0.SampleLevel(sampler0, input.uv, mipIndex);
 
-	// @TODO: is this actually required?
-	uint w, h;
-	dst.GetDimensions(w, h);
-	if(any(id.xy >= uint2(w, h)))
-	{
-		return;
-	}
-
-	// yes, intensity *should* be done in light-linear space
-	// but we keep the old behavior for consistency...
-	float4 in0 = src[id.xy];
-	float3 in1 = 0.5 * (in0.rgb + blendColor.rgb);
-	float3 inV = lerp(in0.rgb, in1.rgb, blendColor.a);
-	float3 out0 = pow(max(inV, 0.0), invGamma);
-	float3 out1 = out0 * intensity;
-	float4 outV = saturate(float4(out1, in0.a));
-	dst[id.xy] = outV;
+	return result;
 }
+
+#endif

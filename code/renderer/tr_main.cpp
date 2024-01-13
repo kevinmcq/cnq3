@@ -464,6 +464,26 @@ void R_MakeOrthoProjectionMatrix( float* m, float w, float h )
 }
 
 
+void R_LinearDepthConstantsFromProjectionMatrix( const float* projMatrix, float* A, float* B )
+{
+	*A = -projMatrix[2 * 4 + 2];
+	*B =  projMatrix[3 * 4 + 2];
+}
+
+
+void R_LinearDepthConstantsFromClipPlanes( float n, float f, float* A, float* B )
+{
+	*A = -n / (f - n);
+	*B = f * (n / (f - n));
+}
+
+
+void RB_LinearDepthConstants( float* A, float* B )
+{
+	R_LinearDepthConstantsFromProjectionMatrix( backEnd.viewParms.projectionMatrix, A, B );
+}
+
+
 /*
 =================
 R_RotateForEntity
@@ -534,13 +554,40 @@ void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, 
 }
 
 
+void R_CreateWorldModelMatrix( const vec3_t origin, const vec3_t axis[3], float* viewMatrix )
+{
+	float viewerMatrix[16];
+
+	viewerMatrix[0] = axis[0][0];
+	viewerMatrix[4] = axis[0][1];
+	viewerMatrix[8] = axis[0][2];
+	viewerMatrix[12] = -origin[0] * viewerMatrix[0] + -origin[1] * viewerMatrix[4] + -origin[2] * viewerMatrix[8];
+
+	viewerMatrix[1] = axis[1][0];
+	viewerMatrix[5] = axis[1][1];
+	viewerMatrix[9] = axis[1][2];
+	viewerMatrix[13] = -origin[0] * viewerMatrix[1] + -origin[1] * viewerMatrix[5] + -origin[2] * viewerMatrix[9];
+
+	viewerMatrix[2] = axis[2][0];
+	viewerMatrix[6] = axis[2][1];
+	viewerMatrix[10] = axis[2][2];
+	viewerMatrix[14] = -origin[0] * viewerMatrix[2] + -origin[1] * viewerMatrix[6] + -origin[2] * viewerMatrix[10];
+
+	viewerMatrix[3] = 0.0f;
+	viewerMatrix[7] = 0.0f;
+	viewerMatrix[11] = 0.0f;
+	viewerMatrix[15] = 1.0f;
+
+	// convert from our coordinate system (looking down X)
+	// to the back-end's coordinate system (looking down -Z)
+	R_MultMatrix( viewerMatrix, s_flipMatrix, viewMatrix );
+}
+
+
 // sets up the modelview matrix for a given viewParm
 
 static void R_RotateForViewer()
 {
-	float	viewerMatrix[16];
-	vec3_t	origin;
-
 	Com_Memset( &tr.orient, 0, sizeof(tr.orient) );
 	tr.orient.axis[0][0] = 1;
 	tr.orient.axis[1][1] = 1;
@@ -548,42 +595,20 @@ static void R_RotateForViewer()
 	VectorCopy( tr.viewParms.orient.origin, tr.orient.viewOrigin );
 
 	// transform by the camera placement
-	VectorCopy( tr.viewParms.orient.origin, origin );
-
-	viewerMatrix[0] = tr.viewParms.orient.axis[0][0];
-	viewerMatrix[4] = tr.viewParms.orient.axis[0][1];
-	viewerMatrix[8] = tr.viewParms.orient.axis[0][2];
-	viewerMatrix[12] = -origin[0] * viewerMatrix[0] + -origin[1] * viewerMatrix[4] + -origin[2] * viewerMatrix[8];
-
-	viewerMatrix[1] = tr.viewParms.orient.axis[1][0];
-	viewerMatrix[5] = tr.viewParms.orient.axis[1][1];
-	viewerMatrix[9] = tr.viewParms.orient.axis[1][2];
-	viewerMatrix[13] = -origin[0] * viewerMatrix[1] + -origin[1] * viewerMatrix[5] + -origin[2] * viewerMatrix[9];
-
-	viewerMatrix[2] = tr.viewParms.orient.axis[2][0];
-	viewerMatrix[6] = tr.viewParms.orient.axis[2][1];
-	viewerMatrix[10] = tr.viewParms.orient.axis[2][2];
-	viewerMatrix[14] = -origin[0] * viewerMatrix[2] + -origin[1] * viewerMatrix[6] + -origin[2] * viewerMatrix[10];
-
-	viewerMatrix[3] = 0;
-	viewerMatrix[7] = 0;
-	viewerMatrix[11] = 0;
-	viewerMatrix[15] = 1;
-
-	// convert from our coordinate system (looking down X)
-	// to the back-end's coordinate system (looking down -Z)
-	R_MultMatrix( viewerMatrix, s_flipMatrix, tr.orient.modelMatrix );
+	R_CreateWorldModelMatrix( tr.viewParms.orient.origin, tr.viewParms.orient.axis, tr.orient.modelMatrix );
 
 	tr.viewParms.world = tr.orient;
 }
 
 
-static void SetFarClip()
+static void SetClipPlanes()
 {
+	tr.viewParms.zNear = 1.0f;
+
 	// if not rendering the world (icons, menus, etc)
 	// set a 2k far clip plane
 	if ( tr.refdef.rdflags & RDF_NOWORLDMODEL ) {
-		tr.viewParms.zFar = 2048;
+		tr.viewParms.zFar = 2048.0f;
 		return;
 	}
 
@@ -614,37 +639,37 @@ static void R_SetupProjection()
 	float	zNear, zFar;
 
 	// dynamically compute far clip plane distance
-	SetFarClip();
+	SetClipPlanes();
 
 	//
 	// set up projection matrix
 	//
-	zNear = 1.0f;
+	zNear = tr.viewParms.zNear;
 	zFar  = tr.viewParms.zFar;
 
 	height = 2.0f * zNear * tan( tr.refdef.fov_y * M_PI / 360.0f );
 	width  = 2.0f * zNear * tan( tr.refdef.fov_x * M_PI / 360.0f );
 	depth  = zFar - zNear;
 
-	tr.viewParms.projectionMatrix[0] = 2 * zNear / width;
-	tr.viewParms.projectionMatrix[4] = 0;
-	tr.viewParms.projectionMatrix[8] = 0;
-	tr.viewParms.projectionMatrix[12] = 0;
+	tr.viewParms.projectionMatrix[ 0] = 2.0f * zNear / width;
+	tr.viewParms.projectionMatrix[ 4] = 0.0f;
+	tr.viewParms.projectionMatrix[ 8] = 0.0f;
+	tr.viewParms.projectionMatrix[12] = 0.0f;
 
-	tr.viewParms.projectionMatrix[1] = 0;
-	tr.viewParms.projectionMatrix[5] = 2 * zNear / height;
-	tr.viewParms.projectionMatrix[9] = 0;
-	tr.viewParms.projectionMatrix[13] = 0;
+	tr.viewParms.projectionMatrix[ 1] = 0.0f;
+	tr.viewParms.projectionMatrix[ 5] = 2.0f * zNear / height;
+	tr.viewParms.projectionMatrix[ 9] = 0.0f;
+	tr.viewParms.projectionMatrix[13] = 0.0f;
 
-	tr.viewParms.projectionMatrix[2] = 0;
-	tr.viewParms.projectionMatrix[6] = 0;
+	tr.viewParms.projectionMatrix[ 2] = 0.0f;
+	tr.viewParms.projectionMatrix[ 6] = 0.0f;
 	tr.viewParms.projectionMatrix[10] = zNear / depth;
 	tr.viewParms.projectionMatrix[14] = zFar * zNear / depth;
 
-	tr.viewParms.projectionMatrix[3] = 0;
-	tr.viewParms.projectionMatrix[7] = 0;
-	tr.viewParms.projectionMatrix[11] = -1;
-	tr.viewParms.projectionMatrix[15] = 0;
+	tr.viewParms.projectionMatrix[ 3] =  0.0f;
+	tr.viewParms.projectionMatrix[ 7] =  0.0f;
+	tr.viewParms.projectionMatrix[11] = -1.0f;
+	tr.viewParms.projectionMatrix[15] =  0.0f;
 }
 
 
