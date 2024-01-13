@@ -383,7 +383,7 @@ void RE_TakeVideoFrame( int width, int height, byte *captureBuffer, byte *encode
 
 void R_EndScene( const viewParms_t* viewParms )
 {
-	if ( !CanAllocateRenderCommand<videoFrameCommand_t>() )
+	if ( !CanAllocateRenderCommand<endSceneCommand_t>() )
 		return;
 
 	Q_assert( tr.renderMode == RM_3D );
