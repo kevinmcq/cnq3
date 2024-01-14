@@ -159,8 +159,10 @@ D3D(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&graphicsAnalysis)));
 #include <Windows.h>
 #include "d3d12/d3d12.h"
 #include <dxgi1_6.h>
+#if defined(D3D_DEBUG)
 #include <dxgidebug.h>
-#include <dxcapi.h>
+#endif
+#include "d3d12/dxcapi.h"
 #include <dwmapi.h> // for DwmGetCompositionTimingInfo
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
@@ -612,8 +614,8 @@ namespace RHI
 
 		ID3D12Debug* debug; // can be NULL
 		ID3D12InfoQueue* infoQueue; // can be NULL
-		IDXGIInfoQueue* dxgiInfoQueue; // can be NULL
 #if defined(D3D_DEBUG)
+		IDXGIInfoQueue* dxgiInfoQueue; // can be NULL
 		IDXGIFactory2* factory;
 #else
 		IDXGIFactory1* factory;
@@ -3467,7 +3469,9 @@ namespace RHI
 		COM_RELEASE(rhi.device);
 		COM_RELEASE(rhi.adapter);
 		COM_RELEASE(rhi.factory);
+#if defined(D3D_DEBUG)
 		COM_RELEASE(rhi.dxgiInfoQueue);
+#endif
 		COM_RELEASE(rhi.debug);
 
 		FreeLibrary(rhi.dxilModule);

@@ -4,7 +4,7 @@
 
 There are 3 supported build toolchains:
 
-- Visual C++ on Windows x64 and x86
+- Visual C++ on Windows x64
 - GCC or Clang on Linux x64
 - Clang or GCC on FreeBSD x64
 
@@ -16,15 +16,15 @@ There are 3 supported build toolchains:
 | .build    | intermediate build files                                      |
 | .bin      | final executables (and symbol database files on Windows)      |
 
-## Building on Windows with Visual C++ 2013 or later
+## Building on Windows with Visual C++ 2019 or later
 
 **Requirements**
 
 - The %QUAKE3DIR% environment variable must be defined to the absolute path to copy the .exe and .pdb files to
-- NASM.exe is in your path for building the client
-- One of the following is true:
-  - The %FXCPATH% environment variable contains the full path to fxc.exe
-  - The June 2010 DirectX SDK is installed
+- nasm.exe (Netwide Assembler) is in your path for building the client
+- One of the following is true for building the client:
+  - The %DXCPATH% environment variable contains the full path to dxc.exe
+  - dxc.exe is already in your %PATH%
 
 **Options**
 
@@ -32,7 +32,8 @@ There are 3 supported build toolchains:
 
 **Build steps**
 
-- Open makefiles\windows_vs2013\cnq3.sln
+- Set the %QUAKE3DIR% environment variable
+- Open makefiles\windows_vs2019\cnq3.sln or makefiles\windows_vs2022\cnq3.sln
 - Build
 
 **Notes**
@@ -41,25 +42,21 @@ There are 3 supported build toolchains:
 - Instead, we recomment you set them for the Visual Studio process only
 
 Here's an example batch script for opening the Visual Studio solution:
-```
-cd cnq3\makefiles\windows_vs2013
-set QUAKE3DIR=G:\CPMA_tests
+```batch
+cd cnq3\makefiles\windows_vs2022
+set QUAKE3DIR=C:\Programs\Q3\Dev
 set CPMADIR=cpma_dev
-set FXCPATH=C:\Program Files (x86)\Windows Kits\8.1\bin\x64\fxc.exe
-cnq3.sln
+set DXCPATH=C:\Programs\dxc\bin\x64\dxc.exe
+start "" cnq3.sln
+exit
 ```
 With this set-up, you can press F5 and run the engine through the Visual C++ debugger on the right q3 install and right mod folder immediately.
 
-## Building on Linux / FreeBSD with GCC
+## Building on Linux / FreeBSD with GCC / Clang
 
 **Requirements**
 
-| Name  | Server | Client | Debian package | FreeBSD package |
-|:------|:------:|:------:|:---------------|:----------------|
-| NASM  | X      | X      | nasm           | nasm            |
-| SDL 2 |        | X      | libsdl2-dev    | sdl2            |
-
-On FreeBSD, we link against libexecinfo for the backtrace functions. We thus require FreeBSD 10.0 or later.
+- On FreeBSD, we link against libexecinfo for the backtrace functions. We thus require FreeBSD 10.0 or later.
 
 **Options**
 
@@ -68,7 +65,7 @@ On FreeBSD, we link against libexecinfo for the backtrace functions. We thus req
 **Build steps**
 
 - Navigate to the root of the repository
-- Run `make [config=debug|release] all|client|server` to build on Linux  
+- Run `make [config=debug|release] all|server` to build on Linux  
   For FreeBSD, use `gmake` instead of `make`
 
 **Notes**
@@ -85,31 +82,16 @@ On FreeBSD, we link against libexecinfo for the backtrace functions. We thus req
 
 There are 3 environment variables used for compiling and debugging:
 
-| Env. Var. | Meaning                 | Example                                                 |
-|:----------|:------------------------|:--------------------------------------------------------|
-| QUAKE3DIR | absolute directory path | C:\Games\Q3                                             |
-| CPMADIR   | mod folder name         | cpma                                                    |
-| FXCPATH   | full fxc.exe file path  | C:\Program Files (x86)\Windows Kits\8.1\bin\x64\fxc.exe |
+| Env. Var. | Meaning                 | Example                         |
+|:----------|:------------------------|:--------------------------------|
+| QUAKE3DIR | absolute directory path | C:\Programs\Q3                  |
+| CPMADIR   | mod folder name         | cpma                            |
+| DXCPATH   | full dxc.exe file path  | C:\Programs\dxc\bin\x64\dxc.exe |
 
 | Env. Var. | Windows                  | Linux / FreeBSD       |
 |:----------|:-------------------------|:----------------------|
 | QUAKE3DIR | required for building    | optional for building |
 | CPMADIR   | required for debugging   | unused                |
-| FXCPATH   | required for building(1) | unused                |
+| DXCPATH   | optional for building(1) | unused                |
 
-1) FXCPATH is optional if you have the June 2010 DirectX SDK installed.
-
-## Building with other compilers
-
-While it's not officially supported, you can modify the premake Lua script and run premake on it to generate new makefiles for your own needs.
-
-## Bonus: Building SDL 2 from source on Linux
-
-- Download the sources of the latest stable release
-- Extract to sdl-src
-- Create sdl-build next to sdl-src (it *has* to be out-of-tree)
-- Navigate to the sdl-build directory with `cd`
-- Run `../sdl-src/configure`
-- Run `make`
-- As superuser, run `make install` (or `sudo make install`)
-- Run `ldconfig` to update the library paths
+1) DXCPATH is optional if you already have dxc.exe in your PATH
