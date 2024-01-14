@@ -21,13 +21,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // Nuklear integration
 
 
-struct VOut
-{
-	float4 pos : SV_POSITION;
-	float4 col : COLOR0;
-	float2 uv : TEXCOORD0;
-};
-
 cbuffer RootConstants
 {
 	float4x4 projectionMatrix;
@@ -35,8 +28,12 @@ cbuffer RootConstants
 	uint samplerIndex;
 };
 
-
-#if VERTEX_SHADER
+struct VOut
+{
+	float4 pos : SV_POSITION;
+	float4 col : COLOR0;
+	float2 uv : TEXCOORD0;
+};
 
 struct VIn
 {
@@ -55,11 +52,6 @@ VOut vs(VIn input)
 	return output;
 }
 
-#endif
-
-
-#if PIXEL_SHADER
-
 float4 ps(VOut input) : SV_Target
 {
 	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
@@ -68,5 +60,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

@@ -21,12 +21,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // fog volume (AABB) rendering - shared code
 
 
-struct VOut
-{
-	float4 position : SV_Position;
-	float depthVS : DEPTHVS;
-};
-
 cbuffer RootConstants
 {
 	matrix modelViewMatrix;
@@ -40,8 +34,11 @@ cbuffer RootConstants
 	uint depthTextureIndex;
 };
 
-
-#ifdef VERTEX_SHADER
+struct VOut
+{
+	float4 position : SV_Position;
+	float depthVS : DEPTHVS;
+};
 
 VOut vs(float3 positionOS : POSITION)
 {
@@ -54,5 +51,3 @@ VOut vs(float3 positionOS : POSITION)
 
 	return output;
 }
-
-#endif

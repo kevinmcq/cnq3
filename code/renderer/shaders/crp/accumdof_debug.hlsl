@@ -22,6 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
+#include "fullscreen.hlsli"
 #include "dof.hlsli"
 
 
@@ -39,29 +40,6 @@ cbuffer RootConstants
 	float maxNearCocCS;
 	float maxFarCocCS;
 };
-
-struct VOut
-{
-	float4 position : SV_Position;
-	float2 texCoords : TEXCOORD0;
-};
-
-
-#if VERTEX_SHADER
-
-VOut vs(uint id : SV_VertexID)
-{
-	VOut output;
-	output.position = FSTrianglePosFromVertexId(id);
-	output.texCoords = FSTriangleTCFromVertexId(id);
-
-	return output;
-}
-
-#endif
-
-
-#if PIXEL_SHADER
 
 float4 ps(VOut input) : SV_Target
 {
@@ -95,5 +73,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

@@ -656,6 +656,12 @@ solution "cnq3"
 			if os.istarget("windows") then
 				files { string.format("%s/renderer/shaders/**.hlsl", path_src) }
 				files { string.format("%s/renderer/shaders/**.hlsli", path_src) }
+				--[[ remap file paths to not have a top-level "shaders" filter
+				vpaths { ["shaders_common"] = string.format("%s/renderer/shaders/common", path_src) }
+				vpaths { ["shaders_grp"] = string.format("%s/renderer/shaders/grp", path_src) }
+				vpaths { ["shaders_crp"] = string.format("%s/renderer/shaders/crp", path_src) }
+				vpaths { [""] = string.format("%s/renderer", path_src) }
+				--]]
 				filter "files:**.hlsl"
 					flags { "ExcludeFromBuild" }
 				filter { }

@@ -26,28 +26,11 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "grp_local.h"
 #include "../client/cl_imgui.h"
-namespace zpp
-{
-#include "compshaders/grp/depth_pre_pass_vs.h"
-#include "compshaders/grp/depth_pre_pass_ps.h"
-}
-namespace fog
-{
-#include "compshaders/grp/fog_vs.h"
-}
-namespace fog_inside
-{
-#include "compshaders/grp/fog_inside_ps.h"
-}
-namespace fog_outside
-{
-#include "compshaders/grp/fog_outside_ps.h"
-}
-namespace dyn_light
-{
-#include "compshaders/grp/dynamic_light_vs.h"
-#include "compshaders/grp/dynamic_light_ps.h"
-}
+#include "compshaders/grp/depth_pre_pass.h"
+#include "compshaders/grp/fog.h"
+#include "compshaders/grp/fog_inside.h"
+#include "compshaders/grp/fog_outside.h"
+#include "compshaders/grp/dynamic_light.h"
 
 
 #pragma pack(push, 4)
@@ -179,8 +162,8 @@ void World::Init()
 			// we could handle all 3 cull mode modes and alpha testing, but we do a partial pre-pass
 			// it wouldn't make sense going any further instead of trying a visibility buffer approach
 			GraphicsPipelineDesc desc("Z pre-pass", zppRootSignature);
-			desc.vertexShader = ShaderByteCode(zpp::g_vs);
-			desc.pixelShader = ShaderByteCode(zpp::g_ps);
+			desc.vertexShader = ShaderByteCode(g_zpp_vs);
+			desc.pixelShader = ShaderByteCode(g_zpp_ps);
 			desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
 			desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
 			desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
@@ -302,8 +285,8 @@ void World::Init()
 	{
 		GraphicsPipelineDesc desc("fog outside", fogRootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(fog::g_vs);
-		desc.pixelShader = ShaderByteCode(fog_outside::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fog_vs);
+		desc.pixelShader = ShaderByteCode(g_fog_outside_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_BACK_SIDED;
 		desc.rasterizer.polygonOffset = false;
@@ -315,8 +298,8 @@ void World::Init()
 	{
 		GraphicsPipelineDesc desc("fog inside", fogRootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(fog::g_vs);
-		desc.pixelShader = ShaderByteCode(fog_inside::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fog_vs);
+		desc.pixelShader = ShaderByteCode(g_fog_inside_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_FRONT_SIDED;
 		desc.rasterizer.polygonOffset = false;
@@ -332,8 +315,8 @@ void World::Init()
 	{
 		GraphicsPipelineDesc desc("dynamic light opaque", dlRootSignature);
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(dyn_light::g_vs);
-		desc.pixelShader = ShaderByteCode(dyn_light::g_ps);
+		desc.vertexShader = ShaderByteCode(g_dl_vs);
+		desc.pixelShader = ShaderByteCode(g_dl_ps);
 		desc.depthStencil.enableDepthWrites = false;
 		desc.rasterizer.clampDepth = r_depthClamp->integer != 0;
 		desc.AddRenderTarget(GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, grp.renderTargetFormat);

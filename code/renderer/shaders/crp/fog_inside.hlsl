@@ -25,8 +25,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "fog.hlsli"
 
 
-#if PIXEL_SHADER
-
 float4 ps(VOut input) : SV_Target
 {
 	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
@@ -39,5 +37,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

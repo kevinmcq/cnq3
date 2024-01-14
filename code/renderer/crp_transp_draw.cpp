@@ -22,11 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace transp_draw
-{
-#include "compshaders/crp/transp_draw_vs.h"
-#include "compshaders/crp/transp_draw_ps.h"
-}
+#include "compshaders/crp/transp_draw.h"
 
 
 #pragma pack(push, 4)
@@ -236,8 +232,8 @@ void WorldTransp::ProcessShader(shader_t& shader)
 		desc.name = "transp";
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.shortLifeTime = true; // the PSO cache is only valid for this map!
-		desc.vertexShader = transp_draw::g_vs;
-		desc.pixelShader = transp_draw::g_ps;
+		desc.vertexShader = g_transp_draw_vs;
+		desc.pixelShader = g_transp_draw_ps;
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 2, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);

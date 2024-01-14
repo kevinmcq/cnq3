@@ -22,16 +22,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "grp_local.h"
-namespace tone_map
-{
-#include "compshaders/grp/post_gamma_vs.h"
-#include "compshaders/grp/post_gamma_ps.h"
-}
-namespace inverse_tone_map
-{
-#include "compshaders/grp/post_inverse_gamma_vs.h"
-#include "compshaders/grp/post_inverse_gamma_ps.h"
-}
+#include "compshaders/grp/post_gamma.h"
+#include "compshaders/grp/post_inverse_gamma.h"
 
 
 #pragma pack(push, 4)
@@ -95,8 +87,8 @@ void PostProcess::Init()
 	}
 	{
 		GraphicsPipelineDesc desc("tone map", toneMapRootSignature);
-		desc.vertexShader = ShaderByteCode(tone_map::g_vs);
-		desc.pixelShader = ShaderByteCode(tone_map::g_ps);
+		desc.vertexShader = ShaderByteCode(g_post_vs);
+		desc.pixelShader = ShaderByteCode(g_post_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
@@ -125,8 +117,8 @@ void PostProcess::Init()
 	for(int i = 0; i < RTCF_COUNT; ++i)
 	{
 		GraphicsPipelineDesc desc("inverse tone map", inverseToneMapRootSignature);
-		desc.vertexShader = ShaderByteCode(inverse_tone_map::g_vs);
-		desc.pixelShader = ShaderByteCode(inverse_tone_map::g_ps);
+		desc.vertexShader = ShaderByteCode(g_post_inverse_vs);
+		desc.pixelShader = ShaderByteCode(g_post_inverse_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, rtFormats[i]);

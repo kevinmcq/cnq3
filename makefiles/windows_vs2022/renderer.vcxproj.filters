@@ -94,6 +94,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\fog_outside.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\fullscreen.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_blur.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
@@ -214,6 +217,9 @@
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\crp\fog.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
+    <None Include="..\..\code\renderer\shaders\crp\fullscreen.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli">

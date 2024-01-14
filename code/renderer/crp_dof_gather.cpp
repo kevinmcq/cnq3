@@ -22,36 +22,14 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace debug
-{
-#include "compshaders/crp/gatherdof_debug_vs.h"
-#include "compshaders/crp/gatherdof_debug_ps.h"
-}
-namespace split
-{
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/gatherdof_debug.h"
 #include "compshaders/crp/gatherdof_split.h"
-}
-namespace near_coc_tile_gen
-{
 #include "compshaders/crp/gatherdof_coc_tile_gen.h"
-}
-namespace near_coc_tile_max
-{
 #include "compshaders/crp/gatherdof_coc_tile_max.h"
-}
-namespace blur
-{
 #include "compshaders/crp/gatherdof_blur.h"
-}
-namespace fill
-{
 #include "compshaders/crp/gatherdof_fill.h"
-}
-namespace combine
-{
-#include "compshaders/crp/gatherdof_combine_vs.h"
-#include "compshaders/crp/gatherdof_combine_ps.h"
-}
+#include "compshaders/crp/gatherdof_combine.h"
 
 
 #pragma pack(push, 4)
@@ -168,43 +146,43 @@ void GatherDepthOfField::Init()
 	{
 		ComputePipelineDesc desc("DOF split");
 		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(split::g_cs);
+		desc.shader = ShaderByteCode(g_split_cs);
 		splitPipeline = CreateComputePipeline(desc);
 	}
 
 	{
 		ComputePipelineDesc desc("DOF near CoC tile generation");
 		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(near_coc_tile_gen::g_cs);
+		desc.shader = ShaderByteCode(g_coc_tile_gen_cs);
 		nearCocTileGenPipeline = CreateComputePipeline(desc);
 	}
 
 	{
 		ComputePipelineDesc desc("DOF near CoC tile dilation");
 		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(near_coc_tile_max::g_cs);
+		desc.shader = ShaderByteCode(g_coc_tile_max_cs);
 		nearCocTileMaxPipeline = CreateComputePipeline(desc);
 	}
 
 	{
 		ComputePipelineDesc desc("DOF blur");
 		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(blur::g_cs);
+		desc.shader = ShaderByteCode(g_blur_cs);
 		blurPipeline = CreateComputePipeline(desc);
 	}
 
 	{
 		ComputePipelineDesc desc("DOF fill");
 		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(fill::g_cs);
+		desc.shader = ShaderByteCode(g_fill_cs);
 		fillPipeline = CreateComputePipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("DOF combine");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(combine::g_vs);
-		desc.pixelShader = ShaderByteCode(combine::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_combine_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, renderTargetFormat);
@@ -214,8 +192,8 @@ void GatherDepthOfField::Init()
 	{
 		GraphicsPipelineDesc desc("DOF viz");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(debug::g_vs);
-		desc.pixelShader = ShaderByteCode(debug::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_debug_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, renderTargetFormat);

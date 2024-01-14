@@ -23,6 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "common.hlsli"
 #include "oit.h.hlsli"
+#include "fullscreen.hlsli"
 #include "../common/state_bits.h.hlsli"
 
 
@@ -39,29 +40,6 @@ cbuffer RootConstants
 	float2 scissorRectMin;
 	float2 scissorRectMax;
 };
-
-struct VOut
-{
-	float4 position : SV_Position;
-	float2 texCoords : TEXCOORD0;
-};
-
-
-#if VERTEX_SHADER
-
-VOut vs(uint id : SV_VertexID)
-{
-	VOut output;
-	output.position = FSTrianglePosFromVertexId(id);
-	output.texCoords = FSTriangleTCFromVertexId(id);
-
-	return output;
-}
-
-#endif
-
-
-#if PIXEL_SHADER
 
 uint GetShaderStage(uint stateBits)
 {
@@ -212,5 +190,3 @@ float4 ps(VOut input) : SV_Target
 
 	return color;
 }
-
-#endif

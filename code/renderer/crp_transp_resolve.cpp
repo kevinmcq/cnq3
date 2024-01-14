@@ -22,11 +22,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace transp_resolve
-{
-#include "compshaders/crp/transp_resolve_vs.h"
-#include "compshaders/crp/transp_resolve_ps.h"
-}
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/transp_resolve.h"
 
 
 #pragma pack(push, 4)
@@ -53,8 +50,8 @@ void TranspResolve::Init()
 {
 	GraphicsPipelineDesc desc("OIT Resolve");
 	desc.shortLifeTime = true;
-	desc.vertexShader = ShaderByteCode(transp_resolve::g_vs);
-	desc.pixelShader = ShaderByteCode(transp_resolve::g_ps);
+	desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+	desc.pixelShader = ShaderByteCode(g_transp_resolve_ps);
 	desc.depthStencil.DisableDepth();
 	desc.rasterizer.cullMode = CT_TWO_SIDED;
 	desc.AddRenderTarget(0, crp.renderTargetFormat);

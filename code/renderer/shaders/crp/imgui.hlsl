@@ -21,13 +21,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // Dear ImGui integration
 
 
-struct VOut
-{
-	float4 pos : SV_POSITION;
-	float4 col : COLOR0;
-	float2 uv : TEXCOORD0;
-};
-
 cbuffer RootConstants : register(b0)
 {
 	float4x4 projectionMatrix;
@@ -36,12 +29,16 @@ cbuffer RootConstants : register(b0)
 	float mipIndex;
 };
 
-
-#if VERTEX_SHADER
-
 struct VIn
 {
 	float2 pos : POSITION;
+	float4 col : COLOR0;
+	float2 uv : TEXCOORD0;
+};
+
+struct VOut
+{
+	float4 pos : SV_POSITION;
 	float4 col : COLOR0;
 	float2 uv : TEXCOORD0;
 };
@@ -56,11 +53,6 @@ VOut vs(VIn input)
 	return output;
 }
 
-#endif
-
-
-#if PIXEL_SHADER
-
 float4 ps(VOut input) : SV_Target
 {
 	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
@@ -69,5 +61,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

@@ -22,33 +22,13 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
+#include "fullscreen.hlsli"
 
 
 cbuffer RootConstants
 {
 	uint textureIndex;
 };
-
-struct VOut
-{
-	float4 position : SV_Position;
-};
-
-
-#if VERTEX_SHADER
-
-VOut vs(uint id : SV_VertexID)
-{
-	VOut output;
-	output.position = FSTrianglePosFromVertexId(id);
-
-	return output;
-}
-
-#endif
-
-
-#if PIXEL_SHADER
 
 float4 ps(VOut input) : SV_Target
 {
@@ -61,5 +41,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

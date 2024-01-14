@@ -46,8 +46,6 @@ cbuffer RootConstants
 	uint depthFadeScaleBias; // enable: 1 - color bias: 4 - color scale: 4
 };
 
-#if VERTEX_SHADER
-
 struct VIn
 {
 	float3 position : POSITION;
@@ -55,8 +53,6 @@ struct VIn
 	float2 texCoords : TEXCOORD0;
 	float4 color : COLOR0;
 };
-
-#endif
 
 struct VOut
 {
@@ -68,9 +64,6 @@ struct VOut
 	float2 proj2232 : PROJ;
 	float depthVS : DEPTHVS;
 };
-
-
-#if VERTEX_SHADER
 
 VOut vs(VIn input)
 {
@@ -87,11 +80,6 @@ VOut vs(VIn input)
 
 	return output;
 }
-
-#endif
-
-
-#if PIXEL_SHADER
 
 [earlydepthstencil]
 void ps(VOut input)
@@ -132,5 +120,3 @@ void ps(VOut input)
 		InterlockedAdd(counter[0].fragmentCount, -1, garbage);
 	}
 }
-
-#endif

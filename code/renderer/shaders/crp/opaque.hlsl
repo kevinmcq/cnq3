@@ -48,9 +48,6 @@ cbuffer RootConstants
 	// @TODO: Voronoi tiling
 };
 
-
-#if VERTEX_SHADER
-
 struct VIn
 {
 	float3 position : POSITION;
@@ -58,8 +55,6 @@ struct VIn
 	float2 texCoords : TEXCOORD0;
 	float4 color : COLOR0;
 };
-
-#endif
 
 struct VOut
 {
@@ -71,9 +66,6 @@ struct VOut
 	float2 proj2232 : PROJ;
 	float depthVS : DEPTHVS;
 };
-
-
-#if VERTEX_SHADER
 
 VOut vs(VIn input)
 {
@@ -90,11 +82,6 @@ VOut vs(VIn input)
 
 	return output;
 }
-
-#endif
-
-
-#if PIXEL_SHADER
 
 float4 ps(VOut input) : SV_Target
 {
@@ -127,5 +114,3 @@ float4 ps(VOut input) : SV_Target
 
 	return dst;
 }
-
-#endif

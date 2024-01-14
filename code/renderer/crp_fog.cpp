@@ -22,16 +22,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace fog_outside
-{
-#include "compshaders/crp/fog_outside_vs.h"
-#include "compshaders/crp/fog_outside_ps.h"
-}
-namespace fog_inside
-{
-#include "compshaders/crp/fog_inside_vs.h"
-#include "compshaders/crp/fog_inside_ps.h"
-}
+#include "compshaders/crp/fog_outside.h"
+#include "compshaders/crp/fog_inside.h"
 
 
 #pragma pack(push, 4)
@@ -95,8 +87,8 @@ void Fog::Init()
 	{
 		GraphicsPipelineDesc desc("fog outside");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(fog_outside::g_vs);
-		desc.pixelShader = ShaderByteCode(fog_outside::g_ps);
+		desc.vertexShader = ShaderByteCode(g_outside_vs);
+		desc.pixelShader = ShaderByteCode(g_outside_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_BACK_SIDED;
 		desc.rasterizer.polygonOffset = false;
@@ -108,8 +100,8 @@ void Fog::Init()
 	{
 		GraphicsPipelineDesc desc("fog inside");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(fog_inside::g_vs);
-		desc.pixelShader = ShaderByteCode(fog_inside::g_ps);
+		desc.vertexShader = ShaderByteCode(g_inside_vs);
+		desc.pixelShader = ShaderByteCode(g_inside_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_FRONT_SIDED;
 		desc.rasterizer.polygonOffset = false;

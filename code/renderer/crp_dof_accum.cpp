@@ -22,21 +22,10 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace dof_accum
-{
-#include "compshaders/crp/accumdof_accum_vs.h"
-#include "compshaders/crp/accumdof_accum_ps.h"
-}
-namespace dof_norm
-{
-#include "compshaders/crp/accumdof_norm_vs.h"
-#include "compshaders/crp/accumdof_norm_ps.h"
-}
-namespace dof_debug
-{
-#include "compshaders/crp/accumdof_debug_vs.h"
-#include "compshaders/crp/accumdof_debug_ps.h"
-}
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/accumdof_accum.h"
+#include "compshaders/crp/accumdof_norm.h"
+#include "compshaders/crp/accumdof_debug.h"
 
 
 #pragma pack(push, 4)
@@ -140,8 +129,8 @@ void AccumDepthOfField::Init()
 	{
 		GraphicsPipelineDesc desc("DOF Accumulate");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(dof_accum::g_vs);
-		desc.pixelShader = ShaderByteCode(dof_accum::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_accum_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, crp.renderTargetFormat);
@@ -151,8 +140,8 @@ void AccumDepthOfField::Init()
 	{
 		GraphicsPipelineDesc desc("DOF Normalize");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(dof_norm::g_vs);
-		desc.pixelShader = ShaderByteCode(dof_norm::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_norm_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
@@ -162,8 +151,8 @@ void AccumDepthOfField::Init()
 	{
 		GraphicsPipelineDesc desc("DOF Debug");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(dof_debug::g_vs);
-		desc.pixelShader = ShaderByteCode(dof_debug::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_debug_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);

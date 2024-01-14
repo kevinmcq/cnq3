@@ -192,6 +192,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\fog_outside.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\fullscreen.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_blur.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
@@ -302,6 +305,7 @@
     <None Include="..\..\code\renderer\shaders\crp\common.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\dof.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\fog.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\fullscreen.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\world.h.hlsli" />

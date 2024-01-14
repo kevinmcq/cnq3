@@ -22,16 +22,9 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace tone_map
-{
-#include "compshaders/crp/tone_map_vs.h"
-#include "compshaders/crp/tone_map_ps.h"
-}
-namespace inverse_tone_map
-{
-#include "compshaders/crp/tone_map_inverse_vs.h"
-#include "compshaders/crp/tone_map_inverse_ps.h"
-}
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/tone_map.h"
+#include "compshaders/crp/tone_map_inverse.h"
 
 
 #pragma pack(push, 4)
@@ -61,8 +54,8 @@ void ToneMap::Init()
 	{
 		GraphicsPipelineDesc desc("Tone Map");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(tone_map::g_vs);
-		desc.pixelShader = ShaderByteCode(tone_map::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_tone_map_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
@@ -72,8 +65,8 @@ void ToneMap::Init()
 	{
 		GraphicsPipelineDesc desc("Inverse Tone Map");
 		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(tone_map::g_vs);
-		desc.pixelShader = ShaderByteCode(tone_map::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_tone_map_inverse_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);

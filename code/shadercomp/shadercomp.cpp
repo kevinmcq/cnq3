@@ -80,6 +80,17 @@ struct ShaderArgs
 	const char* targetProfile;
 };
 
+const char* OutputPath(const char* path)
+{
+	return va("%s\\%s", outputPath, path);
+}
+
+const char* HeaderVariable(const char* name)
+{
+	// the output variable isn't declared static, polluting the global namespace...
+	return va("\"static %s\"", name);
+}
+
 void CompileShader(const ShaderArgs& args, int extraCount = 0, const char** extras = NULL)
 {
 	static char temp[4096];
@@ -119,7 +130,7 @@ void CompileSMAAShader(const SMAAArgs& smaaArgs)
 {
 	const char* extras[] =
 	{
-		"-Vn", smaaArgs.variableName,
+		"-Vn", HeaderVariable(smaaArgs.variableName),
 		smaaArgs.presetMacro,
 		smaaArgs.vertexShader ? "-D SMAA_INCLUDE_VS=1" : "-D SMAA_INCLUDE_PS=1",
 		"-D SMAA_HLSL_5_1=1",
@@ -159,9 +170,49 @@ void CompileSMAAShaders()
 	ProcessSMAAShadersForPreset("ultra", "-D SMAA_PRESET_ULTRA=1");
 }
 
-void CompileVS(const char* headerPath, const char* shaderPath)
+void CompileGraphics(const char* headerPath, const char* shaderPath, const char* varName)
 {
-	const char* extras[] = { "-D VERTEX_SHADER=1" };
+	const char* vsHeaderRelPath = va("%s.vs.h", shaderPath);
+	const char* psHeaderRelPath = va("%s.ps.h", shaderPath);
+	const char* vsHeaderPath = OutputPath(vsHeaderRelPath);
+	const char* psHeaderPath = OutputPath(psHeaderRelPath);
+	const char* vsExtras[] =
+	{
+		"-D", "VERTEX_SHADER=1",
+		"-Vn", HeaderVariable(va("g_%s_vs", varName))
+	};
+	const char* psExtras[] =
+	{
+		"-D", "PIXEL_SHADER=1",
+		"-Vn", HeaderVariable(va("g_%s_ps", varName))
+	};
+
+	ShaderArgs args;
+	args.entryPoint = "vs";
+	args.headerPath = vsHeaderRelPath;
+	args.shaderPath = shaderPath;
+	args.targetProfile = targetVS;
+	CompileShader(args, _countof(vsExtras), vsExtras);
+
+	args.entryPoint = "ps";
+	args.headerPath = psHeaderRelPath;
+	args.shaderPath = shaderPath;
+	args.targetProfile = targetPS;
+	CompileShader(args, _countof(psExtras), psExtras);
+	
+	const char* outHeaderPath = OutputPath(headerPath);
+	system(va("type %s %s > %s", vsHeaderPath, psHeaderPath, outHeaderPath));
+	system(va("del %s", vsHeaderPath));
+	system(va("del %s", psHeaderPath));
+}
+
+void CompileVertexShader(const char* headerPath, const char* shaderPath, const char* varName)
+{
+	const char* extras[] =
+	{
+		"-D", "VERTEX_SHADER=1",
+		"-Vn", HeaderVariable(va("g_%s_vs", varName))
+	};
 
 	ShaderArgs args;
 	args.entryPoint = "vs";
@@ -171,9 +222,13 @@ void CompileVS(const char* headerPath, const char* shaderPath)
 	CompileShader(args, _countof(extras), extras);
 }
 
-void CompilePS(const char* headerPath, const char* shaderPath)
+void CompilePixelShader(const char* headerPath, const char* shaderPath, const char* varName)
 {
-	const char* extras[] = { "-D PIXEL_SHADER=1" };
+	const char* extras[] =
+	{
+		"-D", "PIXEL_SHADER=1",
+		"-Vn", HeaderVariable(va("g_%s_ps", varName))
+	};
 
 	ShaderArgs args;
 	args.entryPoint = "ps";
@@ -183,9 +238,13 @@ void CompilePS(const char* headerPath, const char* shaderPath)
 	CompileShader(args, _countof(extras), extras);
 }
 
-void CompileCS(const char* headerPath, const char* shaderPath)
+void CompileCompute(const char* headerPath, const char* shaderPath, const char* varName)
 {
-	const char* extras[] = { "-D COMPUTE_SHADER=1" };
+	const char* extras[] =
+	{
+		"-D", "COMPUTE_SHADER=1",
+		"-Vn", HeaderVariable(va("g_%s_cs", varName))
+	};
 
 	ShaderArgs args;
 	args.entryPoint = "cs";
@@ -195,19 +254,13 @@ void CompileCS(const char* headerPath, const char* shaderPath)
 	CompileShader(args, _countof(extras), extras);
 }
 
-void CompileVSAndPS(const char* headerPathPrefix, const char* shaderPath)
-{
-	CompileVS(va("%s_vs.h", headerPathPrefix), shaderPath);
-	CompilePS(va("%s_ps.h", headerPathPrefix), shaderPath);
-}
-
 void CompileUberVS(const char* headerPath, const char* shaderPath, int stageCount)
 {
 	const char* extras[] =
 	{
-		"-D VERTEX_SHADER=1",
-		va("-D STAGE_COUNT=%d", stageCount),
-		va("-Vn g_vs_%d", stageCount)
+		"-D", "VERTEX_SHADER=1",
+		"-D", va("STAGE_COUNT=%d", stageCount),
+		"-Vn", HeaderVariable(va("g_vs_%d", stageCount))
 	};
 
 	ShaderArgs args;
@@ -229,7 +282,7 @@ void CompileUberPS(const char* stateString)
 
 	const char* extras[16];
 	int extraCount = 0;
-	extras[extraCount++] = va("-Vn g_ps_%s", stateString);
+	extras[extraCount++] = va("-Vn %s", HeaderVariable(va("g_ps_%s", stateString)));
 	extras[extraCount++] = "-D USE_INCLUDES=1";
 	extras[extraCount++] = "-D PIXEL_SHADER=1";
 	if(state.globalState & UBERPS_DITHER_BIT)
@@ -283,19 +336,19 @@ void ProcessGRP()
 	targetPS = "ps_6_0";
 	targetCS = "cs_6_0";
 
-	CompileVSAndPS("post_gamma", "post_gamma.hlsl");
-	CompileVSAndPS("post_inverse_gamma", "post_inverse_gamma.hlsl");
-	CompileVSAndPS("imgui", "imgui.hlsl");
-	CompileVSAndPS("nuklear", "nuklear.hlsl");
-	CompileVSAndPS("ui", "ui.hlsl");
-	CompileVSAndPS("depth_pre_pass", "depth_pre_pass.hlsl");
-	CompileVSAndPS("dynamic_light", "dynamic_light.hlsl");
-	CompileVS("fog_vs.h", "fog_inside.hlsl");
-	CompilePS("fog_inside_ps.h", "fog_inside.hlsl");
-	CompilePS("fog_outside_ps.h", "fog_outside.hlsl");
-	CompileCS("mip_1_cs.h", "mip_1.hlsl");
-	CompileCS("mip_2_cs.h", "mip_2.hlsl");
-	CompileCS("mip_3_cs.h", "mip_3.hlsl");
+	CompileGraphics("post_gamma.h", "post_gamma.hlsl", "post");
+	CompileGraphics("post_inverse_gamma.h", "post_inverse_gamma.hlsl", "post_inverse");
+	CompileGraphics("imgui.h", "imgui.hlsl", "imgui");
+	CompileGraphics("nuklear.h", "nuklear.hlsl", "nuklear");
+	CompileGraphics("ui.h", "ui.hlsl", "ui");
+	CompileGraphics("depth_pre_pass.h", "depth_pre_pass.hlsl", "zpp");
+	CompileGraphics("dynamic_light.h", "dynamic_light.hlsl", "dl");
+	CompileVertexShader("fog.h", "fog_inside.hlsl", "fog");
+	CompilePixelShader("fog_inside.h", "fog_inside.hlsl", "fog_inside");
+	CompilePixelShader("fog_outside.h", "fog_outside.hlsl", "fog_outside");
+	CompileCompute("mip_1.h", "mip_1.hlsl", "mip_1");
+	CompileCompute("mip_2.h", "mip_2.hlsl", "mip_2");
+	CompileCompute("mip_3.h", "mip_3.hlsl", "mip_3");
 
 	CompileSMAAShaders();
 	system(va("type %s\\smaa*.h > %s\\complete_smaa.h", outputPath, outputPath));
@@ -327,31 +380,31 @@ void ProcessCRP()
 	targetPS = "ps_6_6";
 	targetCS = "cs_6_6";
 
-	CompileVSAndPS("blit", "blit.hlsl");
-	CompileVSAndPS("ui", "ui.hlsl");
-	CompileVSAndPS("imgui", "imgui.hlsl");
-	CompileVSAndPS("nuklear", "nuklear.hlsl");
-	CompileCS("mip_1_cs.h", "mip_1.hlsl");
-	CompileCS("mip_2_cs.h", "mip_2.hlsl");
-	CompileCS("mip_3_cs.h", "mip_3.hlsl");
-
-	CompileVSAndPS("opaque", "opaque.hlsl");
-	CompileVSAndPS("transp_draw", "transp_draw.hlsl");
-	CompileVSAndPS("transp_resolve", "transp_resolve.hlsl");
-	CompileVSAndPS("tone_map", "tone_map.hlsl");
-	CompileVSAndPS("tone_map_inverse", "tone_map_inverse.hlsl");
-	CompileVSAndPS("accumdof_accum", "accumdof_accum.hlsl");
-	CompileVSAndPS("accumdof_norm", "accumdof_norm.hlsl");
-	CompileVSAndPS("accumdof_debug", "accumdof_debug.hlsl");
-	CompileCS("gatherdof_split.h", "gatherdof_split.hlsl");
-	CompileCS("gatherdof_coc_tile_gen.h", "gatherdof_coc_tile_gen.hlsl");
-	CompileCS("gatherdof_coc_tile_max.h", "gatherdof_coc_tile_max.hlsl");
-	CompileCS("gatherdof_blur.h", "gatherdof_blur.hlsl");
-	CompileCS("gatherdof_fill.h", "gatherdof_fill.hlsl");
-	CompileVSAndPS("gatherdof_combine", "gatherdof_combine.hlsl");
-	CompileVSAndPS("gatherdof_debug", "gatherdof_debug.hlsl");
-	CompileVSAndPS("fog_inside", "fog_inside.hlsl");
-	CompileVSAndPS("fog_outside", "fog_outside.hlsl");
+	CompileVertexShader("fullscreen.h", "fullscreen.hlsl", "fullscreen");
+	CompilePixelShader("blit.h", "blit.hlsl", "blit");
+	CompileGraphics("ui.h", "ui.hlsl", "ui");
+	CompileGraphics("imgui.h", "imgui.hlsl", "imgui");
+	CompileGraphics("nuklear.h", "nuklear.hlsl", "nuklear");
+	CompileCompute("mip_1.h", "mip_1.hlsl", "mip_1");
+	CompileCompute("mip_2.h", "mip_2.hlsl", "mip_2");
+	CompileCompute("mip_3.h", "mip_3.hlsl", "mip_3");
+	CompileGraphics("opaque.h", "opaque.hlsl", "opaque");
+	CompileGraphics("transp_draw.h", "transp_draw.hlsl", "transp_draw");
+	CompilePixelShader("transp_resolve.h", "transp_resolve.hlsl", "transp_resolve");
+	CompilePixelShader("tone_map.h", "tone_map.hlsl", "tone_map");
+	CompilePixelShader("tone_map_inverse.h", "tone_map_inverse.hlsl", "tone_map_inverse");
+	CompilePixelShader("accumdof_accum.h", "accumdof_accum.hlsl", "accum");
+	CompilePixelShader("accumdof_norm.h", "accumdof_norm.hlsl", "norm");
+	CompilePixelShader("accumdof_debug.h", "accumdof_debug.hlsl", "debug");
+	CompileCompute("gatherdof_split.h", "gatherdof_split.hlsl", "split");
+	CompileCompute("gatherdof_coc_tile_gen.h", "gatherdof_coc_tile_gen.hlsl", "coc_tile_gen");
+	CompileCompute("gatherdof_coc_tile_max.h", "gatherdof_coc_tile_max.hlsl", "coc_tile_max");
+	CompileCompute("gatherdof_blur.h", "gatherdof_blur.hlsl", "blur");
+	CompileCompute("gatherdof_fill.h", "gatherdof_fill.hlsl", "fill");
+	CompilePixelShader("gatherdof_combine.h", "gatherdof_combine.hlsl", "combine");
+	CompilePixelShader("gatherdof_debug.h", "gatherdof_debug.hlsl", "debug");
+	CompileGraphics("fog_inside.h", "fog_inside.hlsl", "inside");
+	CompileGraphics("fog_outside.h", "fog_outside.hlsl", "outside");
 }
 
 int main(int /*argc*/, const char** argv)

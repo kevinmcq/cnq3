@@ -22,13 +22,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
+#include "fullscreen.hlsli"
 
-
-struct VOut
-{
-	float4 position : SV_Position;
-	float2 texCoords : TEXCOORD0;
-};
 
 cbuffer RootConstants
 {
@@ -38,9 +33,6 @@ cbuffer RootConstants
 	float invBrightness;
 };
 
-
-#if VERTEX_SHADER
-
 VOut vs(uint id : SV_VertexID)
 {
 	VOut output;
@@ -49,11 +41,6 @@ VOut vs(uint id : SV_VertexID)
 
 	return output;
 }
-
-#endif
-
-
-#if PIXEL_SHADER
 
 // X3571: pow(f, e) won't work if f is negative
 #pragma warning(disable : 3571)
@@ -68,5 +55,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

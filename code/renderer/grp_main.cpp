@@ -23,37 +23,16 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "grp_local.h"
 #include "grp_uber_shaders.h"
+#include "../client/cl_imgui.h"
 #include "compshaders/grp/uber_shader.h"
 #include "compshaders/grp/complete_uber_vs.h"
 #include "compshaders/grp/complete_uber_ps.h"
-#include "../client/cl_imgui.h"
-namespace ui
-{
-#include "compshaders/grp/ui_vs.h"
-#include "compshaders/grp/ui_ps.h"
-}
-namespace imgui
-{
-#include "compshaders/grp/imgui_vs.h"
-#include "compshaders/grp/imgui_ps.h"
-}
-namespace nuklear
-{
-#include "compshaders/grp/nuklear_vs.h"
-#include "compshaders/grp/nuklear_ps.h"
-}
-namespace mip_1
-{
-#include "compshaders/grp/mip_1_cs.h"
-}
-namespace mip_2
-{
-#include "compshaders/grp/mip_2_cs.h"
-}
-namespace mip_3
-{
-#include "compshaders/grp/mip_3_cs.h"
-}
+#include "compshaders/grp/ui.h"
+#include "compshaders/grp/imgui.h"
+#include "compshaders/grp/nuklear.h"
+#include "compshaders/grp/mip_1.h"
+#include "compshaders/grp/mip_2.h"
+#include "compshaders/grp/mip_3.h"
 
 
 GRP grp;
@@ -223,13 +202,13 @@ void GRP::Init()
 		readbackRenderTarget = RHI::CreateTexture(desc);
 	}
 
-	ui.Init(false, ShaderByteCode(ui::g_vs), ShaderByteCode(ui::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
+	ui.Init(false, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	world.Init();
-	mipMapGen.Init(false, ShaderByteCode(mip_1::g_cs), ShaderByteCode(mip_2::g_cs), ShaderByteCode(mip_3::g_cs));
-	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(imgui::g_vs), ShaderByteCode(imgui::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
+	mipMapGen.Init(false, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
+	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	const uint32_t fontAtlasSRV = RegisterTexture(fontAtlas);
 	imgui.RegisterFontAtlas(fontAtlasSRV);
-	nuklear.Init(false, ShaderByteCode(nuklear::g_vs), ShaderByteCode(nuklear::g_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
+	nuklear.Init(false, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	post.Init();
 	post.SetToneMapInput(renderTarget);
 	smaa.Init(); // must be after post

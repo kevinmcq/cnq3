@@ -24,38 +24,14 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "crp_local.h"
 #include "../client/cl_imgui.h"
 #include "shaders/crp/oit.h.hlsli"
-namespace blit
-{
-#include "compshaders/crp/blit_vs.h"
-#include "compshaders/crp/blit_ps.h"
-}
-namespace ui
-{
-#include "compshaders/crp/ui_vs.h"
-#include "compshaders/crp/ui_ps.h"
-}
-namespace imgui
-{
-#include "compshaders/crp/imgui_vs.h"
-#include "compshaders/crp/imgui_ps.h"
-}
-namespace nuklear
-{
-#include "compshaders/crp/nuklear_vs.h"
-#include "compshaders/crp/nuklear_ps.h"
-}
-namespace mip_1
-{
-#include "compshaders/crp/mip_1_cs.h"
-}
-namespace mip_2
-{
-#include "compshaders/crp/mip_2_cs.h"
-}
-namespace mip_3
-{
-#include "compshaders/crp/mip_3_cs.h"
-}
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/blit.h"
+#include "compshaders/crp/ui.h"
+#include "compshaders/crp/imgui.h"
+#include "compshaders/crp/nuklear.h"
+#include "compshaders/crp/mip_1.h"
+#include "compshaders/crp/mip_2.h"
+#include "compshaders/crp/mip_3.h"
 
 
 CRP crp;
@@ -331,8 +307,8 @@ void CRP::Init()
 
 	{
 		GraphicsPipelineDesc desc("blit LDR");
-		desc.vertexShader = ShaderByteCode(blit::g_vs);
-		desc.pixelShader = ShaderByteCode(blit::g_ps);
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_blit_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
@@ -342,10 +318,10 @@ void CRP::Init()
 		blitPipelineHDR = CreateGraphicsPipeline(desc);
 	}
 
-	ui.Init(true, ShaderByteCode(ui::g_vs), ShaderByteCode(ui::g_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
-	imgui.Init(true, ShaderByteCode(imgui::g_vs), ShaderByteCode(imgui::g_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
-	nuklear.Init(true, ShaderByteCode(nuklear::g_vs), ShaderByteCode(nuklear::g_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
-	mipMapGen.Init(true, ShaderByteCode(mip_1::g_cs), ShaderByteCode(mip_2::g_cs), ShaderByteCode(mip_3::g_cs));
+	ui.Init(true, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
+	imgui.Init(true, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
+	nuklear.Init(true, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
+	mipMapGen.Init(true, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
 	opaque.Init();
 	transp.Init();
 	transpResolve.Init();

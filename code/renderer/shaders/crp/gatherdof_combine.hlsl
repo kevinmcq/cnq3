@@ -22,6 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
+#include "fullscreen.hlsli"
 #include "gatherdof.hlsli"
 
 
@@ -29,47 +30,22 @@ cbuffer RootConstants : register(b0)
 {
 	uint nearTextureIndex;
 	uint farTextureIndex;
-	uint nearCocTextureIndex;
+	uint nearCocTextureIndex; // @TODO: remove
 	uint farCocTextureIndex;
 	uint sharpTextureIndex;
 	uint samplerIndex; // point/clamp
 };
-
-struct VOut
-{
-	float4 position : SV_Position;
-	float2 texCoords : TEXCOORD0;
-};
-
-
-#if VERTEX_SHADER
-
-VOut vs(uint id : SV_VertexID)
-{
-	VOut output;
-	output.position = FSTrianglePosFromVertexId(id);
-	output.texCoords = FSTriangleTCFromVertexId(id);
-
-	return output;
-}
-
-#endif
-
-
-#if PIXEL_SHADER
 
 float4 ps(VOut input) : SV_Target
 {
 	SamplerState samplerState = SamplerDescriptorHeap[samplerIndex];
 	Texture2D nearColorTexture = ResourceDescriptorHeap[nearTextureIndex];
 	Texture2D farColorTexture = ResourceDescriptorHeap[farTextureIndex];
-	Texture2D<float> nearCocTexture = ResourceDescriptorHeap[nearCocTextureIndex];
 	Texture2D<float> farCocTexture = ResourceDescriptorHeap[farCocTextureIndex];
 	Texture2D sharpTexture = ResourceDescriptorHeap[sharpTextureIndex];
 
 	float4 nearColor = nearColorTexture.Sample(samplerState, input.texCoords);
 	float4 farColor = farColorTexture.Sample(samplerState, input.texCoords);
-	//float nearCoc = nearCocTexture.Sample(samplerState, input.texCoords);
 	float nearCoc = saturate(nearColor.a);
 	float farCoc = farCocTexture.Sample(samplerState, input.texCoords);
 	float4 sharp = sharpTexture.Sample(samplerState, input.texCoords);
@@ -80,5 +56,3 @@ float4 ps(VOut input) : SV_Target
 
 	return result;
 }
-
-#endif

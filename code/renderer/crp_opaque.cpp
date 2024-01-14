@@ -22,11 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
-namespace opaque
-{
-#include "compshaders/crp/opaque_vs.h"
-#include "compshaders/crp/opaque_ps.h"
-}
+#include "compshaders/crp/opaque.h"
 
 
 #pragma pack(push, 4)
@@ -207,8 +203,8 @@ void WorldOpaque::ProcessShader(shader_t& shader)
 		desc.name = "opaque";
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.shortLifeTime = true; // the PSO cache is only valid for this map!
-		desc.vertexShader = opaque::g_vs;
-		desc.pixelShader = opaque::g_ps;
+		desc.vertexShader = g_opaque_vs;
+		desc.pixelShader = g_opaque_ps;
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 2, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);
