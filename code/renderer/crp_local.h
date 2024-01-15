@@ -218,6 +218,16 @@ private:
 	uint32_t tileHeight;
 };
 
+struct Magnifier
+{
+	void Init();
+	void Draw();
+	void DrawGUI();
+
+private:
+	HPipeline pipeline;
+};
+
 struct BaseBufferId
 {
 	enum Id
@@ -325,6 +335,7 @@ struct CRP : IRenderPipeline
 	GatherDepthOfField gatherDof;
 	AccumDepthOfField accumDof;
 	Fog fog;
+	Magnifier magnifier;
 };
 
 extern CRP crp;

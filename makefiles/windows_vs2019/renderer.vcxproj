@@ -131,6 +131,7 @@
     <ClCompile Include="..\..\code\renderer\crp_dof_gather.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_fog.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_geometry.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
@@ -215,6 +216,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\imgui.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\magnifier.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\mip_1.hlsl">

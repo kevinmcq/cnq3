@@ -329,6 +329,7 @@ void CRP::Init()
 	gatherDof.Init();
 	accumDof.Init();
 	fog.Init();
+	magnifier.Init();
 
 	srp.firstInit = false;
 }
@@ -367,8 +368,10 @@ void CRP::BeginFrame()
 void CRP::EndFrame()
 {
 	srp.DrawGUI();
+	magnifier.DrawGUI();
 	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
+	magnifier.Draw();
 	BlitRenderTarget(GetSwapChainTexture(), "Blit to Swap Chain");
 	BlitRenderTarget(readbackRenderTarget, "Blit to Readback Texture");
 	srp.EndFrame();

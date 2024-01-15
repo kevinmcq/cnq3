@@ -405,6 +405,7 @@ void ProcessCRP()
 	CompilePixelShader("gatherdof_debug.h", "gatherdof_debug.hlsl", "debug");
 	CompileGraphics("fog_inside.h", "fog_inside.hlsl", "inside");
 	CompileGraphics("fog_outside.h", "fog_outside.hlsl", "outside");
+	CompilePixelShader("magnifier.h", "magnifier.hlsl", "magnifier");
 }
 
 int main(int /*argc*/, const char** argv)
