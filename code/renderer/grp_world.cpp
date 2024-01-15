@@ -398,8 +398,9 @@ void World::Begin()
 	batchOldShadingRate = ShadingRate::SR_1x1;
 	batchShadingRate = ShadingRate::SR_1x1;
 
-	TextureBarrier tb(depthTexture, ResourceStates::DepthWriteBit);
-	CmdBarrier(1, &tb);
+	CmdBeginBarrier();
+	CmdTextureBarrier(depthTexture, ResourceStates::DepthWriteBit);
+	CmdEndBarrier();
 }
 
 void World::End()
@@ -476,14 +477,16 @@ void World::BeginBatch(const shader_t* shader, bool hasStaticGeo, BatchType::Id 
 {
 	if(type == BatchType::DepthFade && batchType != BatchType::DepthFade)
 	{
-		TextureBarrier barrier(depthTexture, ResourceStates::PixelShaderAccessBit);
-		CmdBarrier(1, &barrier);
+		CmdBeginBarrier();
+		CmdTextureBarrier(depthTexture, ResourceStates::PixelShaderAccessBit);
+		CmdEndBarrier();
 		CmdBindRenderTargets(1, &grp.renderTarget, NULL);
 	}
 	else if(type != BatchType::DepthFade && batchType == BatchType::DepthFade)
 	{
-		TextureBarrier barrier(depthTexture, ResourceStates::DepthWriteBit);
-		CmdBarrier(1, &barrier);
+		CmdBeginBarrier();
+		CmdTextureBarrier(depthTexture, ResourceStates::DepthWriteBit);
+		CmdEndBarrier();
 		CmdBindRenderTargets(1, &grp.renderTarget, &depthTexture);
 	}
 
@@ -741,8 +744,9 @@ void World::DrawGUI()
 	}
 
 #if 0
-	TextureBarrier tb(depthTexture, ResourceStates::DepthReadBit);
-	CmdBarrier(1, &tb);
+	CmdBeginBarrier();
+	CmdTextureBarrier(depthTexture, ResourceStates::DepthReadBit);
+	CmdEndBarrier();
 	if(ImGui::Begin("depth", NULL, ImGuiWindowFlags_AlwaysAutoResize))
 	{
 		ImGui::Image((ImTextureID)depthTextureIndex, ImVec2(640, 360));
@@ -1038,8 +1042,9 @@ void World::DrawSceneView(const drawSceneViewCommand_t& cmd)
 			boundVertexBuffers = BufferFamily::Invalid;
 			boundIndexBuffer = BufferFamily::Invalid;
 
-			const TextureBarrier depthWriteBarrier(depthTexture, ResourceStates::DepthWriteBit);
-			CmdBarrier(1, &depthWriteBarrier);
+			CmdBeginBarrier();
+			CmdTextureBarrier(depthTexture, ResourceStates::DepthWriteBit);
+			CmdEndBarrier();
 		}
 
 		int entityNum;
@@ -1215,8 +1220,10 @@ void World::DrawFog()
 		CmdBindIndexBuffer(boxIndexBuffer, IndexType::UInt32, 0);
 
 		CmdBindRenderTargets(1, &grp.renderTarget, NULL);
-		const TextureBarrier depthReadBarrier(depthTexture, ResourceStates::PixelShaderAccessBit);
-		CmdBarrier(1, &depthReadBarrier);
+
+		CmdBeginBarrier();
+		CmdTextureBarrier(depthTexture, ResourceStates::PixelShaderAccessBit);
+		CmdEndBarrier();
 
 		for(int f = 1; f < tr.world->numfogs; ++f)
 		{

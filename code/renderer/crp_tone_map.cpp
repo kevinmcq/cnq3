@@ -83,12 +83,11 @@ void ToneMap::DrawToneMap()
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
 	crp.SwapRenderTargets();
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers, 0, NULL);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	ToneMapRC rc = {};
 	rc.textureIndex = GetTextureIndexSRV(crp.GetReadRenderTarget());
@@ -112,12 +111,11 @@ void ToneMap::DrawInverseToneMap()
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
 	crp.SwapRenderTargets();
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers, 0, NULL);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	InverseToneMapRC rc = {};
 	rc.textureIndex = GetTextureIndexSRV(crp.GetReadRenderTarget());

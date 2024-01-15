@@ -72,19 +72,15 @@ void TranspResolve::Draw(const drawSceneViewCommand_t& cmd)
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
 	crp.SwapRenderTargets();
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit),
-		TextureBarrier(crp.oitIndexTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit)
-	};
-	const BufferBarrier bufBarriers[] =
-	{
-		BufferBarrier(crp.oitFragmentBuffer, ResourceStates::UnorderedAccessBit),
-		BufferBarrier(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers, ARRAY_LEN(bufBarriers), bufBarriers);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdTextureBarrier(crp.oitIndexTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit);
+	CmdBufferBarrier(crp.oitFragmentBuffer, ResourceStates::UnorderedAccessBit);
+	CmdBufferBarrier(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	TranspResolveRC rc = {};
 	rc.fragmentBuffer = GetBufferIndexUAV(crp.oitFragmentBuffer);

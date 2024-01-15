@@ -142,16 +142,6 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 
 	BeginTempCommandList();
 
-	{
-		TextureBarrier allBarriers[MipSlice::Count + 1];
-		for(int i = 0; i < MipSlice::Count; ++i)
-		{
-			allBarriers[i] = TextureBarrier(textures[i], ResourceStates::UnorderedAccessBit);
-		}
-		allBarriers[MipSlice::Count] = TextureBarrier(texture, ResourceStates::UnorderedAccessBit);
-		CmdBarrier(ARRAY_LEN(allBarriers), allBarriers);
-	}
-
 	if(!ddhi)
 	{
 		// this must happen after the BeginTempCommandList call because
@@ -182,6 +172,11 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		StartConstants rc = {};
 		rc.gamma = r_mipGenGamma->value;
 
+		CmdBeginBarrier();
+		CmdTextureBarrier(textures[MipSlice::Float16_0], ResourceStates::UnorderedAccessBit);
+		CmdTextureBarrier(texture, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
+
 		if(!ddhi)
 		{
 			CmdBindRootSignature(stage.rootSignature);
@@ -201,12 +196,6 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		Dispatch(w, h);
 	}
 
-	TextureBarrier tempBarriers[MipSlice::Count];
-	for(int i = 0; i < MipSlice::Count; ++i)
-	{
-		tempBarriers[i] = TextureBarrier(textures[i], ResourceStates::UnorderedAccessBit);
-	}
-
 	// overwrite mip 0 to apply r_intensity if needed
 	if((image->flags & IMG_NOIMANIP) == 0 &&
 		r_intensity->value != 1.0f)
@@ -220,6 +209,11 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 		Vector4Clear(rc.blendColor);
 		rc.srcMip = MipSlice::Float16_0;
 		rc.dstMip = MipSlice::Count + destMip;
+
+		CmdBeginBarrier();
+		CmdTextureBarrier(textures[MipSlice::Float16_0], ResourceStates::UnorderedAccessBit);
+		CmdTextureBarrier(texture, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
 
 		if(!ddhi)
 		{
@@ -237,7 +231,6 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
 			CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
 		}
-		CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 		Dispatch(w, h);
 	}
 
@@ -265,6 +258,11 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 				CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
 			}
 
+			CmdBeginBarrier();
+			CmdTextureBarrier(textures[MipSlice::Float16_0], ResourceStates::UnorderedAccessBit);
+			CmdTextureBarrier(textures[MipSlice::Float16_1], ResourceStates::UnorderedAccessBit);
+			CmdEndBarrier();
+
 			// down-sample on the X-axis
 			rc.srcMip = MipSlice::Float16_0;
 			rc.dstMip = MipSlice::Float16_1;
@@ -284,8 +282,12 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			{
 				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
 			}
-			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, hs);
+
+			CmdBeginBarrier();
+			CmdTextureBarrier(textures[MipSlice::Float16_0], ResourceStates::UnorderedAccessBit);
+			CmdTextureBarrier(textures[MipSlice::Float16_1], ResourceStates::UnorderedAccessBit);
+			CmdEndBarrier();
 
 			// down-sample on the Y-axis
 			rc.srcMip = MipSlice::Float16_1;
@@ -306,7 +308,6 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			{
 				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
 			}
-			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, h);
 		}
 
@@ -321,6 +322,11 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 			memcpy(rc.blendColor, r_mipBlendColors[r_colorMipLevels->integer ? destMip : 0], sizeof(rc.blendColor));
 			rc.srcMip = MipSlice::Float16_0;
 			rc.dstMip = MipSlice::Count + destMip;
+
+			CmdBeginBarrier();
+			CmdTextureBarrier(textures[MipSlice::Float16_0], ResourceStates::UnorderedAccessBit);
+			CmdTextureBarrier(texture, ResourceStates::UnorderedAccessBit);
+			CmdEndBarrier();
 
 			if(!ddhi)
 			{
@@ -338,7 +344,6 @@ void MipMapGenerator::GenerateMipMaps(HTexture texture)
 				CmdBindDescriptorTable(stage.rootSignature, stage.descriptorTable);
 				CmdSetRootConstants(stage.rootSignature, ShaderStage::Compute, &rc);
 			}
-			CmdBarrier(ARRAY_LEN(tempBarriers), tempBarriers);
 			Dispatch(w, h);
 		}
 	}

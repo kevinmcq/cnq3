@@ -332,12 +332,10 @@ void SMAA::Draw(const viewParms_t& parms)
 	SCOPED_RENDER_PASS(va("SMAA %s", presetNames[r_smaa->integer]), 0.5f, 0.25f, 0.75f);
 
 	// can't clear targets if they're not in render target state
-	const TextureBarrier clearBarriers[2] =
-	{
-		TextureBarrier(edgeTexture, ResourceStates::RenderTargetBit),
-		TextureBarrier(blendTexture, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(clearBarriers), clearBarriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(edgeTexture, ResourceStates::RenderTargetBit);
+	CmdTextureBarrier(blendTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	CmdClearColorTarget(edgeTexture, vec4_zero);
 	CmdClearColorTarget(blendTexture, vec4_zero);
@@ -347,18 +345,14 @@ void SMAA::Draw(const viewParms_t& parms)
 	CmdSetViewport(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 	CmdSetScissor(parms.viewportX, parms.viewportY, parms.viewportWidth, parms.viewportHeight);
 
-	// tone map for higher quality AA
-	{
-		const TextureBarrier barriers[2] =
-		{
-			TextureBarrier(grp.renderTarget, ResourceStates::PixelShaderAccessBit),
-			TextureBarrier(inputTexture, ResourceStates::RenderTargetBit)
-		};
-		CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(grp.renderTarget, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(inputTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
-		CmdBindRenderTargets(1, &inputTexture, NULL);
-		grp.post.ToneMap(); // RTCF_R8G8B8A8 is assumed
-	}
+	// tone map for higher quality AA
+	CmdBindRenderTargets(1, &inputTexture, NULL);
+	grp.post.ToneMap(); // RTCF_R8G8B8A8 is assumed
 
 	CmdBindRootSignature(rootSignature);
 	CmdBindDescriptorTable(rootSignature, descriptorTable);
@@ -371,50 +365,40 @@ void SMAA::Draw(const viewParms_t& parms)
 	CmdSetRootConstants(rootSignature, ShaderStage::Vertex, &rc);
 	CmdSetRootConstants(rootSignature, ShaderStage::Pixel, &rc);
 
-	// run edge detection
-	{
-		const TextureBarrier barrier(inputTexture, ResourceStates::PixelShaderAccessBit);
-		CmdBarrier(1, &barrier);
+	CmdBeginBarrier();
+	CmdTextureBarrier(inputTexture, ResourceStates::PixelShaderAccessBit);
+	CmdEndBarrier();
 
-		CmdBindRenderTargets(1, &edgeTexture, &stencilTexture);
-		CmdBindPipeline(firstPassPipeline);
-		CmdDraw(3, 0);
-	}
+	// run edge detection
+	CmdBindRenderTargets(1, &edgeTexture, &stencilTexture);
+	CmdBindPipeline(firstPassPipeline);
+	CmdDraw(3, 0);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(edgeTexture, ResourceStates::PixelShaderAccessBit);
+	CmdEndBarrier();
 
 	// compute blend weights
-	{
-		const TextureBarrier barrier(edgeTexture, ResourceStates::PixelShaderAccessBit);
-		CmdBarrier(1, &barrier);
+	CmdBindRenderTargets(1, &blendTexture, &stencilTexture);
+	CmdBindPipeline(secondPassPipeline);
+	CmdDraw(3, 0);
 
-		CmdBindRenderTargets(1, &blendTexture, &stencilTexture);
-		CmdBindPipeline(secondPassPipeline);
-		CmdDraw(3, 0);
-	}
+	CmdBeginBarrier();
+	CmdTextureBarrier(blendTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(outputTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	// blend pass
-	{
-		const TextureBarrier barriers[2] =
-		{
-			TextureBarrier(blendTexture, ResourceStates::PixelShaderAccessBit),
-			TextureBarrier(outputTexture, ResourceStates::RenderTargetBit)
-		};
-		CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBindRenderTargets(1, &outputTexture, NULL);
+	CmdBindPipeline(thirdPassPipeline);
+	CmdDraw(3, 0);
 
-		CmdBindRenderTargets(1, &outputTexture, NULL);
-		CmdBindPipeline(thirdPassPipeline);
-		CmdDraw(3, 0);
-	}
+	CmdBeginBarrier();
+	CmdTextureBarrier(outputTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(grp.renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	// inverse tone map and write back to the main render target
-	{
-		const TextureBarrier barriers[2] =
-		{
-			TextureBarrier(outputTexture, ResourceStates::PixelShaderAccessBit),
-			TextureBarrier(grp.renderTarget, ResourceStates::RenderTargetBit)
-		};
-		CmdBarrier(ARRAY_LEN(barriers), barriers);
-
-		CmdBindRenderTargets(1, &grp.renderTarget, NULL);
-		grp.post.InverseToneMap(r_rtColorFormat->integer);
-	}
+	CmdBindRenderTargets(1, &grp.renderTarget, NULL);
+	grp.post.InverseToneMap(r_rtColorFormat->integer);
 }

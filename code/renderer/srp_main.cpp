@@ -485,16 +485,16 @@ void SRP::EndFrame()
 	tr.tracedWorldShaderIndex = -1;
 	if(tr.traceWorldShader && tr.world != NULL)
 	{
+		CmdBeginBarrier();
+		CmdBufferBarrier(traceRenderBuffer, ResourceStates::CopySourceBit);
+		CmdEndBarrier();
+
 		// schedule a GPU -> CPU transfer
-		{
-			BufferBarrier barrier(traceRenderBuffer, ResourceStates::CopySourceBit);
-			CmdBarrier(0, NULL, 1, &barrier);
-		}
 		CmdCopyBuffer(traceReadbackBuffer, traceRenderBuffer);
-		{
-			BufferBarrier barrier(traceRenderBuffer, ResourceStates::UnorderedAccessBit);
-			CmdBarrier(0, NULL, 1, &barrier);
-		}
+
+		CmdBeginBarrier();
+		CmdBufferBarrier(traceRenderBuffer, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
 
 		// grab last frame's result
 		uint32_t* shaderIndices = (uint32_t*)MapBuffer(traceReadbackBuffer);

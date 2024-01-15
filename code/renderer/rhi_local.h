@@ -552,32 +552,6 @@ namespace RHI
 		HRootSignature rootSignature = RHI_MAKE_NULL_HANDLE();
 	};
 
-	struct BufferBarrier
-	{
-		BufferBarrier() = default;
-		BufferBarrier(HBuffer buffer_, ResourceStates::Flags newState_)
-		{
-			buffer = buffer_;
-			newState = newState_;
-		}
-
-		HBuffer buffer = RHI_MAKE_NULL_HANDLE();
-		ResourceStates::Flags newState = ResourceStates::Common;
-	};
-
-	struct TextureBarrier
-	{
-		TextureBarrier() = default;
-		TextureBarrier(HTexture texture_, ResourceStates::Flags newState_)
-		{
-			texture = texture_;
-			newState = newState_;
-		}
-
-		HTexture texture = RHI_MAKE_NULL_HANDLE();
-		ResourceStates::Flags newState = ResourceStates::Common;
-	};
-
 	struct DescriptorTableUpdate
 	{
 		// note that for our texture UAVs,
@@ -747,7 +721,10 @@ namespace RHI
 	void CmdDispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ);
 	uint32_t CmdBeginDurationQuery();
 	void CmdEndDurationQuery(uint32_t index);
-	void CmdBarrier(uint32_t texCount, const TextureBarrier* textures, uint32_t buffCount = 0, const BufferBarrier* buffers = NULL);
+	void CmdBeginBarrier();
+	void CmdTextureBarrier(HTexture texture, ResourceStates::Flags newState);
+	void CmdBufferBarrier(HBuffer buffer, ResourceStates::Flags newState);
+	void CmdEndBarrier();
 	void CmdClearColorTarget(HTexture texture, const vec4_t clearColor, const Rect* rect = NULL);
 	void CmdClearDepthStencilTarget(HTexture texture, bool clearDepth, float depth, bool clearStencil = false, uint8_t stencil = 0, const Rect* rect = NULL);
 	void CmdClearTextureUAV(HTexture texture, uint32_t mipIndex, const uint32_t* values);

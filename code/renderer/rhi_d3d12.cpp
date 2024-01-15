@@ -565,7 +565,7 @@ namespace RHI
 		uint32_t durationQueryCount;
 	};
 
-	struct Pix
+	struct PIX
 	{
 		typedef void(WINAPI* BeginEventOnCommandListPtr)(ID3D12GraphicsCommandList* commandList, UINT64 color, _In_ PCSTR formatString);
 		typedef void(WINAPI* EndEventOnCommandListPtr)(ID3D12GraphicsCommandList* commandList);
@@ -606,6 +606,32 @@ namespace RHI
 		DescriptorRange uavIndex;
 		DescriptorRange cbvIndex;
 		DescriptorRange samplerIndex;
+	};
+
+	struct BufferBarrier
+	{
+		BufferBarrier() = default;
+		BufferBarrier(HBuffer buffer_, ResourceStates::Flags newState_)
+		{
+			buffer = buffer_;
+			newState = newState_;
+		}
+
+		HBuffer buffer = RHI_MAKE_NULL_HANDLE();
+		ResourceStates::Flags newState = ResourceStates::Common;
+	};
+
+	struct TextureBarrier
+	{
+		TextureBarrier() = default;
+		TextureBarrier(HTexture texture_, ResourceStates::Flags newState_)
+		{
+			texture = texture_;
+			newState = newState_;
+		}
+
+		HTexture texture = RHI_MAKE_NULL_HANDLE();
+		ResourceStates::Flags newState = ResourceStates::Common;
 	};
 
 	struct RHIPrivate
@@ -704,9 +730,17 @@ namespace RHI
 		StaticUnorderedArray<HBuffer, 64> buffersToTransition;
 		FrameQueries frameQueries[FrameCount];
 		ResolvedQueries resolvedQueries;
-		Pix pix;
+		PIX pix;
 		int64_t beforeInputSamplingUS;
 		int64_t beforeRenderingUS;
+
+		// immediate-mode barrier API
+		TextureBarrier textureBarriers[64];
+		BufferBarrier bufferBarriers[64];
+		uint32_t textureBarrierCount;
+		uint32_t bufferBarrierCount;
+		ID3D12GraphicsCommandList* barrierCommandList;
+		bool barrierOpen;
 	};
 
 	static RHIPrivate rhi;
@@ -2626,6 +2660,38 @@ namespace RHI
 		}
 	}
 
+	static void Barrier(uint32_t texCount, const TextureBarrier* textures, uint32_t buffCount, const BufferBarrier* buffers)
+	{
+		Q_assert(CanWriteCommands());
+
+		static D3D12_RESOURCE_BARRIER barriers[MAX_DRAWIMAGES * 2];
+		Q_assert(buffCount + texCount <= ARRAY_LEN(barriers));
+
+		UINT barrierCount = 0;
+		for(uint32_t i = 0; i < texCount; ++i)
+		{
+			Texture& texture = rhi.textures.Get(textures[i].texture);
+			if(SetBarrier(texture.currentState, barriers[barrierCount], textures[i].newState, texture.texture))
+			{
+				barrierCount++;
+			}
+
+		}
+		for(uint32_t i = 0; i < buffCount; ++i)
+		{
+			Buffer& buffer = rhi.buffers.Get(buffers[i].buffer);
+			if(SetBarrier(buffer.currentState, barriers[barrierCount], buffers[i].newState, buffer.buffer))
+			{
+				barrierCount++;
+			}
+		}
+
+		if(barrierCount > 0)
+		{
+			rhi.commandList->ResourceBarrier(barrierCount, barriers);
+		}
+	}
+
 	static void DrawResourceUsage()
 	{
 		if(BeginTable("Handles", 3))
@@ -3348,9 +3414,9 @@ namespace RHI
 		rhi.pix.module = LoadLibraryA("cnq3/WinPixEventRuntime.dll");
 		if(rhi.pix.module != NULL)
 		{
-			rhi.pix.BeginEventOnCommandList = (Pix::BeginEventOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXBeginEventOnCommandList");
-			rhi.pix.EndEventOnCommandList = (Pix::EndEventOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXEndEventOnCommandList");
-			rhi.pix.SetMarkerOnCommandList = (Pix::SetMarkerOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXSetMarkerOnCommandList");
+			rhi.pix.BeginEventOnCommandList = (PIX::BeginEventOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXBeginEventOnCommandList");
+			rhi.pix.EndEventOnCommandList = (PIX::EndEventOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXEndEventOnCommandList");
+			rhi.pix.SetMarkerOnCommandList = (PIX::SetMarkerOnCommandListPtr)GetProcAddress(rhi.pix.module, "PIXSetMarkerOnCommandList");
 			rhi.pix.canBeginAndEnd = rhi.pix.BeginEventOnCommandList != NULL && rhi.pix.EndEventOnCommandList != NULL;
 		}
 
@@ -3542,10 +3608,7 @@ namespace RHI
 
 		rhi.commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-		const TextureBarrier barrier(rhi.renderTargets[rhi.swapChainBufferIndex], ResourceStates::RenderTargetBit);
-		CmdBarrier(1, &barrier);
-
-		static TextureBarrier textureBarriers[MAX_DRAWIMAGES];
+		static TextureBarrier textureBarriers[MAX_DRAWIMAGES + 1];
 		static BufferBarrier bufferBarriers[64];
 		for(uint32_t t = 0; t < rhi.texturesToTransition.count; ++t)
 		{
@@ -3553,13 +3616,14 @@ namespace RHI
 			const Texture& texture = rhi.textures.Get(handle);
 			textureBarriers[t] = TextureBarrier(handle, texture.desc.initialState);
 		}
+		textureBarriers[rhi.texturesToTransition.count] = TextureBarrier(rhi.renderTargets[rhi.swapChainBufferIndex], ResourceStates::RenderTargetBit);
 		for(uint32_t b = 0; b < rhi.buffersToTransition.count; ++b)
 		{
 			const HBuffer handle = rhi.buffersToTransition[b];
 			const Buffer& buffer = rhi.buffers.Get(handle);
 			bufferBarriers[b] = BufferBarrier(handle, buffer.desc.initialState);
 		}
-		CmdBarrier(rhi.texturesToTransition.count, textureBarriers, rhi.buffersToTransition.count, bufferBarriers);
+		Barrier(rhi.texturesToTransition.count, textureBarriers, rhi.buffersToTransition.count, bufferBarriers);
 		rhi.texturesToTransition.Clear();
 		rhi.buffersToTransition.Clear();
 
@@ -3577,8 +3641,9 @@ namespace RHI
 
 		CmdInsertDebugLabel("RHI::EndFrame", 0.8f, 0.8f, 0.8f);
 
-		const TextureBarrier barrier(rhi.renderTargets[rhi.swapChainBufferIndex], ResourceStates::PresentBit);
-		CmdBarrier(1, &barrier);
+		CmdBeginBarrier();
+		CmdTextureBarrier(rhi.renderTargets[rhi.swapChainBufferIndex], ResourceStates::PresentBit);
+		CmdEndBarrier();
 
 		CmdEndDurationQuery(rhi.frameDurationQueryIndex);
 
@@ -4770,36 +4835,73 @@ namespace RHI
 		query.state = QueryState::Ended;
 	}
 
-	void CmdBarrier(uint32_t texCount, const TextureBarrier* textures, uint32_t buffCount, const BufferBarrier* buffers)
+	void CmdBeginBarrier()
 	{
 		Q_assert(CanWriteCommands());
+		Q_assert(rhi.textureBarrierCount == 0);
+		Q_assert(rhi.bufferBarrierCount == 0);
+		Q_assert(!rhi.barrierOpen);
+		Q_assert(rhi.barrierCommandList == NULL);
 
-		static D3D12_RESOURCE_BARRIER barriers[MAX_DRAWIMAGES * 2];
-		Q_assert(buffCount + texCount <= ARRAY_LEN(barriers));
+		rhi.barrierCommandList = rhi.commandList;
+		rhi.textureBarrierCount = 0;
+		rhi.bufferBarrierCount = 0;
+		rhi.barrierOpen = true;
+	}
 
-		UINT barrierCount = 0;
-		for(uint32_t i = 0; i < texCount; ++i)
+	void CmdTextureBarrier(HTexture texture, ResourceStates::Flags newState)
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(rhi.barrierOpen);
+		Q_assert(rhi.commandList == rhi.barrierCommandList);
+		Q_assert(rhi.textureBarrierCount < ARRAY_LEN(rhi.textureBarriers));
+
+		if(rhi.textureBarrierCount < ARRAY_LEN(rhi.textureBarriers))
 		{
-			Texture& texture = rhi.textures.Get(textures[i].texture);
-			if(SetBarrier(texture.currentState, barriers[barrierCount], textures[i].newState, texture.texture))
-			{
-				barrierCount++;
-			}
-			
+			TextureBarrier* const barrier = &rhi.textureBarriers[rhi.textureBarrierCount++];
+			barrier->texture = texture;
+			barrier->newState = newState;
 		}
-		for(uint32_t i = 0; i < buffCount; ++i)
+		else
 		{
-			Buffer& buffer = rhi.buffers.Get(buffers[i].buffer);
-			if(SetBarrier(buffer.currentState, barriers[barrierCount], buffers[i].newState, buffer.buffer))
-			{
-				barrierCount++;
-			}
+			ri.Error(ERR_FATAL, "Not enough texture barrier storage!\n");
+		}
+	}
+
+	void CmdBufferBarrier(HBuffer buffer, ResourceStates::Flags newState)
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(rhi.barrierOpen);
+		Q_assert(rhi.commandList == rhi.barrierCommandList);
+		Q_assert(rhi.bufferBarrierCount < ARRAY_LEN(rhi.bufferBarriers));
+
+		if(rhi.bufferBarrierCount < ARRAY_LEN(rhi.bufferBarriers))
+		{
+			BufferBarrier* const barrier = &rhi.bufferBarriers[rhi.bufferBarrierCount++];
+			barrier->buffer = buffer;
+			barrier->newState = newState;
+		}
+		else
+		{
+			ri.Error(ERR_FATAL, "Not enough buffer barrier storage!\n");
+		}
+	}
+
+	void CmdEndBarrier()
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(rhi.barrierOpen);
+		Q_assert(rhi.commandList == rhi.barrierCommandList);
+
+		if(rhi.textureBarrierCount > 0 || rhi.bufferBarrierCount > 0)
+		{
+			Barrier(rhi.textureBarrierCount, rhi.textureBarriers, rhi.bufferBarrierCount, rhi.bufferBarriers);
 		}
 
-		if(barrierCount > 0)
-		{
-			rhi.commandList->ResourceBarrier(barrierCount, barriers);
-		}
+		rhi.barrierCommandList = NULL;
+		rhi.textureBarrierCount = 0;
+		rhi.bufferBarrierCount = 0;
+		rhi.barrierOpen = false;
 	}
 
 	void CmdClearColorTarget(HTexture texture, const vec4_t clearColor, const Rect* rect)

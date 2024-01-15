@@ -109,8 +109,9 @@ void UI::Begin(HTexture renderTarget)
 
 	renderPassIndex = srp.BeginRenderPass("UI", 0.0f, 0.85f, 1.0f);
 
-	const TextureBarrier tb(renderTarget, ResourceStates::RenderTargetBit);
-	CmdBarrier(1, &tb);
+	CmdBeginBarrier();
+	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	CmdBindRenderTargets(1, &renderTarget, NULL);
 

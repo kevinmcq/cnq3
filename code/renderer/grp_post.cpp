@@ -130,12 +130,10 @@ void PostProcess::Draw(const char* renderPassName, HTexture renderTarget)
 {
 	SCOPED_RENDER_PASS(renderPassName, 0.125f, 0.125f, 0.5f);
 
-	const TextureBarrier barriers[2] =
-	{
-		TextureBarrier(grp.renderTarget, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(renderTarget, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(grp.renderTarget, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	float vsX = 1.0f; // vertex shader scale factors
 	float vsY = 1.0f;

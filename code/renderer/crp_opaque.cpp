@@ -99,9 +99,10 @@ void WorldOpaque::Draw(const drawSceneViewCommand_t& cmd)
 	batchOldDepthHack = false;
 	batchDepthHack = false;
 
-	TextureBarrier tb(crp.depthTexture, ResourceStates::DepthWriteBit);
-	BufferBarrier bb(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit);
-	CmdBarrier(1, &tb, 1, &bb);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthWriteBit);
+	CmdBufferBarrier(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	CmdClearDepthStencilTarget(crp.depthTexture, true, 0.0f);
 

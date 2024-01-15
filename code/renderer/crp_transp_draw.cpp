@@ -119,17 +119,12 @@ void WorldTransp::Draw(const drawSceneViewCommand_t& cmd)
 	batchOldDepthHack = false;
 	batchDepthHack = false;
 
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.depthTexture, ResourceStates::DepthWriteBit),
-		TextureBarrier(crp.oitIndexTexture, ResourceStates::UnorderedAccessBit)
-	};
-	const BufferBarrier bufBarriers[] =
-	{
-		BufferBarrier(crp.oitFragmentBuffer, ResourceStates::UnorderedAccessBit),
-		BufferBarrier(crp.oitCounterBuffer, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers, ARRAY_LEN(bufBarriers), bufBarriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthWriteBit);
+	CmdTextureBarrier(crp.oitIndexTexture, ResourceStates::UnorderedAccessBit);
+	CmdBufferBarrier(crp.oitFragmentBuffer, ResourceStates::UnorderedAccessBit);
+	CmdBufferBarrier(crp.oitCounterBuffer, ResourceStates::CopyDestinationBit);
+	CmdEndBarrier();
 
 	GeoBuffers& db = crp.dynBuffers[GetFrameIndex()];
 	db.BeginUpload();
@@ -139,24 +134,16 @@ void WorldTransp::Draw(const drawSceneViewCommand_t& cmd)
 	CmdBindIndexBuffer(db.indexBuffer.buffer, IndexType::UInt32, 0);
 
 	// reset the fragment counter
-	{
-		BufferBarrier b0(crp.oitCounterBuffer, ResourceStates::CopyDestinationBit);
-		CmdBarrier(0, NULL, 1, &b0);
-
-		CmdCopyBuffer(crp.oitCounterBuffer, crp.oitCounterStagingBuffer);
-
-		BufferBarrier b1(crp.oitCounterBuffer, ResourceStates::UnorderedAccessBit);
-		CmdBarrier(0, NULL, 1, &b1);
-	}
+	CmdCopyBuffer(crp.oitCounterBuffer, crp.oitCounterStagingBuffer);
 
 	// clear the index texture
-	{
-		const uint32_t zeroes[4] = {};
-		CmdClearTextureUAV(crp.oitIndexTexture, 0, zeroes);
-	}
+	const uint32_t zeroes[4] = {};
+	CmdClearTextureUAV(crp.oitIndexTexture, 0, zeroes);
 
-	// really should just be just for the counter buffer and the index texture
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers, ARRAY_LEN(bufBarriers), bufBarriers);
+	CmdBeginBarrier();
+	CmdBufferBarrier(crp.oitCounterBuffer, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(crp.oitIndexTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	const drawSurf_t* drawSurfs = cmd.drawSurfs;
 	const int opaqueSurfCount = cmd.numDrawSurfs - cmd.numTranspSurfs;

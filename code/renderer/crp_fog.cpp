@@ -130,12 +130,10 @@ void Fog::Draw()
 	CmdBindVertexBuffers(1, &boxVertexBuffer, &stride, NULL);
 	CmdBindIndexBuffer(boxIndexBuffer, IndexType::UInt32, 0);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.renderTarget, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	CmdBindRenderTargets(1, &crp.renderTarget, NULL);
 

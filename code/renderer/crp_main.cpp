@@ -352,9 +352,11 @@ void CRP::BeginFrame()
 	ui.BeginFrame();
 	nuklear.BeginFrame();
 
+	CmdBeginBarrier();
+	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
+
 	const float clearColor[4] = { 0.0f, 0.5f, 0.0f, 0.0f };
-	const TextureBarrier barrier(renderTarget, ResourceStates::RenderTargetBit);
-	CmdBarrier(1, &barrier);
 	CmdClearColorTarget(renderTarget, clearColor);
 
 	frameSeed = (float)rand() / (float)RAND_MAX;
@@ -376,12 +378,10 @@ void CRP::Blit(HTexture destination, HTexture source, const char* passName, bool
 {
 	SCOPED_RENDER_PASS(passName, 0.125f, 0.125f, 0.5f);
 
-	const TextureBarrier barriers[2] =
-	{
-		TextureBarrier(source, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(destination, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(source, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(destination, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 #pragma pack(push, 4)
 	struct BlitRC
@@ -564,8 +564,9 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 	if(cmd.shouldClearColor)
 	{
 		const Rect rect(vp.viewportX, vp.viewportY, vp.viewportWidth, vp.viewportHeight);
-		const TextureBarrier tb(renderTarget, ResourceStates::RenderTargetBit);
-		CmdBarrier(1, &tb);
+		CmdBeginBarrier();
+		CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+		CmdEndBarrier();
 		CmdClearColorTarget(renderTarget, cmd.clearColor, &rect);
 	}
 
@@ -590,8 +591,9 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 				srp.enableRenderPassQueries = x == 0 && y == 0;
 				drawSceneViewCommand_t newCmd;
 				accumDof.FixCommand(newCmd, cmd, x, y);
-				const TextureBarrier tb(renderTarget, ResourceStates::RenderTargetBit);
-				CmdBarrier(1, &tb);
+				CmdBeginBarrier();
+				CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+				CmdEndBarrier();
 				CmdClearColorTarget(renderTarget, cmd.clearColor, &rect);
 				opaque.Draw(newCmd);
 				fog.Draw();

@@ -176,11 +176,9 @@ void AccumDepthOfField::Begin(const drawSceneViewCommand_t& cmd)
 {
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(accumTexture, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(accumTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	CmdClearColorTarget(accumTexture, vec4_zero);
 
@@ -265,12 +263,10 @@ void AccumDepthOfField::Accumulate()
 
 	SCOPED_RENDER_PASS("DOF Accum", 0.5f, 1.0f, 0.5f);
 
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.renderTarget, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(accumTexture, ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.renderTarget, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(accumTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	DOFAccumRC rc = {};
 	rc.textureIndex = GetTextureIndexSRV(crp.renderTarget);
@@ -289,12 +285,10 @@ void AccumDepthOfField::Normalize()
 	{
 		SCOPED_RENDER_PASS("DOF Norm", 0.5f, 1.0f, 0.5f);
 
-		const TextureBarrier texBarriers[] =
-		{
-			TextureBarrier(accumTexture, ResourceStates::PixelShaderAccessBit),
-			TextureBarrier(crp.renderTarget, ResourceStates::RenderTargetBit)
-		};
-		CmdBarrier(ARRAY_LEN(texBarriers), texBarriers);
+		CmdBeginBarrier();
+		CmdTextureBarrier(accumTexture, ResourceStates::PixelShaderAccessBit);
+		CmdTextureBarrier(crp.renderTarget, ResourceStates::RenderTargetBit);
+		CmdEndBarrier();
 
 		DOFNormRC rc = {};
 		rc.textureIndex = GetTextureIndexSRV(accumTexture);
@@ -326,13 +320,12 @@ void AccumDepthOfField::DrawDebug()
 	SCOPED_RENDER_PASS("DOF Debug", 0.5f, 1.0f, 0.5f);
 
 	crp.SwapRenderTargets();
-	const TextureBarrier texBarriers[] =
-	{
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(texBarriers), texBarriers);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	float mvp[16];
 	DOFDebugRC rc = {};

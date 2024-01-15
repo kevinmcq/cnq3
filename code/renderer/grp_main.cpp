@@ -238,9 +238,11 @@ void GRP::BeginFrame()
 	world.BeginFrame();
 	nuklear.BeginFrame();
 
+	CmdBeginBarrier();
+	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
+
 	const float clearColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	const TextureBarrier barrier(renderTarget, ResourceStates::RenderTargetBit);
-	CmdBarrier(1, &barrier);
 	CmdClearColorTarget(renderTarget, clearColor);
 
 	// nothing is bound to the command list yet!

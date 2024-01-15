@@ -266,13 +266,12 @@ void GatherDepthOfField::DrawDebug()
 	SCOPED_RENDER_PASS("DOF Debug", 0.125f, 0.125f, 0.25f);
 
 	crp.SwapRenderTargets();
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	DOFDebugRC rc = {};
 	rc.colorTextureIndex = GetTextureIndexSRV(crp.GetReadRenderTarget());
@@ -295,16 +294,14 @@ void GatherDepthOfField::DrawSplit()
 {
 	SCOPED_RENDER_PASS("DOF Split", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(crp.depthTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(crp.renderTarget, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearColorTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(farColorTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(nearCocTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(farCocTexture, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.depthTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(crp.renderTarget, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearColorTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(farColorTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(nearCocTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(farCocTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	DOFSplitRC rc = {};
 	rc.depthTextureIndex = GetTextureIndexSRV(crp.depthTexture);
@@ -329,12 +326,10 @@ void GatherDepthOfField::DrawNearCocTileGen()
 {
 	SCOPED_RENDER_PASS("DOF Tile Gen", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(nearCocTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearCocTileTexture, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(nearCocTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearCocTileTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	DOFNearCocTileGenRC rc = {};
 	rc.inputTextureIndex = GetTextureIndexSRV(nearCocTexture);
@@ -349,12 +344,10 @@ void GatherDepthOfField::DrawNearCocTileMax()
 {
 	SCOPED_RENDER_PASS("DOF Tile Max", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(nearCocTileTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearCocTileTexture2, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(nearCocTileTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearCocTileTexture2, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	DOFNearCocTileMaxRC rc = {};
 	rc.inputTextureIndex = GetTextureIndexSRV(nearCocTileTexture);
@@ -370,18 +363,16 @@ void GatherDepthOfField::DrawBlur()
 {
 	SCOPED_RENDER_PASS("DOF Blur", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(crp.renderTarget, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearColorTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(farColorTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearCocTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearCocTileTexture2, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(farCocTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearBlurTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(farBlurTexture, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.renderTarget, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearColorTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(farColorTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearCocTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearCocTileTexture2, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(farCocTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearBlurTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(farBlurTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	DOFBlurRC rc = {};
 	rc.colorTextureIndex = GetTextureIndexSRV(crp.renderTarget);
@@ -406,14 +397,12 @@ void GatherDepthOfField::DrawFill()
 {
 	SCOPED_RENDER_PASS("DOF Fill", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(nearBlurTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(farBlurTexture, ResourceStates::ComputeShaderAccessBit),
-		TextureBarrier(nearColorTexture, ResourceStates::UnorderedAccessBit),
-		TextureBarrier(farColorTexture, ResourceStates::UnorderedAccessBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(nearBlurTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(farBlurTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(nearColorTexture, ResourceStates::UnorderedAccessBit);
+	CmdTextureBarrier(farColorTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
 
 	DOFFillRC rc = {};
 	rc.nearInputTextureIndex = GetTextureIndexSRV(nearBlurTexture);
@@ -431,16 +420,14 @@ void GatherDepthOfField::DrawCombine()
 {
 	SCOPED_RENDER_PASS("DOF Combine", 0.125f, 0.125f, 0.25f);
 
-	const TextureBarrier barriers[] =
-	{
-		TextureBarrier(nearColorTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(farColorTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(nearCocTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(farCocTexture, ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit),
-		TextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit)
-	};
-	CmdBarrier(ARRAY_LEN(barriers), barriers);
+	CmdBeginBarrier();
+	CmdTextureBarrier(nearColorTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(farColorTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(nearCocTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(farCocTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.GetWriteRenderTarget(), ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
 
 	DOFCombineRC rc = {};
 	rc.nearTextureIndex = GetTextureIndexSRV(nearColorTexture);
