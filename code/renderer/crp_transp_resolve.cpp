@@ -36,8 +36,8 @@ struct TranspResolveRC
 	uint16_t centerPixelX;
 	uint16_t centerPixelY;
 	uint32_t depthTexture;
-	float proj22;
-	float proj32;
+	float linearDepthA;
+	float linearDepthB;
 	float scissorMinX;
 	float scissorMinY;
 	float scissorMaxX;
@@ -94,8 +94,7 @@ void TranspResolve::Draw(const drawSceneViewCommand_t& cmd)
 	rc.centerPixelX = glConfig.vidWidth / 2;
 	rc.centerPixelY = glConfig.vidHeight / 2;
 	rc.depthTexture = GetTextureIndexSRV(crp.depthTexture);
-	rc.proj22 = -backEnd.viewParms.projectionMatrix[2 * 4 + 2];
-	rc.proj32 = backEnd.viewParms.projectionMatrix[3 * 4 + 2];
+	RB_LinearDepthConstants(&rc.linearDepthA, &rc.linearDepthB);
 	rc.scissorMinX = backEnd.viewParms.viewportX;
 	rc.scissorMinY = backEnd.viewParms.viewportY;
 	rc.scissorMaxX = rc.scissorMinX + backEnd.viewParms.viewportWidth - 1;

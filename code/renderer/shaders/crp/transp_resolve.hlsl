@@ -35,8 +35,8 @@ cbuffer RootConstants
 	uint fragmentBuffer;
 	uint centerPixel; // y: 16 - x: 16
 	uint depthTexture;
-	float proj22;
-	float proj32;
+	float linearDepthA;
+	float linearDepthB;
 	float2 scissorRectMin;
 	float2 scissorRectMax;
 };
@@ -94,7 +94,7 @@ float4 DepthFadeFragmentColor(float4 color, OIT_Fragment fragment, float storedD
 	float4 fadeColorScale = float4(BIT(0), BIT(1), BIT(2), BIT(3));
 	float4 fadeColorBias = float4(BIT(4), BIT(5), BIT(6), BIT(7));
 	float zwDepth = storedDepthZW; // stored depth, z/w
-	float depthS = LinearDepth(zwDepth, proj22, proj32); // stored depth, linear
+	float depthS = LinearDepth(zwDepth, linearDepthA, linearDepthB); // stored depth, linear
 	float depthP = fragment.depth - distOffset.y; // fragment depth, linear
 	float fadeScale = Contrast((depthS - depthP) * distOffset.x, 2.0);
 	dst = lerp(dst * fadeColorScale + fadeColorBias, dst, fadeScale);
