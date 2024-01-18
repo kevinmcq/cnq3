@@ -663,7 +663,7 @@ void World::EndBatch()
 			pixelRC.hNoiseScale = f32tof16(r_ditherStrength->value);
 			pixelRC.hInvGamma = f32tof16(1.0f / r_gamma->value);
 			pixelRC.hInvBrightness = f32tof16(1.0f / r_brightness->value);
-			pixelRC.shaderTrace = (uint32_t)!!tr.traceWorldShader | (RHI::GetFrameIndex() << 1) | ((uint32_t)shader->index << 3);
+			pixelRC.shaderTrace = ((uint32_t)shader->index << 1) | (uint32_t)(tr.traceWorldShader ? 1 : 0);
 			pixelRC.centerPixelX = glConfig.vidWidth / 2;
 			pixelRC.centerPixelY = glConfig.vidHeight / 2;
 			pixelRC.hFadeDistance = f32tof16(tess.shader->dfInvDist);

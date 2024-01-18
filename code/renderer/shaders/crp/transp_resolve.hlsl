@@ -145,6 +145,7 @@ float4 ps(VOut input) : SV_Target
 	}
 
 	// blend the results
+	int lastFragmentIndex = -1;
 	float storedDepthZW = depthTex.Load(int3(input.position.xy, 0)).x; // stored depth, z/w
 	float dstDepth = 1.0;
 	for(i = 0; i < fragmentCount; ++i)
@@ -159,6 +160,7 @@ float4 ps(VOut input) : SV_Target
 		}
 
 		float4 fragColor = UnpackColor(frag.color);
+		float4 prevColor = color;
 		fragColor = DepthFadeFragmentColor(fragColor, frag, storedDepthZW);
 		color = Blend(fragColor, color, frag.stateBits);
 		if((stateBits & GLS_DEPTHMASK_TRUE) != 0u &&
@@ -166,12 +168,17 @@ float4 ps(VOut input) : SV_Target
 		{
 			dstDepth = fragDepth;
 		}
+
+		// we have to not include the alpha channel in this test for it to be correct
+		if(any(color.rgb != prevColor.rgb))
+		{
+			lastFragmentIndex = (int)i;
+		}
 	}
 
-	// write out the fragment shader ID of the closest fragment of the center pixel
-	if(fragmentCount > 0)
+	// write out the fragment shader ID of the closest visible fragment of the center pixel
+	if(lastFragmentIndex >= 0)
 	{
-		uint lastFragmentIndex = fragmentCount - 1;
 		OIT_Fragment closest = sorted[lastFragmentIndex];
 		uint shaderTrace = closest.shaderTrace;
 		if(shaderTrace & 1)
@@ -181,9 +188,8 @@ float4 ps(VOut input) : SV_Target
 			if(all(fragmentCoords == centerCoords))
 			{
 				RWByteAddressBuffer shaderIdBuf = ResourceDescriptorHeap[shaderIndexBuffer];
-				uint frameIndex = (shaderTrace >> 1) & 3;
-				uint shaderId = shaderTrace >> 3;
-				shaderIdBuf.Store(frameIndex * 4, shaderId);
+				uint shaderIndex = shaderTrace >> 1;
+				shaderIdBuf.Store(0, shaderIndex);
 			}
 		}
 	}

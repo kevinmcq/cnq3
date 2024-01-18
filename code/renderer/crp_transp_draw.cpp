@@ -333,7 +333,7 @@ void WorldTransp::EndBatch()
 		pixelRC.samplerIndex = sampIdx;
 		pixelRC.stateBits = GetFixedStageBits(stage->stateBits, s);
 		pixelRC.textureIndex = texIdx;
-		pixelRC.shaderTrace = ((uint32_t)shader->index << 3) | (RHI::GetFrameIndex() << 1) | enableShaderTrace;
+		pixelRC.shaderTrace = ((uint32_t)shader->index << 1) | enableShaderTrace;
 		pixelRC.hFadeDistance = f32tof16(shader->dfInvDist);
 		pixelRC.hFadeOffset = f32tof16(shader->dfBias);
 		pixelRC.depthFadeScaleBias = (enableDepthFade << 8) | (uint32_t)r_depthFadeScaleAndBias[shader->dfType];

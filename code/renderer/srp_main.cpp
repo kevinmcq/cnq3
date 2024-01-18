@@ -496,9 +496,9 @@ void SRP::EndFrame()
 		CmdBufferBarrier(traceRenderBuffer, ResourceStates::UnorderedAccessBit);
 		CmdEndBarrier();
 
-		// grab last frame's result
-		uint32_t* shaderIndices = (uint32_t*)MapBuffer(traceReadbackBuffer);
-		const uint32_t shaderIndex = shaderIndices[RHI::GetFrameIndex() ^ 1];
+		// grab the currently available result
+		uint32_t* const shaderIndices = (uint32_t*)MapBuffer(traceReadbackBuffer);
+		const uint32_t shaderIndex = *shaderIndices;
 		UnmapBuffer(traceReadbackBuffer);
 		if(shaderIndex < (uint32_t)tr.numShaders)
 		{
@@ -527,12 +527,12 @@ void SRP::EndFrame()
 void SRP::CreateShaderTraceBuffers()
 {
 	{
-		BufferDesc desc("shader trace opaque", 2 * sizeof(uint32_t), ResourceStates::UnorderedAccessBit);
+		BufferDesc desc("shader trace render", sizeof(uint32_t), ResourceStates::UnorderedAccessBit);
 		traceRenderBuffer = CreateBuffer(desc);
 	}
 
 	{
-		BufferDesc desc("shader trace opaque readback", 2 * sizeof(uint32_t), ResourceStates::Common);
+		BufferDesc desc("shader trace readback", sizeof(uint32_t), ResourceStates::Common);
 		desc.memoryUsage = MemoryUsage::Readback;
 		traceReadbackBuffer = CreateBuffer(desc);
 	}

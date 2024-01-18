@@ -45,7 +45,7 @@ struct OIT_Fragment
 	float depth; // higher is further away from the camera
 	uint stateBits; // GLS_* stage bits + stage index
 	uint next;
-	uint shaderTrace; // shader index: 14 - frame index: 2 - enable: 1
+	uint shaderTrace; // shader index: 14 - enable: 1
 	uint depthFadeDistOffset; // offset: fp16 - distance: fp16
 	uint depthFadeScaleBias; // enable: 1 - color bias: 4 - color scale: 4
 	// @TODO: move the 9 bits from depthFadeScaleBias into shaderTrace

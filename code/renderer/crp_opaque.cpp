@@ -41,7 +41,7 @@ struct OpaquePixelRC
 	float greyscale;
 
 	// shader trace
-	uint32_t shaderTrace; // shader index: 14 - frame index: 2 - enable: 1
+	uint32_t shaderTrace; // shader index: 14 - enable: 1
 	uint16_t centerPixelX;
 	uint16_t centerPixelY;
 };
@@ -319,7 +319,7 @@ void WorldOpaque::EndBatch()
 		pixelRC.shaderIndexBufferIndex = bufferIndex;
 		pixelRC.alphaTest = alphaTest;
 		pixelRC.greyscale = tess.greyscale;
-		pixelRC.shaderTrace = ((uint32_t)shader->index << 3) | (RHI::GetFrameIndex() << 1) | enableShaderTrace;
+		pixelRC.shaderTrace = ((uint32_t)shader->index << 1) | enableShaderTrace;
 		pixelRC.centerPixelX = glConfig.vidWidth / 2;
 		pixelRC.centerPixelY = glConfig.vidHeight / 2;
 		CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);

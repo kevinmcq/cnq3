@@ -41,11 +41,8 @@ cbuffer RootConstants
 	float greyscale;
 
 	// shader trace
-	uint shaderTrace; // shader index: 14 - frame index: 2 - enable: 1
+	uint shaderTrace; // shader index: 14 - enable: 1
 	uint centerPixel; // y: 16 - x: 16
-
-	// @TODO: dither
-	// @TODO: Voronoi tiling
 };
 
 struct VIn
@@ -63,8 +60,6 @@ struct VOut
 	float2 texCoords : TEXCOORD0;
 	float4 color : COLOR0;
 	float clipDist : SV_ClipDistance0;
-	float2 proj2232 : PROJ;
-	float depthVS : DEPTHVS;
 };
 
 VOut vs(VIn input)
@@ -77,12 +72,13 @@ VOut vs(VIn input)
 	output.texCoords = input.texCoords;
 	output.color = input.color;
 	output.clipDist = dot(positionVS, clipPlane);
-	output.proj2232 = float2(-projectionMatrix[2][2], projectionMatrix[2][3]);
-	output.depthVS = -positionVS.z;
 
 	return output;
 }
 
+// @TODO: enable early-Z here once the full pre-pass is implemented
+// this will prevent fragments failing the depth test from writing to the shader ID buffer
+//[earlydepthstencil]
 float4 ps(VOut input) : SV_Target
 {
 	// @TODO: Voronoi tiling
@@ -106,9 +102,8 @@ float4 ps(VOut input) : SV_Target
 		if(all(fragmentCoords == centerCoords))
 		{
 			RWByteAddressBuffer shaderIndexBuffer = ResourceDescriptorHeap[shaderIndexBufferIndex];
-			uint frameIndex = (shaderTrace >> 1) & 3;
-			uint shaderIndex = shaderTrace >> 3;
-			shaderIndexBuffer.Store(frameIndex * 4, shaderIndex);
+			uint shaderIndex = shaderTrace >> 1;
+			shaderIndexBuffer.Store(0, shaderIndex);
 		}
 	}
 

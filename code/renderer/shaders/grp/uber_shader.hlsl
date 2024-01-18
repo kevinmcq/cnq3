@@ -177,7 +177,7 @@ cbuffer RootConstants
 	float greyscale;
 
 	// shader trace
-	uint shaderTrace; // shader index: 14 - frame index: 2 - enable: 1
+	uint shaderTrace; // shader index: 14 - enable: 1
 	uint centerPixel; // y: 16 - x: 16
 
 	// depth fade
@@ -281,9 +281,8 @@ float4 ps(VOut input) : SV_Target
 		uint2 centerCoords = uint2(centerPixel & 0xFFFF, centerPixel >> 16);
 		if(all(fragmentCoords == centerCoords))
 		{
-			uint frameIndex = (shaderTrace >> 1) & 3;
-			uint shaderIndex = shaderTrace >> 3;
-			shaderIndexBuffer.Store(frameIndex * 4, shaderIndex);
+			uint shaderIndex = shaderTrace >> 1;
+			shaderIndexBuffer.Store(0, shaderIndex);
 		}
 	}
 

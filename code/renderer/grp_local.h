@@ -43,7 +43,7 @@ struct WorldPixelRC
 	float greyscale;
 
 	// r_shaderTrace - dynamically enabled
-	uint32_t shaderTrace; // shader index: 14 - frame index: 2 - enable: 1
+	uint32_t shaderTrace; // shader index: 14 - enable: 1
 	uint16_t centerPixelX;
 	uint16_t centerPixelY;
 
