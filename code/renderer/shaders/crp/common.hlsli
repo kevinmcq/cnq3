@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -138,7 +138,45 @@ float EaseInQuad(float x)
 	return x * x;
 }
 
-float SmoothStep(float x)
+float smoothstep01(float x)
 {
 	return smoothstep(0.0, 1.0, x);
+}
+
+// Oct*: octahedron normal vector encoding
+// original code from "A Survey of Efficient Representations for Independent Unit Vectors"
+// further improved by Krzysztof Narkowicz and Rune Stubbe
+
+float2 OctWrap(float2 v)
+{
+	return (1.0 - abs(v.yx)) * (v.xy >= 0.0 ? 1.0 : -1.0);
+}
+
+float2 OctEncode(float3 n)
+{
+	n /= (abs(n.x) + abs(n.y) + abs(n.z));
+	n.xy = n.z >= 0.0 ? n.xy : OctWrap(n.xy);
+	n.xy = n.xy * 0.5 + 0.5;
+
+	return n.xy;
+}
+
+float3 OctDecode(float2 f)
+{
+	f = f * 2.0 - 1.0;
+	float3 n = float3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
+	float t = saturate(-n.z);
+	n.xy += n.xy >= 0.0 ? -t : t;
+
+	return normalize(n);
+}
+
+float3 GetPositionFromDepth(float2 tc01, float depthZW, float4x4 invMatrix)
+{
+	float x = tc01.x * 2.0 - 1.0;
+	float y = (1.0 - tc01.y) * 2.0 - 1.0;
+	float4 position = mul(float4(x, y, depthZW, 1.0), invMatrix);
+	float3 result = position.xyz / position.w;
+
+	return result;
 }

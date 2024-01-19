@@ -493,7 +493,7 @@ Does NOT produce any GL calls
 Called by both the front end and the back end
 =================
 */
-void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, orientationr_t* orient )
+void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, orientationr_t* orient, float* modelMatrix )
 {
 	float	glMatrix[16];
 	vec3_t	delta;
@@ -529,6 +529,10 @@ void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, 
 	glMatrix[7] = 0;
 	glMatrix[11] = 0;
 	glMatrix[15] = 1;
+
+	if ( modelMatrix != NULL ) {
+		Com_Memcpy( modelMatrix, glMatrix, sizeof( glMatrix ) );
+	}
 
 	R_MultMatrix( glMatrix, viewParms->world.modelMatrix, orient->modelMatrix );
 

@@ -134,6 +134,7 @@
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
@@ -234,6 +235,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\opaque.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\prepass.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\tone_map.hlsl">

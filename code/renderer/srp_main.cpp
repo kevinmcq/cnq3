@@ -181,7 +181,7 @@ void UpdateEntityData(bool& depthHack, int entityNum, double originalTime)
 		tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;
 
 		// set up the transformation matrix
-		R_RotateForEntity(backEnd.currentEntity, &backEnd.viewParms, &backEnd.orient);
+		R_RotateForEntity(backEnd.currentEntity, &backEnd.viewParms, &backEnd.orient, backEnd.modelMatrix);
 
 		if(backEnd.currentEntity->e.renderfx & RF_DEPTHHACK)
 		{
@@ -193,6 +193,7 @@ void UpdateEntityData(bool& depthHack, int entityNum, double originalTime)
 		backEnd.currentEntity = &tr.worldEntity;
 		backEnd.refdef.floatTime = originalTime;
 		backEnd.orient = backEnd.viewParms.world;
+		R_MakeIdentityMatrix(backEnd.modelMatrix);
 		// we have to reset the shaderTime as well otherwise image animations on
 		// the world (like water) continue with the wrong frame
 		tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;

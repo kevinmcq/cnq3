@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -83,35 +83,7 @@ void WorldTransp::Draw(const drawSceneViewCommand_t& cmd)
 
 	backEnd.refdef = cmd.refdef;
 	backEnd.viewParms = cmd.viewParms;
-
-	if(backEnd.viewParms.isPortal)
-	{
-		float plane[4];
-		plane[0] = backEnd.viewParms.portalPlane.normal[0];
-		plane[1] = backEnd.viewParms.portalPlane.normal[1];
-		plane[2] = backEnd.viewParms.portalPlane.normal[2];
-		plane[3] = backEnd.viewParms.portalPlane.dist;
-
-		float plane2[4];
-		plane2[0] = DotProduct(backEnd.viewParms.orient.axis[0], plane);
-		plane2[1] = DotProduct(backEnd.viewParms.orient.axis[1], plane);
-		plane2[2] = DotProduct(backEnd.viewParms.orient.axis[2], plane);
-		plane2[3] = DotProduct(plane, backEnd.viewParms.orient.origin) - plane[3];
-
-		float* o = plane;
-		const float* m = s_flipMatrix;
-		const float* v = plane2;
-		o[0] = m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * v[3];
-		o[1] = m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * v[3];
-		o[2] = m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * v[3];
-		o[3] = m[3] * v[0] + m[7] * v[1] + m[11] * v[2] + m[15] * v[3];
-
-		memcpy(clipPlane, plane, sizeof(clipPlane));
-	}
-	else
-	{
-		memset(clipPlane, 0, sizeof(clipPlane));
-	}
+	RB_CreateClipPlane(clipPlane);
 
 	SCOPED_RENDER_PASS("Transparent", 1.0f, 0.5f, 0.5f);
 
@@ -222,7 +194,7 @@ void WorldTransp::ProcessShader(shader_t& shader)
 		desc.vertexShader = g_transp_draw_vs;
 		desc.pixelShader = g_transp_draw_ps;
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
-		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 2, 0);
+		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 3, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Color, DataType::UNorm8, 4, 0);
 		desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;

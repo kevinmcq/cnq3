@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -57,6 +57,7 @@ struct Tessellator
 	enum Id
 	{
 		None,
+		Prepass,
 		Opaque,
 		Transp,
 		Count
@@ -88,6 +89,25 @@ struct PSOCache
 	Entry* entries = NULL;
 	uint32_t maxEntryCount = 0;
 	uint32_t entryCount = 1; // we treat index 0 as invalid
+};
+
+struct Prepass
+{
+	void Init();
+	void Draw(const drawSceneViewCommand_t& cmd);
+	void ProcessShader(shader_t& shader);
+	void TessellationOverflow();
+
+private:
+	void BeginBatch(const shader_t* shader);
+	void EndBatch();
+
+	PSOCache::Entry psoCacheEntries[128];
+	PSOCache psoCache;
+
+	float clipPlane[4];
+	bool batchOldDepthHack;
+	bool batchDepthHack;
 };
 
 struct WorldOpaque
@@ -304,6 +324,8 @@ struct CRP : IRenderPipeline
 	float frameSeed;
 	HTexture readbackRenderTarget;
 	HTexture depthTexture;
+	HTexture normalTexture;
+	HTexture motionVectorTexture;
 	HTexture renderTarget;
 	TextureFormat::Id renderTargetFormat;
 	HTexture renderTargets[2];
@@ -328,6 +350,7 @@ struct CRP : IRenderPipeline
 	MipMapGenerator mipMapGen;
 	ImGUI imgui;
 	Nuklear nuklear;
+	Prepass prepass;
 	WorldOpaque opaque;
 	WorldTransp transp;
 	TranspResolve transpResolve;

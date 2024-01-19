@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -76,9 +76,7 @@ VOut vs(VIn input)
 	return output;
 }
 
-// @TODO: enable early-Z here once the full pre-pass is implemented
-// this will prevent fragments failing the depth test from writing to the shader ID buffer
-//[earlydepthstencil]
+[earlydepthstencil]
 float4 ps(VOut input) : SV_Target
 {
 	// @TODO: Voronoi tiling

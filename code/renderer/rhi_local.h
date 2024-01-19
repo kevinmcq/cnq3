@@ -170,6 +170,8 @@ namespace RHI
 			Depth24_Stencil8,
 			R10G10B10A2_UNorm,
 			R32_UInt,
+			RG32_SNorm,
+			RG32_Float,
 			Count
 		};
 	};

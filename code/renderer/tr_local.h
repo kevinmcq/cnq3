@@ -435,6 +435,8 @@ struct shader_t {
 	pipeline_t transpPipelines[MAX_SHADER_STAGES];
 	int numTranspPipelines;
 
+	pipeline_t prepassPipeline;
+
 	shader_t* next;
 };
 
@@ -857,6 +859,7 @@ typedef struct {
 	viewParms_t		viewParms;
 	orientationr_t	orient;
 	trRefEntity_t*	currentEntity;
+	float			modelMatrix[16];	// real model matrix, not model-view
 
 	qbool			projection2D;	// if qtrue, drawstretchpic doesn't need to change modes
 	byte			color2D[4];
@@ -1121,7 +1124,7 @@ int R_CullLocalBox( const vec3_t bounds[2] );
 int R_CullPointAndRadius( const vec3_t origin, float radius );
 int R_CullLocalPointAndRadius( const vec3_t origin, float radius );
 
-void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, orientationr_t* orient );
+void R_RotateForEntity( const trRefEntity_t* ent, const viewParms_t* viewParms, orientationr_t* orient, float* modelMatrix = NULL );
 void R_CreateWorldModelMatrix( const vec3_t origin, const vec3_t axis[3], float* viewMatrix );
 
 typedef void (*updateAnimatedImage_t)( image_t* image, int w, int h, const byte* data, qbool dirty );
@@ -1572,8 +1575,8 @@ void RB_TakeVideoFrameCmd( const videoFrameCommand_t* cmd );
 
 void RB_PushSingleStageShader( int stateBits, cullType_t cullType );
 void RB_PopShader();
-
 float RB_HyperspaceColor();
+void RB_CreateClipPlane( float* clipPlane );
 
 void RB_DrawSky();
 void R_BuildCloudData();

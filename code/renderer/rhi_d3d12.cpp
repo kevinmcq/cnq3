@@ -1715,6 +1715,8 @@ namespace RHI
 			case TextureFormat::R8_UNorm: return DXGI_FORMAT_R8_UNORM;
 			case TextureFormat::R10G10B10A2_UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
 			case TextureFormat::R32_UInt: return DXGI_FORMAT_R32_UINT;
+			case TextureFormat::RG32_SNorm: return DXGI_FORMAT_R16G16_SNORM;
+			case TextureFormat::RG32_Float: return DXGI_FORMAT_R16G16_FLOAT;
 			default: Q_assert(!"Unsupported texture format"); return DXGI_FORMAT_R8G8B8A8_UNORM;
 		}
 	}

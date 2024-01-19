@@ -388,6 +388,7 @@ void ProcessCRP()
 	CompileCompute("mip_1.h", "mip_1.hlsl", "mip_1");
 	CompileCompute("mip_2.h", "mip_2.hlsl", "mip_2");
 	CompileCompute("mip_3.h", "mip_3.hlsl", "mip_3");
+	CompileGraphics("prepass.h", "prepass.hlsl", "prepass");
 	CompileGraphics("opaque.h", "opaque.hlsl", "opaque");
 	CompileGraphics("transp_draw.h", "transp_draw.hlsl", "transp_draw");
 	CompilePixelShader("transp_resolve.h", "transp_resolve.hlsl", "transp_resolve");

@@ -306,6 +306,28 @@ void CRP::Init()
 	}
 
 	{
+		TextureDesc desc("GBuffer normals", glConfig.vidWidth, glConfig.vidHeight);
+		desc.committedResource = true;
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::RG32_SNorm;
+		desc.SetClearColor(vec4_zero);
+		normalTexture = RHI::CreateTexture(desc);
+	}
+
+	{
+		TextureDesc desc("GBuffer motion vectors", glConfig.vidWidth, glConfig.vidHeight);
+		desc.committedResource = true;
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::RG32_Float;
+		desc.SetClearColor(vec4_zero);
+		motionVectorTexture = RHI::CreateTexture(desc);
+	}
+
+	{
 		GraphicsPipelineDesc desc("blit LDR");
 		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
 		desc.pixelShader = ShaderByteCode(g_blit_ps);
@@ -322,6 +344,7 @@ void CRP::Init()
 	imgui.Init(true, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	nuklear.Init(true, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	mipMapGen.Init(true, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
+	prepass.Init();
 	opaque.Init();
 	transp.Init();
 	transpResolve.Init();
@@ -464,6 +487,7 @@ void CRP::ProcessShader(shader_t& shader)
 {
 	if(shader.isOpaque)
 	{
+		prepass.ProcessShader(shader);
 		opaque.ProcessShader(shader);
 	}
 	else
@@ -553,6 +577,7 @@ void CRP::TessellationOverflow()
 {
 	switch(tess.tessellator)
 	{
+		case Tessellator::Prepass: prepass.TessellationOverflow(); break;
 		case Tessellator::Opaque: opaque.TessellationOverflow(); break;
 		case Tessellator::Transp: transp.TessellationOverflow(); break;
 		default: break;
@@ -598,6 +623,7 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 				CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
 				CmdEndBarrier();
 				CmdClearColorTarget(renderTarget, cmd.clearColor, &rect);
+				prepass.Draw(newCmd);
 				opaque.Draw(newCmd);
 				fog.Draw();
 				transp.Draw(newCmd);
@@ -620,6 +646,7 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 	}
 	else
 	{
+		prepass.Draw(cmd);
 		opaque.Draw(cmd);
 		fog.Draw();
 		transp.Draw(cmd);
