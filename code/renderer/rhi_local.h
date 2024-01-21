@@ -1102,4 +1102,35 @@ namespace RHI
 		uint32_t size = 0;
 		uint32_t offset = 0;
 	};
+
+	struct StringList
+	{
+		void Init(char* buffer_, size_t byteCount)
+		{
+			buffer = buffer_;
+			written = 0;
+			remaining = byteCount;
+		}
+
+		void Append(const char* string)
+		{
+			const size_t l = strlen(string);
+			if(remaining >= l + 2)
+			{
+				memcpy(buffer + written, string, l + 1);
+				written += l + 1;
+				remaining -= l + 1;
+			}
+		}
+
+		void Terminate()
+		{
+			buffer[written++] = '\0';
+			remaining--;
+		}
+
+		char* buffer = NULL;
+		size_t written = 0;
+		size_t remaining = 0;
+	};
 }

@@ -1060,6 +1060,7 @@ extern cvar_t	*r_dither;				// enables dithering
 extern cvar_t	*r_rtColorFormat;		// color render target format, see RTCF_*
 extern cvar_t	*r_depthClamp;			// disables clipping vertices against the near and far clip planes
 extern cvar_t	*r_gpuPreference;		// shall we use high-performance or low-power devices?
+extern cvar_t	*r_gpuIndex;			// the index of the specific device to use
 
 extern cvar_t	*r_mipGenFilter;		// if the string is invalid, Lanczos 4 is used
 extern cvar_t	*r_mipGenGamma;			// what gamma-space do we consider the textures to be in

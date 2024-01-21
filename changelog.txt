@@ -37,6 +37,12 @@ add: r_gpuPreference <0 to 2> (default: 0) sets the GPU selection preference
   1 - low power (integrated graphics)
   2 - none
 
+add: r_gpuIndex <0 to GPU count> (default: 0) sets the specific GPU to use
+  0 - default (falls back to r_gpuPreference)
+  I - uses the GPU at index I from /gpulist
+
+add: /gpulist lists available GPUs, the numbers can be used to set r_gpuIndex
+
 add: r_sleepThreshold <2000 to 4000> (default: 2500) is the frame sleep time cushion, in microseconds
   it's a trade-off between frame time consistency and CPU usage
   set to 2000 if you have a struggling old/low-power CPU

@@ -51,4 +51,6 @@ namespace RHI
 		uint32_t srcRowByteCount;
 		uint32_t dstRowByteCount;
 	};
+
+	void PrintGPUList();
 }

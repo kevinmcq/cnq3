@@ -634,6 +634,12 @@ namespace RHI
 		ResourceStates::Flags newState = ResourceStates::Common;
 	};
 
+	struct GPU
+	{
+		char name[256];
+		LUID uniqueId;
+	};
+
 	struct RHIPrivate
 	{
 		bool initialized;
@@ -733,6 +739,8 @@ namespace RHI
 		PIX pix;
 		int64_t beforeInputSamplingUS;
 		int64_t beforeRenderingUS;
+		GPU gpus[16];
+		uint32_t gpuCount;
 
 		// immediate-mode barrier API
 		TextureBarrier textureBarriers[64];
@@ -1451,6 +1459,52 @@ namespace RHI
 		}
 
 		return true;
+	}
+
+	static void CreateAdapterList()
+	{
+		IDXGIAdapter1* adapter = NULL;
+		UINT enumIndex = 0;
+		rhi.gpuCount = 0;
+		while(rhi.gpuCount < ARRAY_LEN(rhi.gpus) &&
+			SUCCEEDED(rhi.factory->EnumAdapters1(enumIndex++, &adapter)))
+		{
+			DXGI_ADAPTER_DESC1 desc;
+			if(IsSuitableAdapter(adapter) && SUCCEEDED(adapter->GetDesc1(&desc)))
+			{
+				GPU& gpu = rhi.gpus[rhi.gpuCount++];
+				gpu.uniqueId = desc.AdapterLuid;
+				Q_strncpyz(gpu.name, GetUTF8String(desc.Description, "???"), sizeof(gpu.name));
+			}
+			COM_RELEASE(adapter);
+		}
+	}
+
+	static IDXGIAdapter1* GetAdapterAtIndex(int gpuIndex)
+	{
+		if(gpuIndex < 0 || gpuIndex >= ARRAY_LEN(rhi.gpus))
+		{
+			ri.Printf(PRINT_WARNING, "GPU index %d is invalid", gpuIndex + 1);
+			return NULL;
+		}
+		const LUID uniqueId = rhi.gpus[gpuIndex].uniqueId;
+
+		IDXGIAdapter1* adapter = NULL;
+		UINT enumIndex = 0;
+		while(SUCCEEDED(rhi.factory->EnumAdapters1(enumIndex++, &adapter)))
+		{
+			DXGI_ADAPTER_DESC1 desc;
+			if(SUCCEEDED(adapter->GetDesc1(&desc)) &&
+				desc.AdapterLuid.LowPart == uniqueId.LowPart &&
+				desc.AdapterLuid.HighPart == uniqueId.HighPart)
+			{
+				return adapter;
+			}
+			COM_RELEASE(adapter);
+		}
+
+		ri.Printf(PRINT_WARNING, "GPU at index %d (%s) is no longer available", gpuIndex + 1, rhi.gpus[gpuIndex].name);
+		return NULL;
 	}
 
 	static IDXGIAdapter1* FindMostSuitableAdapter(IDXGIFactory1* factory, int enginePreference)
@@ -3145,7 +3199,15 @@ namespace RHI
 		D3D(CreateDXGIFactory1(IID_PPV_ARGS(&rhi.factory)));
 #endif
 
-		rhi.adapter = FindMostSuitableAdapter(rhi.factory, r_gpuPreference->integer);
+		CreateAdapterList();
+		if(r_gpuIndex->integer > 0)
+		{
+			rhi.adapter = GetAdapterAtIndex(r_gpuIndex->integer - 1);
+		}
+		if(rhi.adapter == NULL)
+		{
+			rhi.adapter = FindMostSuitableAdapter(rhi.factory, r_gpuPreference->integer);
+		}
 		{
 			char adapterName[256];
 			const char* adapterNamePtr = "unknown";
@@ -3157,6 +3219,24 @@ namespace RHI
 			}
 			ri.Printf(PRINT_ALL, "Selected graphics adapter: %s\n", adapterNamePtr);
 			Q_strncpyz(rhi.adapterName, adapterNamePtr, sizeof(rhi.adapterName));
+		}
+		{
+			Cvar_SetRange(r_gpuIndex->name, r_gpuIndex->type, "0", va("%d", rhi.gpuCount));
+
+			char values[256];
+			StringList stringList;
+			stringList.Init(values, sizeof(values));
+			stringList.Append("0");
+			stringList.Append("Default GPU");
+			stringList.Append("");
+			for(uint32_t i = 0; i < rhi.gpuCount; ++i)
+			{
+				stringList.Append(va("%d", (int)i + 1));
+				stringList.Append(rhi.gpus[i].name);
+				stringList.Append("");
+			}
+			stringList.Terminate();
+			Cvar_SetMenuData(r_gpuIndex->name, CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "GPU selection", "Choose the GPU to use", "", values);
 		}
 
 		D3D(D3D12CreateDevice(rhi.adapter, FeatureLevel, IID_PPV_ARGS(&rhi.device)));
@@ -3471,6 +3551,13 @@ namespace RHI
 		if(!destroyWindow &&
 			r_gpuPreference->latchedString != NULL &&
 			Q_stricmp(r_gpuPreference->latchedString, r_gpuPreference->string) != 0)
+		{
+			destroyWindow = true;
+		}
+
+		if(!destroyWindow &&
+			r_gpuIndex->latchedString != NULL &&
+			Q_stricmp(r_gpuIndex->latchedString, r_gpuIndex->string) != 0)
 		{
 			destroyWindow = true;
 		}
@@ -5256,6 +5343,17 @@ namespace RHI
 		barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
 		barrier.UAV.pResource = NULL;
 		rhi.commandList->ResourceBarrier(1, &barrier);
+	}
+
+	void PrintGPUList()
+	{
+		CreateAdapterList();
+
+		ri.Printf(PRINT_ALL, "%s0^7. Default\n", S_COLOR_VAL);
+		for(uint32_t i = 0; i < rhi.gpuCount; ++i)
+		{
+			ri.Printf(PRINT_ALL, "%s%d^7. %s\n", S_COLOR_VAL, (int)i + 1, rhi.gpus[i].name);
+		}
 	}
 }
 

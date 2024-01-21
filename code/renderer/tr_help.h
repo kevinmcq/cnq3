@@ -128,6 +128,15 @@ S_COLOR_VAL "    0 " S_COLOR_HELP "= High performance\n" \
 S_COLOR_VAL "    1 " S_COLOR_HELP "= Low power\n" \
 S_COLOR_VAL "    2 " S_COLOR_HELP "= None"
 
+#define help_r_gpuIndex \
+"sets the index of the GPU to use\n" \
+S_COLOR_VAL "    0 " S_COLOR_HELP "= Default\n" \
+"Use " S_COLOR_CMD "gpulist " S_COLOR_HELP "to see the numbered list of GPUs."
+
+#define help_gpulist \
+"prints usable GPUs\n" \
+"The numbers can be used to set " S_COLOR_CVAR "r_gpuIndex" S_COLOR_HELP "."
+
 #define help_r_colorMipLevels \
 "colorizes textures based on their mip level"
 
