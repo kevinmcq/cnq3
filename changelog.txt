@@ -100,6 +100,9 @@ add: Cinematic Rendering Pipeline CVars
       1 - 1/4 pixel count, 9 samples total
       2 - 1/16 pixel count, 25 samples total
 
+fix: the new demo player now drops zombie snapshots and snapshots from before a server time rewind
+  these problematic snapshots happen right before and after gamestate changes
+
 chg: dropped 32-bit support
 
 chg: dropped Linux/FreeBSD client
