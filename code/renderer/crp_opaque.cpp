@@ -168,14 +168,13 @@ void WorldOpaque::ProcessShader(shader_t& shader)
 		const unsigned int stateBits = stage.stateBits & (~GLS_POLYMODE_LINE);
 		int a = 0;
 
-		// @NOTE: we are not using any CTOR because we deliberately want to 0-init the struct
-		// this is necessary for padding bytes not to mess up comparisons in the PSO cache
+		// @NOTE: we 0-init the struct so that padding bytes don't mess up comparisons in the PSO cache
 		GraphicsPipelineDesc desc = {};
 		desc.name = "opaque";
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.shortLifeTime = true; // the PSO cache is only valid for this map!
-		desc.vertexShader = g_opaque_vs;
-		desc.pixelShader = g_opaque_ps;
+		desc.vertexShader.Set(g_opaque_vs);
+		desc.pixelShader.Set(g_opaque_ps);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 3, 0);
 		desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);

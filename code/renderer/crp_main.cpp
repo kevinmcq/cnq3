@@ -157,9 +157,10 @@ int PSOCache::AddPipeline(const GraphicsPipelineDesc& desc, const char* name)
 	GraphicsPipelineDesc namedDesc = desc;
 	namedDesc.name = name;
 
+	// @NOTE: we keep the original desc and its padding bytes for proper comparison results
 	const uint32_t index = entryCount++;
 	Entry& entry = entries[index];
-	entry.desc = desc; // keep the original desc for proper comparison results
+	memcpy(&entry.desc, &desc, sizeof(entry.desc));
 	entry.handle = CreateGraphicsPipeline(namedDesc);
 
 	return (int)index;

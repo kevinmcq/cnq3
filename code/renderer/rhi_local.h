@@ -262,7 +262,7 @@ namespace RHI
 	struct RootSignatureDesc
 	{
 		RootSignatureDesc() = default;
-		RootSignatureDesc(const char* name_)
+		explicit RootSignatureDesc(const char* name_)
 		{
 			name = name_;
 		}
@@ -308,7 +308,14 @@ namespace RHI
 		}
 
 		template<uint32_t N>
-		ShaderByteCode(const uint8_t (&byteCode)[N])
+		explicit ShaderByteCode(const uint8_t (&byteCode)[N])
+		{
+			data = byteCode;
+			byteCount = N;
+		}
+
+		template<uint32_t N>
+		void Set(const uint8_t (&byteCode)[N])
 		{
 			data = byteCode;
 			byteCount = N;

@@ -169,14 +169,13 @@ void Prepass::ProcessShader(shader_t& shader)
 	Q_assert((stateBits & GLS_DEPTHFUNC_EQUAL) == 0); // depth comparison GE
 #endif
 
-	// @NOTE: we are not using any CTOR because we deliberately want to 0-init the struct
-	// this is necessary for padding bytes not to mess up comparisons in the PSO cache
+	// @NOTE: we 0-init the struct so that padding bytes don't mess up comparisons in the PSO cache
 	GraphicsPipelineDesc desc = {};
 	desc.name = "pre-pass";
 	desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 	desc.shortLifeTime = true; // the PSO cache is only valid for this map!
-	desc.vertexShader = g_prepass_vs;
-	desc.pixelShader = g_prepass_ps;
+	desc.vertexShader.Set(g_prepass_vs);
+	desc.pixelShader.Set(g_prepass_ps);
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 3, 0);
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);

@@ -4139,13 +4139,13 @@ namespace RHI
 	{
 		ASSERT_DR_DISABLED();
 
-		RootSignature rhiSignature = { 0 };
+		RootSignature rhiSignature = {};
 		rhiSignature.genericTableIndex = UINT32_MAX;
 		rhiSignature.samplerTableIndex = UINT32_MAX;
 		rhiSignature.genericDescCount = 0;
 		rhiSignature.samplerDescCount = rhiDesc.samplerCount;
 
-		bool shaderVis[ShaderStage::Count] = { 0 };
+		bool shaderVis[ShaderStage::Count] = {};
 
 		//
 		// root constants
