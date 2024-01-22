@@ -874,16 +874,28 @@ namespace RHI
 		return heap;
 	}
 
-	static UINT GetTextureByteCount(ID3D12Resource* texture)
+	static uint32_t GetReadbackTextureByteCount()
 	{
-		const D3D12_RESOURCE_DESC textureDesc = texture->GetDesc();
+		// we base the resolution on the render targets, not the swap chain images
+		// this allows us to e.g. capture videos at 4K while displaying a 720p window
+		D3D12_RESOURCE_DESC textureDesc = {};
+		textureDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+		textureDesc.Alignment = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
+		textureDesc.Width = glConfig.vidWidth;
+		textureDesc.Height = glConfig.vidHeight;
+		textureDesc.DepthOrArraySize = 1;
+		textureDesc.MipLevels = 1;
+		textureDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		textureDesc.SampleDesc.Count = 1;
+		textureDesc.SampleDesc.Quality = 0;
+		textureDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+		textureDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
 		rhi.device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &layout, NULL, NULL, NULL);
-		Q_assert(layout.Footprint.Format == DXGI_FORMAT_R8G8B8A8_UNORM);
-		Q_assert((UINT64)layout.Footprint.Width == textureDesc.Width);
-		Q_assert(layout.Footprint.Height == textureDesc.Height);
+		const uint32_t byteCount = (uint32_t)(layout.Footprint.RowPitch * layout.Footprint.Height);
 
-		return layout.Footprint.RowPitch * layout.Footprint.Height;
+		return byteCount;
 	}
 
 	void Fence::Create(UINT64 value, const char* name)
@@ -1170,9 +1182,7 @@ namespace RHI
 		SetDebugName(readbackCommandList, "readback", D3DResourceType::CommandList);
 		D3D(readbackCommandList->Close());
 
-		Texture& texture = rhi.textures.Get(GetSwapChainTexture());
-		Q_assert(texture.desc.format == TextureFormat::RGBA32_UNorm);
-		const uint32_t byteCount = GetTextureByteCount(texture.texture);
+		const uint32_t byteCount = GetReadbackTextureByteCount();
 		BufferDesc desc("readback", byteCount, ResourceStates::CopyDestinationBit);
 		desc.memoryUsage = MemoryUsage::Readback;
 		readbackBuffer = CreateBuffer(desc);
@@ -1190,9 +1200,7 @@ namespace RHI
 
 	void ReadbackManager::ResizeIfNeeded()
 	{
-		Texture& texture = rhi.textures.Get(GetSwapChainTexture());
-		Q_assert(texture.desc.format == TextureFormat::RGBA32_UNorm);
-		const UINT byteCount = GetTextureByteCount(texture.texture);
+		const uint32_t byteCount = GetReadbackTextureByteCount();
 		if(byteCount <= bufferByteCount)
 		{
 			return;
