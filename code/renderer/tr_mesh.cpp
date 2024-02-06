@@ -161,6 +161,11 @@ static int R_ComputeLOD( const trRefEntity_t* ent )
 	float projectedRadius;
 	int lod;
 
+	if ( tr.forceHighestLod )
+	{
+		return 0;
+	}
+
 	if ( tr.currentModel->numLods < 2 )
 	{
 		// model has only 1 LOD level, skip computations and bias
@@ -239,8 +244,8 @@ void R_AddMD3Surfaces( trRefEntity_t* ent )
 	const md3Header_t* header = tr.currentModel->md3[lod];
 
 	// cull the entire model if merged bounding box of both frames is outside the view frustum
-	if (R_CullModel(header, ent) == CULL_OUT)
-		return;
+	const qbool culled = R_CullModel( header, ent ) == CULL_OUT;
+	// @TODO: early out here if no RT is used
 
 	// set up lighting now that we know we aren't culled
 	if (!personalModel)
@@ -281,7 +286,9 @@ void R_AddMD3Surfaces( trRefEntity_t* ent )
 
 		// don't add third_person objects if not viewing through a portal
 		if ( !personalModel ) {
-			R_AddDrawSurf( (const surfaceType_t*)surface, shader );
+			if( !culled )
+				R_AddDrawSurf( (const surfaceType_t*)surface, shader );
+			R_AddRTSurf( (const surfaceType_t*)surface, shader );
 		}
 
 		surface = (const md3Surface_t*)( (byte *)surface + surface->ofsEnd );

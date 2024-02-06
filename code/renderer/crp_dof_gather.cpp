@@ -239,10 +239,7 @@ void GatherDepthOfField::Draw()
 		return;
 	}
 
-	if(backEnd.viewParms.viewportX != 0 ||
-		backEnd.viewParms.viewportY != 0 ||
-		backEnd.viewParms.viewportWidth != glConfig.vidWidth ||
-		backEnd.viewParms.viewportHeight != glConfig.vidHeight)
+	if(!IsViewportFullscreen(backEnd.viewParms))
 	{
 		return;
 	}

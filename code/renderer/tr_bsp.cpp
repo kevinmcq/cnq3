@@ -405,6 +405,9 @@ static void ParseFace( const dsurface_t* ds, const drawVert_t* verts, msurface_t
 	}
 	VectorAdd(mins, maxs, cv->localOrigin);
 	VectorScale(cv->localOrigin, 0.5f, cv->localOrigin);
+
+	R_SmoothNormals( &cv->verts[0].normal[0], sizeof(cv->verts[0]), cv->indexes,
+		&cv->verts[0].xyz[0], sizeof(cv->verts[0]), cv->numVerts, cv->numIndexes );
 }
 
 
@@ -511,6 +514,9 @@ static void ParseTriSurf( const dsurface_t* ds, const drawVert_t* verts, msurfac
 			ri.Error( ERR_DROP, "Bad index in triangle surface" );
 		}
 	}
+
+	R_SmoothNormals( &tri->verts[0].normal[0], sizeof(tri->verts[0]), tri->indexes,
+		&tri->verts[0].xyz[0], sizeof(tri->verts[0]), tri->numVerts, tri->numIndexes );
 }
 
 
@@ -1638,6 +1644,7 @@ void RE_LoadWorldMap( const char* name )
 	// clear tr.world so if the level fails to load, the next
 	// try will not look at the partially loaded version
 	tr.world = NULL;
+	tr.forceHighestLod = true;
 
 	Com_Memset( &s_worldData, 0, sizeof( s_worldData ) );
 	Q_strncpyz( s_worldData.name, name, sizeof( s_worldData.name ) );
@@ -1689,6 +1696,7 @@ void RE_LoadWorldMap( const char* name )
 	}
 
 	tr.worldMapLoaded = qtrue;
+	tr.forceHighestLod = false;
 }
 
 

@@ -101,7 +101,7 @@ void CompileShader(const ShaderArgs& args, int extraCount = 0, const char** extr
 	// -Gis: Force IEEE strictness
 	// -Zi: Embed debug info
 	// -Qembed_debug: Embed debug info in shader container
-	strcpy(temp, va("%s -Fh %s -E %s -T %s -WX -Ges -Gis -Zi -Qembed_debug",
+	strcpy(temp, va("%s -HV 2021 -Fh %s -E %s -T %s -WX -Ges -Gis -Zi -Qembed_debug",
 		dxcPath, headerPath, args.entryPoint, args.targetProfile));
 
 	for(int i = 0; i < extraCount; ++i)
@@ -407,6 +407,13 @@ void ProcessCRP()
 	CompileGraphics("fog_inside.h", "fog_inside.hlsl", "inside");
 	CompileGraphics("fog_outside.h", "fog_outside.hlsl", "outside");
 	CompilePixelShader("magnifier.h", "magnifier.hlsl", "magnifier");
+	CompilePixelShader("dl_draw.h", "dl_draw.hlsl", "dl_draw");
+	CompilePixelShader("dl_denoising.h", "dl_denoising.hlsl", "dl_denoising");
+	CompileGraphics("add_light.h", "add_light.hlsl", "add_light");
+	CompilePixelShader("gbufferviz_depth.h", "gbufferviz_depth.hlsl", "gbufferviz_depth");
+	CompilePixelShader("gbufferviz_normal.h", "gbufferviz_normal.hlsl", "gbufferviz_normal");
+	CompilePixelShader("gbufferviz_position.h", "gbufferviz_position.hlsl", "gbufferviz_position");
+	CompileGraphics("wireframe_normals.h", "wireframe_normals.hlsl", "wireframe_normals");
 }
 
 int main(int /*argc*/, const char** argv)

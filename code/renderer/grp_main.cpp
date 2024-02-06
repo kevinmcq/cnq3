@@ -98,6 +98,7 @@ void GRP::Init()
 {
 	InitDesc initDesc;
 	initDesc.directDescriptorHeapIndexing = false;
+	initDesc.inlineRaytracing = false;
 	srp.firstInit = RHI::Init(initDesc);
 
 	if(srp.firstInit)

@@ -1322,6 +1322,39 @@ void R_AddLitSurf( const surfaceType_t* surface, const shader_t* shader, int sta
 }
 
 
+void R_AddRTSurf( const surfaceType_t* surface, const shader_t* shader )
+{
+	if (tr.numRTSurfs >= ARRAY_LEN(tr.rtSurfs))
+		return;
+
+	if (tr.sceneCounterRT != 1)
+		return;
+
+	if (shader->numStages <= 0 || shader->isSky)
+		return;
+
+	// the mod uses this for its particles/sprites
+	if (*surface == SF_POLY)
+		return;
+
+	if (*surface == SF_ENTITY) {
+		const refEntity_t* const ent = &backEnd.refdef.entities[tr.currentEntityNum].e;
+		if (ent->reType == RT_SPRITE ||
+			ent->reType == RT_LIGHTNING ||
+			ent->reType == RT_POLY ||
+			ent->reType == RT_PORTALSURFACE) {
+			return;
+		}
+	}
+
+	rtSurf_t* const surf = &tr.rtSurfs[tr.numRTSurfs++];
+	surf->surface = surface;
+	surf->shader = shader;
+	surf->entityNum = tr.currentEntityNum;
+	surf->model = tr.currentModel != NULL ? tr.currentModel->index : 0;
+}
+
+
 uint64_t R_ComposeSort( int entityNum, const shader_t* shader, int staticGeoChunk )
 {
 	return
@@ -1612,6 +1645,7 @@ static void R_AddEntitySurfaces()
 			}
 			shader = R_GetShaderByHandle( ent->e.customShader );
 			R_AddDrawSurf( &entitySurface, shader );
+			R_AddRTSurf( &entitySurface, shader ); // @TODO: billboards need to be procedural geometry
 			break;
 
 		case RT_MODEL:

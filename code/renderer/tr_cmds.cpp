@@ -307,6 +307,8 @@ void RE_BeginFrame( stereoFrame_t stereoFrame )
 	tr.frameCount++;
 	tr.frameSceneNum = 0;
 	tr.renderMode = RM_NONE;
+	tr.sceneCounterRT = 0;
+	tr.numRTSurfs = 0;
 
 	// delayed screenshot
 	if ( r_delayedScreenshotPending ) {

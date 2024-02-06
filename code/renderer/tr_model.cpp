@@ -195,6 +195,11 @@ static qbool R_LoadMD3( model_t *mod, int lod, void *buffer, const char *mod_nam
 		surf = (md3Surface_t *)( (byte *)surf + surf->ofsEnd );
 	}
 
+	// @TODO: fix normals of MD3 models
+	// decompress positions and normals into tess
+	// call R_SmoothNormals
+	// compress position and normals back into surf
+
 	return qtrue;
 }
 

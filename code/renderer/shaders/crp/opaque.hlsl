@@ -22,22 +22,22 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
-#include "world.h.hlsli"
-#include "world.hlsli"
+#include "alpha_test.h.hlsli"
+#include "scene_view.h.hlsli"
 
 
 cbuffer RootConstants
 {
 	// geometry
 	matrix modelViewMatrix;
-	matrix projectionMatrix;
-	float4 clipPlane;
 
 	// general
 	uint textureIndex;
 	uint samplerIndex;
 	uint shaderIndexBufferIndex;
 	uint alphaTest;
+	uint lightTextureIndex;
+	uint lightmapPass;
 	float greyscale;
 
 	// shader trace
@@ -64,14 +64,15 @@ struct VOut
 
 VOut vs(VIn input)
 {
+	SceneView scene = GetSceneView();
 	float4 positionVS = mul(modelViewMatrix, float4(input.position.xyz, 1));
 
 	VOut output;
-	output.position = mul(projectionMatrix, positionVS);
+	output.position = mul(scene.projectionMatrix, positionVS);
 	output.normal = input.normal;
 	output.texCoords = input.texCoords;
 	output.color = input.color;
-	output.clipDist = dot(positionVS, clipPlane);
+	output.clipDist = dot(positionVS, scene.clipPlane);
 
 	return output;
 }
@@ -86,6 +87,13 @@ float4 ps(VOut input) : SV_Target
 	if(FailsAlphaTest(dst.a, alphaTest))
 	{
 		discard;
+	}
+
+	if(lightmapPass)
+	{
+		Texture2D lightTexture = ResourceDescriptorHeap[lightTextureIndex];
+		float3 directLight = lightTexture.Load(uint3(input.position.xy, 0)).rgb;
+		dst.rgb += directLight;
 	}
 
 	dst = MakeGreyscale(dst, greyscale);

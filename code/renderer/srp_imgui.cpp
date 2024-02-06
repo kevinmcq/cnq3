@@ -30,6 +30,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #pragma pack(push, 4)
+
 struct VertexRC
 {
 	float mvp[16];
@@ -40,7 +41,9 @@ struct PixelRC
 	uint32_t texture;
 	uint32_t sampler;
 	float mip;
+	float colorScale;
 };
+
 #pragma pack(pop)
 
 
@@ -256,6 +259,7 @@ void ImGUI::Draw(HTexture renderTarget)
 			pixelRC.texture = (uint32_t)cmd->TextureId & 0xFFFF;
 			pixelRC.sampler = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 			pixelRC.mip = (float)(((uint32_t)cmd->TextureId >> 16) & 0xFFFF);
+			pixelRC.colorScale = tr.identityLight;
 			if(ddhi)
 			{
 				CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);

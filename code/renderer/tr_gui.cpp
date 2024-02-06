@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -646,6 +646,11 @@ static void DrawImageWindow()
 
 			TitleText(image->name);
 
+			if(ImGui::Button("Copy Name"))
+			{
+				ImGui::SetClipboardText(image->name);
+			}
+
 			char pakName[256];
 			if(FS_GetPakPath(pakName, sizeof(pakName), image->pakChecksum))
 			{
@@ -817,6 +822,11 @@ static void DrawShaderWindow()
 		{
 			shader_t* shader = window.shader;
 			TitleText(shader->name);
+
+			if(ImGui::Button("Copy Name"))
+			{
+				ImGui::SetClipboardText(shader->name);
+			}
 
 			const char* const shaderPath = R_GetShaderPath(shader);
 			if(shaderPath != NULL)
@@ -1459,7 +1469,10 @@ static void DrawCVarToolTip(cvar_t* cvar)
 static void DrawCVarNoValue(cvar_t* cvar)
 {
 	Q_assert(cvar != NULL);
-	Q_assert(IsNonEmpty(cvar->gui.title));
+	if((cvar->gui.categories & CVARCAT_DEBUGGING) == 0)
+	{
+		Q_assert(IsNonEmpty(cvar->gui.title));
+	}
 
 	ImGui::TableNextRow();
 	ImGui::TableSetColumnIndex(0);
@@ -1714,10 +1727,12 @@ static bool DrawCVarTable(bool* restartNeeded, const char* title, int categoryMa
 
 		for(cvar_t* var = Cvar_GetFirst(); var != NULL; var = var->next)
 		{
+#if !defined(_DEBUG)
 			if(var->gui.categories & CVARCAT_DEBUGGING)
 			{
 				continue;
 			}
+#endif
 
 			if(var->gui.categories & categoryMask)
 			{
@@ -1790,7 +1805,7 @@ static void DrawSettings()
 			ImGui::BeginTabBar("Tabs#ClientSettings");
 			if(ImGui::BeginTabItem("All"))
 			{
-				DrawCVarTable(&restartNeeded, "All settings", -1 & (~CVARCAT_DEBUGGING));
+				DrawCVarTable(&restartNeeded, "All settings", -1);
 				ImGui::EndTabItem();
 			}
 			if(ImGui::BeginTabItem("General"))

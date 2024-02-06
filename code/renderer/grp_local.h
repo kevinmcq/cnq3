@@ -308,6 +308,7 @@ private:
 struct GRP : IRenderPipeline
 {
 	void Init() override;
+	void LoadResources() override {}
 	void ShutDown(bool fullShutDown) override;
 	void CreateTexture(image_t* image, int mipCount, int width, int height) override;
 	void UpoadTextureAndGenerateMipMaps(image_t* image, const byte* data) override;

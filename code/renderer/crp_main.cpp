@@ -24,6 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "crp_local.h"
 #include "../client/cl_imgui.h"
 #include "shaders/crp/oit.h.hlsli"
+#include "shaders/crp/scene_view.h.hlsli"
 #include "compshaders/crp/fullscreen.h"
 #include "compshaders/crp/blit.h"
 #include "compshaders/crp/ui.h"
@@ -32,6 +33,19 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/crp/mip_1.h"
 #include "compshaders/crp/mip_2.h"
 #include "compshaders/crp/mip_3.h"
+
+
+struct SceneViewConst
+{
+	enum Constants
+	{
+		MaxViews = 1024,
+		LightBytes = sizeof(DynamicLight),
+		MaxLights = SCENE_VIEW_MAX_LIGHTS,
+		StructBytes = sizeof(SceneView),
+		BufferBytes = MaxViews * StructBytes
+	};
+};
 
 
 CRP crp;
@@ -50,6 +64,12 @@ cvar_t* crp_accumDof_focusDist;
 cvar_t* crp_accumDof_radius;
 cvar_t* crp_accumDof_samples;
 cvar_t* crp_accumDof_preview;
+cvar_t* crp_drawNormals;
+cvar_t* crp_updateRTAS;
+cvar_t* crp_debug0;
+cvar_t* crp_debug1;
+cvar_t* crp_debug2;
+cvar_t* crp_debug3;
 
 static const cvarTableItem_t crp_cvars[] =
 {
@@ -129,7 +149,34 @@ static const cvarTableItem_t crp_cvars[] =
 	{
 		&crp_gatherDof_brightness, "crp_gatherDof_brightness", "2", CVAR_ARCHIVE, CVART_FLOAT, "0", "8", "blur brightness weight",
 		"Gather DoF bokeh brightness", CVARCAT_GRAPHICS, "Blur brightness weight", ""
+	},
+	{
+		&crp_drawNormals, "crp_drawNormals", "0", CVAR_TEMP, CVART_BOOL, NULL, NULL, "draws vertex normals",
+		"Draw vertex normals", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
+	},
+	{
+		&crp_updateRTAS, "crp_updateRTAS", "1", CVAR_TEMP, CVART_BOOL, NULL, NULL, "enables RTAS builds every frame",
+		"Enable RTAS builds", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "Allows raytracing acceleration structure updates", ""
 	}
+#if defined(_DEBUG)
+	,
+	{
+		&crp_debug0, "crp_debug0", "0", CVAR_TEMP, CVART_FLOAT, "0", "1", "debug value 0",
+		"Debug value 0", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
+	},
+	{
+		&crp_debug1, "crp_debug1", "0", CVAR_TEMP, CVART_FLOAT, "0", "1", "debug value 1",
+		"Debug value 1", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
+	},
+	{
+		&crp_debug2, "crp_debug2", "0", CVAR_TEMP, CVART_FLOAT, "0", "1", "debug value 2",
+		"Debug value 2", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
+	},
+	{
+		&crp_debug3, "crp_debug3", "0", CVAR_TEMP, CVART_FLOAT, "0", "1", "debug value 3",
+		"Debug value 3", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
+	}
+#endif
 };
 
 
@@ -177,6 +224,7 @@ void CRP::Init()
 
 	InitDesc initDesc;
 	initDesc.directDescriptorHeapIndexing = true;
+	initDesc.inlineRaytracing = true;
 	srp.firstInit = RHI::Init(initDesc);
 	srp.psoStatsValid = false;
 
@@ -329,7 +377,32 @@ void CRP::Init()
 	}
 
 	{
+		TextureDesc desc("GBuffer direct light", glConfig.vidWidth, glConfig.vidHeight);
+		desc.committedResource = true;
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::RGBA64_Float;
+		desc.SetClearColor(colorBlack);
+		lightTexture = RHI::CreateTexture(desc);
+		desc.name = "GBuffer raw direct light";
+		noisyLightTexture = RHI::CreateTexture(desc);
+	}
+
+	{
+		TextureDesc desc("GBuffer shading position", glConfig.vidWidth, glConfig.vidHeight);
+		desc.committedResource = true;
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::RGBA128_Float;
+		desc.SetClearColor(vec4_zero);
+		shadingPositionTexture = RHI::CreateTexture(desc);
+	}
+
+	{
 		GraphicsPipelineDesc desc("blit LDR");
+		desc.shortLifeTime = true;
 		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
 		desc.pixelShader = ShaderByteCode(g_blit_ps);
 		desc.depthStencil.DisableDepth();
@@ -339,6 +412,24 @@ void CRP::Init()
 		desc.name = "blit HDR";
 		desc.renderTargets[0].format = TextureFormat::RGBA64_Float;
 		blitPipelineHDR = CreateGraphicsPipeline(desc);
+	}
+
+	{
+		BufferDesc desc("scene view upload #1", SceneViewConst::BufferBytes, ResourceStates::ShaderAccessBits);
+		desc.shortLifeTime = true;
+		desc.memoryUsage = MemoryUsage::Upload;
+		desc.structureByteCount = SceneViewConst::StructBytes;
+		sceneViewUploadBuffers[0] = CreateBuffer(desc);
+		desc.name = "scene view upload #2";
+		sceneViewUploadBuffers[1] = CreateBuffer(desc);
+	}
+
+	{
+		BufferDesc desc("scene view", SceneViewConst::StructBytes, ResourceStates::ShaderAccessBits);
+		desc.shortLifeTime = true;
+		desc.structureByteCount = SceneViewConst::StructBytes;
+		desc.useSrvIndex0 = true; // the one and only buffer allowed to be there
+		sceneViewBuffer = CreateBuffer(desc);
 	}
 
 	ui.Init(true, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
@@ -354,8 +445,17 @@ void CRP::Init()
 	accumDof.Init();
 	fog.Init();
 	magnifier.Init();
+	dynamicLights.Init();
+	raytracing.Init();
+	gbufferViz.Init();
 
 	srp.firstInit = false;
+}
+
+void CRP::LoadResources()
+{
+	const int flags = IMG_NOPICMIP | IMG_NOMIPMAP | IMG_NOIMANIP | IMG_NOAF;
+	blueNoise2D = R_FindImageFile("textures/stbn_2d.tga", flags, TW_REPEAT)->texture;
 }
 
 void CRP::ShutDown(bool fullShutDown)
@@ -367,11 +467,15 @@ void CRP::BeginFrame()
 {
 	renderTargetIndex = 0;
 	renderTarget = renderTargets[0];
+	sceneViewIndex = 0;
 
 	srp.BeginFrame();
 
 	// have it be first to we can use ImGUI in the other components too
 	imgui.BeginFrame();
+
+	// must be run outside of the RHI::BeginFrame/RHI::EndFrame pair
+	raytracing.BeginFrame();
 
 	RHI::BeginFrame();
 	ui.BeginFrame();
@@ -392,6 +496,7 @@ void CRP::BeginFrame()
 void CRP::EndFrame()
 {
 	srp.DrawGUI();
+	gbufferViz.DrawGUI();
 	magnifier.DrawGUI();
 	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
@@ -476,8 +581,9 @@ void CRP::EndTextureUpload()
 	RHI::EndTextureUpload();
 }
 
-void CRP::ProcessWorld(world_t&)
+void CRP::ProcessWorld(world_t& world)
 {
+	raytracing.ProcessWorld(world);
 }
 
 void CRP::ProcessModel(model_t&)
@@ -605,10 +711,7 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 	}
 
 	if(crp_dof->integer == DOFMethod::Accumulation &&
-		vp.viewportX == 0 &&
-		vp.viewportY == 0 &&
-		vp.viewportWidth == glConfig.vidWidth &&
-		vp.viewportHeight == glConfig.vidHeight)
+		IsViewportFullscreen(vp))
 	{
 		const Rect rect(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 		accumDof.Begin(cmd);
@@ -620,11 +723,17 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 				srp.enableRenderPassQueries = x == 0 && y == 0;
 				drawSceneViewCommand_t newCmd;
 				accumDof.FixCommand(newCmd, cmd, x, y);
+
+				backEnd.refdef = newCmd.refdef;
+				backEnd.viewParms = newCmd.viewParms;
+				UploadSceneViewData();
+
 				CmdBeginBarrier();
 				CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
 				CmdEndBarrier();
 				CmdClearColorTarget(renderTarget, cmd.clearColor, &rect);
 				prepass.Draw(newCmd);
+				dynamicLights.Draw();
 				opaque.Draw(newCmd);
 				fog.Draw();
 				transp.Draw(newCmd);
@@ -647,7 +756,12 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 	}
 	else
 	{
+		backEnd.refdef = cmd.refdef;
+		backEnd.viewParms = cmd.viewParms;
+		UploadSceneViewData();
+
 		prepass.Draw(cmd);
+		dynamicLights.Draw();
 		opaque.Draw(cmd);
 		fog.Draw();
 		transp.Draw(cmd);
@@ -655,6 +769,78 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 		CmdSetViewportAndScissor(vp.viewportX, vp.viewportY, vp.viewportWidth, vp.viewportHeight);
 		gatherDof.Draw();
 	}
+}
+
+void CRP::UploadSceneViewData()
+{
+	Q_assert(sceneViewIndex < SceneViewConst::MaxViews);
+	if(sceneViewIndex >= SceneViewConst::MaxViews)
+	{
+		return;	
+	}
+
+	SCOPED_RENDER_PASS("Scene View Upload", 1.0f, 1.0f, 1.0f);
+
+	const trRefdef_t& refdef = backEnd.refdef;
+	const viewParms_t& vp = backEnd.viewParms;
+	const HBuffer uploadBuffer = sceneViewUploadBuffers[GetFrameIndex()];
+	const uint32_t uploadByteOffset = sceneViewIndex * SceneViewConst::StructBytes;
+	const HBuffer tlasBuffer = raytracing.GetTLAS();
+	const HBuffer tlasInstanceBuffer = raytracing.GetInstanceBuffer();
+
+	SceneView& dest = *(SceneView*)(MapBuffer(uploadBuffer) + uploadByteOffset);
+
+	// @NOTE: yes, world.modelMatrix is actually the view matrix
+	// it's the model-view matrix for the world entity, thus the view matrix
+	memcpy(dest.projectionMatrix, vp.projectionMatrix, sizeof(dest.projectionMatrix));
+	R_InvMatrix(dest.projectionMatrix, dest.invProjectionMatrix);
+	memcpy(dest.viewMatrix, vp.world.modelMatrix, sizeof(dest.viewMatrix));
+	R_InvMatrix(dest.viewMatrix, dest.invViewMatrix);
+	RB_CreateClipPlane(dest.clipPlane);
+#if defined(_DEBUG)
+	dest.debug[0] = crp_debug0->value;
+	dest.debug[1] = crp_debug1->value;
+	dest.debug[2] = crp_debug2->value;
+	dest.debug[3] = crp_debug3->value;
+#else
+	const uint32_t deadBeef = 0xDEADBEEF;
+	dest.debug[0] = *(const float*)&deadBeef;
+	dest.debug[1] = *(const float*)&deadBeef;
+	dest.debug[2] = *(const float*)&deadBeef;
+	dest.debug[3] = *(const float*)&deadBeef;
+#endif
+	dest.sceneViewIndex = sceneViewIndex;
+	dest.frameIndex = tr.frameCount;
+	dest.depthTextureIndex = GetTextureIndexSRV(depthTexture);
+	dest.normalTextureIndex = GetTextureIndexSRV(normalTexture);
+	dest.shadingPositionTextureIndex = GetTextureIndexSRV(shadingPositionTexture);
+	dest.lightTextureIndex = GetTextureIndexSRV(lightTexture);
+	dest.tlasBufferIndex = IsNullHandle(tlasBuffer) ? 0 : GetBufferIndexSRV(tlasBuffer);
+	dest.tlasInstanceBufferIndex = IsNullHandle(tlasInstanceBuffer) ? 0 : GetBufferIndexSRV(tlasInstanceBuffer);
+	dest.lightCount = refdef.num_dlights;
+
+	for(int i = 0; i < refdef.num_dlights; i++)
+	{
+		const dlight_t& srcLight = refdef.dlights[i];
+		DynamicLight& destLight = dest.lights[i];
+		VectorCopy(srcLight.origin, destLight.position);
+		VectorCopy(srcLight.color, destLight.color);
+		destLight.radius = srcLight.radius;
+		destLight.padding = 0.0f;
+	}
+
+	UnmapBuffer(uploadBuffer);
+
+	CmdBeginBarrier();
+	CmdBufferBarrier(uploadBuffer, ResourceStates::CopySourceBit);
+	CmdBufferBarrier(sceneViewBuffer, ResourceStates::CopyDestinationBit);
+	CmdEndBarrier();
+	CmdCopyBuffer(sceneViewBuffer, 0, uploadBuffer, uploadByteOffset, SceneViewConst::StructBytes);
+	CmdBeginBarrier();
+	CmdBufferBarrier(sceneViewBuffer, ResourceStates::ShaderAccessBits);
+	CmdEndBarrier();
+
+	sceneViewIndex++;
 }
 
 void CRP::ReadPixels(int w, int h, int alignment, colorSpace_t colorSpace, void* outPixels)

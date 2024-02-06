@@ -2290,7 +2290,6 @@ static qbool UsesExternalLightmap( const shaderStage_t* stage )
 {
 	return
 		stage->active &&
-		stage->type == ST_DIFFUSE &&
 		!stage->bundle.isVideoMap &&
 		stage->bundle.numImageAnimations <= 1 &&
 		stage->bundle.image[0] != NULL &&
@@ -2376,8 +2375,6 @@ static void BuildPerImageShaderList( shader_t* newShader )
 
 static shader_t* FinishShader( shader_t* sh = NULL )
 {
-	int stage;
-
 	//
 	// set polygon offset
 	//
@@ -2385,9 +2382,18 @@ static shader_t* FinishShader( shader_t* sh = NULL )
 		shader.sort = SS_DECAL;
 	}
 
+	// it's fine if there's polygonoffset, the effect on the depth buffer is acceptable
+	if ( r_pipeline->integer == 1 ) {
+		const int blendBits = stages[0].stateBits & GLS_BLEND_BITS;
+		if ( blendBits == 0 || blendBits == (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) ) {
+			shader.sort = SS_OPAQUE;
+		}
+	}
+
 	//
 	// set appropriate stage information
 	//
+	int stage;
 	for ( stage = 0; stage < MAX_SHADER_STAGES; stage++ ) {
 		shaderStage_t *pStage = &stages[stage];
 
@@ -2543,6 +2549,23 @@ static shader_t* FinishShader( shader_t* sh = NULL )
 	shader_t* const newShader = GeneratePermanentShader( sh );
 
 	BuildPerImageShaderList( newShader );
+
+	// make sure external lightmap stages are correctly marked as lightmap stages
+	for ( int s = 0; s < newShader->numStages; s++ ) {
+		shaderStage_t* const stagePtr = newShader->stages[s];
+		if ( stagePtr->type == ST_DIFFUSE && UsesExternalLightmap( stagePtr ) ) {
+			stagePtr->type = ST_LIGHTMAP;
+		}
+	}
+
+	newShader->hasLightmapStage = qfalse;
+	for ( int s = 0; s < newShader->numStages; s++ ) {
+		shaderStage_t* const stagePtr = newShader->stages[s];
+		if ( stagePtr->type == ST_LIGHTMAP ) {
+			newShader->hasLightmapStage = qtrue;
+			break;
+		}
+	}
 
 	return newShader;
 }

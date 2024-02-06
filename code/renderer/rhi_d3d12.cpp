@@ -584,12 +584,13 @@ namespace RHI
 		struct DescriptorRange
 		{
 			void Init(D3D12_DESCRIPTOR_RANGE_TYPE type, uint32_t start, uint32_t count);
-			uint32_t Allocate();
+			uint32_t Allocate(bool slotAtIndex0 = false);
 
 			D3D12_DESCRIPTOR_RANGE_TYPE type;
 			uint32_t start;
 			uint32_t count;
 			uint32_t index;
+			bool reservedSlotUsed;
 		};
 
 		static const uint32_t MaxDescriptorsSRV = 65536;
@@ -640,6 +641,12 @@ namespace RHI
 		LUID uniqueId;
 	};
 
+	struct BufferToDelete
+	{
+		HBuffer buffer;
+		uint32_t beginFrameCounter;
+	};
+
 	struct RHIPrivate
 	{
 		bool initialized;
@@ -653,7 +660,7 @@ namespace RHI
 		IDXGIFactory1* factory;
 #endif
 		IDXGIAdapter1* adapter;
-		ID3D12Device* device;
+		ID3D12Device5* device;
 		D3D12MA::Allocator* allocator;
 		D3D12MA::Pool* umaPool; // only non-NULL when using a cache-coherent UMA adapter
 		ID3D12CommandQueue* mainCommandQueue;
@@ -734,6 +741,7 @@ namespace RHI
 		ReadbackManager readback;
 		StaticUnorderedArray<HTexture, MAX_DRAWIMAGES> texturesToTransition;
 		StaticUnorderedArray<HBuffer, 64> buffersToTransition;
+		StaticUnorderedArray<BufferToDelete, 64> buffersToDelete;
 		FrameQueries frameQueries[FrameCount];
 		ResolvedQueries resolvedQueries;
 		PIX pix;
@@ -741,6 +749,9 @@ namespace RHI
 		int64_t beforeRenderingUS;
 		GPU gpus[16];
 		uint32_t gpuCount;
+		HBuffer raytracingScratchBuffer;
+		HBuffer raytracingInstanceBuffer;
+		uint32_t beginFrameCounter;
 
 		// immediate-mode barrier API
 		TextureBarrier textureBarriers[64];
@@ -820,6 +831,30 @@ namespace RHI
 		return false;
 	}
 
+	static const char* GetUTF8String(const WCHAR* wideStr, const char* defaultUTF8Str)
+	{
+		static char utf8Str[256];
+		const char* utf8StrPtr = defaultUTF8Str;
+		if(WideCharToMultiByte(CP_UTF8, 0, wideStr, -1, utf8Str, sizeof(utf8Str), NULL, NULL) > 0)
+		{
+			utf8StrPtr = utf8Str;
+		}
+
+		return utf8StrPtr;
+	}
+
+	static const WCHAR* GetWideString(const char* utf8Str, const WCHAR* defaultWideStr)
+	{
+		static WCHAR wideStr[256];
+		const WCHAR* wideStrPtr = defaultWideStr;
+		if(MultiByteToWideChar(CP_UTF8, 0, utf8Str, -1, wideStr, ARRAY_LEN(wideStr)) > 0)
+		{
+			wideStrPtr = wideStr;
+		}
+
+		return wideStrPtr;
+	}
+
 	static void SetDebugName(ID3D12DeviceChild* resource, const char* resourceName, D3DResourceType::Id resourceType)
 	{
 		if(resourceName == NULL || (uint32_t)resourceType >= D3DResourceType::Count)
@@ -831,13 +866,17 @@ namespace RHI
 
 		// ID3D12Object::SetName is a Unicode wrapper for
 		// ID3D12Object::SetPrivateData with WKPDID_D3DDebugObjectNameW
-		resource->SetPrivateData(WKPDID_D3DDebugObjectName, strlen(name), name);
+		// it was good enough for RenderDoc and PIX, but not Nsight
+		//resource->SetPrivateData(WKPDID_D3DDebugObjectName, strlen(name), name);
+		resource->SetName(GetWideString(name, L"???"));
 	}
 
 	static uint32_t GetBytesPerPixel(TextureFormat::Id format)
 	{
 		switch(format)
 		{
+			case TextureFormat::RGBA128_Float:
+				return 16;
 			case TextureFormat::RGBA64_Float:
 				return 8;
 			case TextureFormat::RGBA32_UNorm:
@@ -1160,12 +1199,10 @@ namespace RHI
 
 	void UploadManager::EndOfBufferReached()
 	{
-#if defined(_DEBUG)
-		ri.Printf(PRINT_ALL, "Waiting for GPU upload: %s (%d T, %d B)\n",
+		ri.Printf(PRINT_DEVELOPER, "Waiting for GPU upload: %s (%d T, %d B)\n",
 			Com_FormatBytes(bufferByteOffset),
 			batchTextureCount,
 			batchBufferCount);
-#endif
 		fence.WaitOnCPU(fenceValue);
 		D3D(commandAllocator->Reset());
 		bufferByteOffset = 0;
@@ -1385,13 +1422,6 @@ namespace RHI
 		return index;
 	}
 
-	uint32_t DynamicResources::DescriptorRange::Allocate()
-	{
-		ASSERT_OR_DIE(index + 1 < start + count, "Not enough descriptors");
-
-		return index++;
-	}
-
 	void DynamicResources::DescriptorRange::Init(D3D12_DESCRIPTOR_RANGE_TYPE type_, uint32_t start_, uint32_t count_)
 	{
 		Q_assert(count_ > 0);
@@ -1399,7 +1429,23 @@ namespace RHI
 		type = type_;
 		start = start_;
 		count = count_;
-		index = start_;
+		index = start_ + 1;
+		reservedSlotUsed = false;
+	}
+
+	uint32_t DynamicResources::DescriptorRange::Allocate(bool slotAtIndex0)
+	{
+		if(slotAtIndex0)
+		{
+			ASSERT_OR_DIE(!reservedSlotUsed, "Can only use 1 reserved slot");
+			reservedSlotUsed = true;
+
+			return start;
+		}
+
+		ASSERT_OR_DIE(index + 1 < start + count, "Not enough descriptors");
+
+		return index++;
 	}
 
 	static const char* GetDeviceRemovedReasonString(HRESULT reason)
@@ -1424,18 +1470,6 @@ namespace RHI
 			case GPUPREF_LOWPOWER: return DXGI_GPU_PREFERENCE_MINIMUM_POWER;
 			default: return DXGI_GPU_PREFERENCE_UNSPECIFIED;
 		}
-	}
-
-	static const char* GetUTF8String(const WCHAR* wideStr, const char* defaultUTF8Str)
-	{
-		static char utf8Str[256];
-		const char* utf8StrPtr = defaultUTF8Str;
-		if(WideCharToMultiByte(CP_UTF8, 0, wideStr, -1, utf8Str, sizeof(utf8Str), NULL, NULL) > 0)
-		{
-			utf8StrPtr = utf8Str;
-		}
-
-		return utf8StrPtr;
 	}
 
 	static bool IsSuitableAdapter(IDXGIAdapter1* adapter)
@@ -1771,6 +1805,7 @@ namespace RHI
 			case TextureFormat::RGBA32_UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
 			case TextureFormat::RGBA64_UNorm: return DXGI_FORMAT_R16G16B16A16_UNORM;
 			case TextureFormat::RGBA64_Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+			case TextureFormat::RGBA128_Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
 			case TextureFormat::Depth32_Float: return DXGI_FORMAT_D32_FLOAT;
 			case TextureFormat::Depth24_Stencil8: return DXGI_FORMAT_D24_UNORM_S8_UINT;
 			case TextureFormat::RG16_UNorm: return DXGI_FORMAT_R8G8_UNORM;
@@ -1853,6 +1888,7 @@ namespace RHI
 		ADD_BITS(DepthWriteBit, D3D12_RESOURCE_STATE_DEPTH_WRITE);
 		ADD_BITS(UnorderedAccessBit, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		ADD_BITS(PresentBit, D3D12_RESOURCE_STATE_PRESENT);
+		ADD_BITS(RaytracingASBit, D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
 
 		return states;
 
@@ -1952,6 +1988,7 @@ namespace RHI
 			case D3D12_RESOURCE_STATE_COPY_SOURCE: return "copy source";
 			case D3D12_RESOURCE_STATE_GENERIC_READ: return "generic read";
 			case D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE: return "generic shader resource";
+			case D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE: return "raytracing acceleration structure";
 			default: return "???";
 		}
 	}
@@ -2067,7 +2104,9 @@ namespace RHI
 		ValidateResourceStateForBarrier(before);
 		ValidateResourceStateForBarrier(after);
 
-		if(before & after & D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+		if((before & after & D3D12_RESOURCE_STATE_UNORDERED_ACCESS) != 0 ||
+			((before & D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE) != 0 &&
+			(after & D3D12_RESOURCE_STATE_UNORDERED_ACCESS) != 0))
 		{
 			// note that UAV barriers are unnecessary in a bunch of cases:
 			// - before/after access is read-only
@@ -2308,18 +2347,6 @@ namespace RHI
 		return flags;
 	}
 
-	static void WaitForTempCommandList()
-	{
-		rhi.tempFence.WaitOnCPU(rhi.tempFenceValue);
-		if(rhi.tempCommandListOpen)
-		{
-			rhi.tempCommandList->Close();
-		}
-		D3D(rhi.tempCommandAllocator->Reset());
-		D3D(rhi.tempCommandList->Reset(rhi.tempCommandAllocator, NULL));
-		rhi.tempCommandListOpen = true;
-	}
-
 	static void WaitForSwapChain()
 	{
 		if(rhi.frameLatencyWaitableObject != NULL && rhi.frameLatencyWaitNeeded)
@@ -2330,7 +2357,7 @@ namespace RHI
 		}
 	}
 
-	static uint32_t CreateSRV(ID3D12Resource* resource, D3D12_SHADER_RESOURCE_VIEW_DESC& desc)
+	static uint32_t CreateSRV(ID3D12Resource* resource, D3D12_SHADER_RESOURCE_VIEW_DESC& desc, bool slotAtIndex0)
 	{
 		Q_assert(resource);
 
@@ -2344,8 +2371,13 @@ namespace RHI
 			return rhi.descHeapGeneric.CreateSRV(resource, desc);
 		}
 
+		if(desc.ViewDimension == D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE)
+		{
+			resource = NULL;
+		}
+
 		DynamicResources& dr = rhi.dynamicResources;
-		const uint32_t index = dr.srvIndex.Allocate();
+		const uint32_t index = dr.srvIndex.Allocate(slotAtIndex0);
 		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		rhi.device->CreateShaderResourceView(resource, &desc, handle);
@@ -2435,7 +2467,16 @@ namespace RHI
 				srv.Buffer.StructureByteStride = 0;
 				srv.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
 			}
-			srvIndex = CreateSRV(resource, srv);
+			srvIndex = CreateSRV(resource, srv, rhiDesc.useSrvIndex0);
+		}
+		else if(rhiDesc.initialState & ResourceStates::RaytracingASBit)
+		{
+			D3D12_SHADER_RESOURCE_VIEW_DESC srv = {};
+			srv.ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE;
+			srv.Format = DXGI_FORMAT_UNKNOWN;
+			srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+			srv.RaytracingAccelerationStructure.Location = buffer.gpuAddress;
+			srvIndex = CreateSRV(resource, srv, false);
 		}
 
 		uint32_t cbvIndex = InvalidDescriptorIndex;
@@ -2495,7 +2536,7 @@ namespace RHI
 			{
 				srv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; // @TODO:
 			}
-			texture.srvIndex = CreateSRV(resource, srv);
+			texture.srvIndex = CreateSRV(resource, srv, false);
 		}
 		else
 		{
@@ -2754,6 +2795,47 @@ namespace RHI
 		{
 			rhi.commandList->ResourceBarrier(barrierCount, barriers);
 		}
+	}
+
+	static void EnsureBufferIsThisLarge(HBuffer& hbuffer, const char* name, ResourceStates::Flags state, uint32_t byteCount)
+	{
+		uint32_t oldByteCount = 0;
+		if(!IsNullHandle(hbuffer))
+		{
+			const Buffer& buffer = rhi.buffers.Get(hbuffer);
+			if(buffer.desc.byteCount >= byteCount)
+			{
+				return;
+			}
+
+			oldByteCount = buffer.desc.byteCount;
+		}
+
+		byteCount = max(byteCount, 2 * oldByteCount);
+		DestroyBufferDelayed(hbuffer);
+		BufferDesc desc(name, byteCount, state);
+		desc.shortLifeTime = true;
+		hbuffer = CreateBuffer(desc);
+	}
+
+	static void UpdateGPUIndexRangeAndHelp()
+	{
+		Cvar_SetRange(r_gpuIndex->name, r_gpuIndex->type, "0", va("%d", rhi.gpuCount));
+
+		char values[256];
+		StringList stringList;
+		stringList.Init(values, sizeof(values));
+		stringList.Append("0");
+		stringList.Append("Default GPU");
+		stringList.Append("");
+		for(uint32_t i = 0; i < rhi.gpuCount; ++i)
+		{
+			stringList.Append(va("%d", (int)i + 1));
+			stringList.Append(rhi.gpus[i].name);
+			stringList.Append("");
+		}
+		stringList.Terminate();
+		Cvar_SetMenuData(r_gpuIndex->name, CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "GPU selection", "Choose the GPU to use", "", values);
 	}
 
 	static void DrawResourceUsage()
@@ -3057,6 +3139,9 @@ namespace RHI
 
 		if(rhi.device != NULL)
 		{
+			rhi.raytracingScratchBuffer = RHI_MAKE_NULL_HANDLE();
+			rhi.raytracingInstanceBuffer = RHI_MAKE_NULL_HANDLE();
+
 			DXGI_SWAP_CHAIN_DESC desc;
 			D3D(rhi.swapChain->GetDesc(&desc));
 
@@ -3140,6 +3225,8 @@ namespace RHI
 			rhi.vsync = vsync;
 
 			UpdateDynamicResources();
+
+			UpdateGPUIndexRangeAndHelp();
 
 			return false;
 		}
@@ -3228,24 +3315,7 @@ namespace RHI
 			ri.Printf(PRINT_ALL, "Selected graphics adapter: %s\n", adapterNamePtr);
 			Q_strncpyz(rhi.adapterName, adapterNamePtr, sizeof(rhi.adapterName));
 		}
-		{
-			Cvar_SetRange(r_gpuIndex->name, r_gpuIndex->type, "0", va("%d", rhi.gpuCount));
-
-			char values[256];
-			StringList stringList;
-			stringList.Init(values, sizeof(values));
-			stringList.Append("0");
-			stringList.Append("Default GPU");
-			stringList.Append("");
-			for(uint32_t i = 0; i < rhi.gpuCount; ++i)
-			{
-				stringList.Append(va("%d", (int)i + 1));
-				stringList.Append(rhi.gpus[i].name);
-				stringList.Append("");
-			}
-			stringList.Terminate();
-			Cvar_SetMenuData(r_gpuIndex->name, CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "GPU selection", "Choose the GPU to use", "", values);
-		}
+		UpdateGPUIndexRangeAndHelp();
 
 		D3D(D3D12CreateDevice(rhi.adapter, FeatureLevel, IID_PPV_ARGS(&rhi.device)));
 
@@ -3267,6 +3337,18 @@ namespace RHI
 				if(shaderModel.HighestShaderModel < D3D_SHADER_MODEL_6_6)
 				{
 					ri.Error(ERR_FATAL, "The CRP requires Shader Model 6.6 capable hardware\n");
+				}
+			}
+		}
+
+		if(initDesc.inlineRaytracing)
+		{
+			D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5 = {};
+			if(SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))))
+			{
+				if(options5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1)
+				{
+					ri.Error(ERR_FATAL, "The CRP requires DXR 1.1 capable hardware\n");
 				}
 			}
 		}
@@ -3668,6 +3750,8 @@ namespace RHI
 		}
 		rhi.frameBegun = true;
 
+		rhi.beginFrameCounter++;
+
 		rhi.beforeRenderingUS = Sys_Microseconds();
 
 		WaitForSwapChain();
@@ -3723,6 +3807,19 @@ namespace RHI
 		Barrier(rhi.texturesToTransition.count, textureBarriers, rhi.buffersToTransition.count, bufferBarriers);
 		rhi.texturesToTransition.Clear();
 		rhi.buffersToTransition.Clear();
+
+		for(uint32_t b = 0; b < rhi.buffersToDelete.count; )
+		{
+			if(rhi.buffersToDelete[b].beginFrameCounter >= rhi.beginFrameCounter)
+			{
+				DestroyBuffer(rhi.buffersToDelete[b].buffer);
+				rhi.buffersToDelete.Remove(b);
+			}
+			else
+			{
+				b++;
+			}
+		}
 
 		CmdInsertDebugLabel("RHI::BeginFrame", 0.8f, 0.8f, 0.8f);
 	}
@@ -3814,12 +3911,22 @@ namespace RHI
 		{
 			desc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 		}
+		if(rhiDesc.initialState & ResourceStates::RaytracingASBit)
+		{
+			// @NOTE: don't use D3D12_RESOURCE_FLAG_RAYTRACING_ACCELERATION_STRUCTURE
+			// it's reserved for future use and isn't the right one to use
+			desc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+		}
 
 		bool transitionNeeded = false;
 		D3D12_RESOURCE_STATES resourceState = D3D12_RESOURCE_STATE_COMMON;
 		D3D12MA::ALLOCATION_DESC allocDesc = { 0 };
 		allocDesc.HeapType = D3D12_HEAP_TYPE_DEFAULT;
-		if(rhiDesc.memoryUsage == MemoryUsage::CPU || rhiDesc.memoryUsage == MemoryUsage::Upload)
+		if(rhiDesc.initialState == ResourceStates::RaytracingASBit)
+		{
+			resourceState = D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE;
+		}
+		else if(rhiDesc.memoryUsage == MemoryUsage::CPU || rhiDesc.memoryUsage == MemoryUsage::Upload)
 		{
 			allocDesc.HeapType = D3D12_HEAP_TYPE_UPLOAD;
 			resourceState = D3D12_RESOURCE_STATE_GENERIC_READ; // mandated
@@ -3895,6 +4002,19 @@ namespace RHI
 		COM_RELEASE(buffer.buffer);
 		COM_RELEASE(buffer.allocation);
 		rhi.buffers.Remove(handle);
+	}
+
+	void DestroyBufferDelayed(HBuffer buffer)
+	{
+		if(IsNullHandle(buffer))
+		{
+			return;
+		}
+
+		BufferToDelete b = {};
+		b.beginFrameCounter = rhi.beginFrameCounter + 2;
+		b.buffer = buffer;
+		rhi.buffersToDelete.Add(b);
 	}
 
 	uint8_t* MapBuffer(HBuffer handle)
@@ -4509,7 +4629,7 @@ namespace RHI
 		desc.RasterizerState.DepthBias = rhiDesc.rasterizer.polygonOffset ? 1 : 0;
 		desc.RasterizerState.DepthBiasClamp = 0.0f;
 		desc.RasterizerState.SlopeScaledDepthBias = rhiDesc.rasterizer.polygonOffset ? 1.0f : 0.0f;
-		desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+		desc.RasterizerState.FillMode = rhiDesc.rasterizer.wireFrame ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
 		desc.RasterizerState.ForcedSampleCount = 0;
 		desc.RasterizerState.MultisampleEnable = FALSE;
 		desc.RasterizerState.DepthClipEnable = rhiDesc.rasterizer.clampDepth ? FALSE : TRUE;
@@ -5138,6 +5258,17 @@ namespace RHI
 		rhi.commandList->CopyBufferRegion(dst.buffer, 0, src.buffer, 0, byteCount);
 	}
 
+	void CmdCopyBuffer(HBuffer dest, uint32_t destOffset, HBuffer source, uint32_t sourceOffset, uint32_t byteCount)
+	{
+		Q_assert(CanWriteCommands());
+
+		const Buffer& dst = rhi.buffers.Get(dest);
+		const Buffer& src = rhi.buffers.Get(source);
+		Q_assert(destOffset + byteCount <= dst.desc.byteCount);
+		Q_assert(sourceOffset + byteCount <= src.desc.byteCount);
+		rhi.commandList->CopyBufferRegion(dst.buffer, destOffset, src.buffer, sourceOffset, byteCount);
+	}
+
 	void CmdSetShadingRate(ShadingRate::Id shadingRate)
 	{
 		Q_assert(CanWriteCommands());
@@ -5223,6 +5354,18 @@ namespace RHI
 		rhi.tempFenceValue++;
 		rhi.tempFence.Signal(queue, rhi.tempFenceValue);
 		rhi.tempCommandListOpen = false;
+	}
+
+	void WaitForTempCommandList()
+	{
+		rhi.tempFence.WaitOnCPU(rhi.tempFenceValue);
+		if(rhi.tempCommandListOpen)
+		{
+			rhi.tempCommandList->Close();
+		}
+		D3D(rhi.tempCommandAllocator->Reset());
+		D3D(rhi.tempCommandList->Reset(rhi.tempCommandAllocator, NULL));
+		rhi.tempCommandListOpen = true;
 	}
 
 	void BeginTextureReadback(MappedTexture& mappedTexture, HTexture htexture)
@@ -5362,6 +5505,160 @@ namespace RHI
 		{
 			ri.Printf(PRINT_ALL, "%s%d^7. %s\n", S_COLOR_VAL, (int)i + 1, rhi.gpus[i].name);
 		}
+	}
+
+	void CmdCreateBLAS(HBuffer* blasBuffer, const BLASDesc& rhiDesc)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(rhi.commandList == rhi.tempCommandList);
+		Q_assert(rhi.tempCommandListOpen);
+		Q_assert(blasBuffer);
+		Q_assert(!IsNullHandle(rhiDesc.vertexBuffer));
+		Q_assert(!IsNullHandle(rhiDesc.indexBuffer));
+		Q_assert(rhiDesc.meshCount > 0);
+		Q_assert(rhiDesc.meshes);
+
+		const D3D12_GPU_VIRTUAL_ADDRESS baseVertexAddress = rhi.buffers.Get(rhiDesc.vertexBuffer).gpuAddress;
+		const D3D12_GPU_VIRTUAL_ADDRESS baseIndexAddress = rhi.buffers.Get(rhiDesc.indexBuffer).gpuAddress;
+
+		D3D12_RAYTRACING_GEOMETRY_DESC* const geos =
+			(D3D12_RAYTRACING_GEOMETRY_DESC*)calloc(rhiDesc.meshCount, sizeof(D3D12_RAYTRACING_GEOMETRY_DESC));
+		if(geos == NULL)
+		{
+			ri.Error(ERR_FATAL, "Failed to allocate %d D3D12_RAYTRACING_GEOMETRY_DESC instances\n", (int)rhiDesc.meshCount);
+		}
+
+		for(uint32_t i = 0; i < rhiDesc.meshCount; ++i)
+		{
+			const BLASMeshDesc& mesh = rhiDesc.meshes[i];
+			D3D12_RAYTRACING_GEOMETRY_DESC& geoDesc = geos[i];
+			geoDesc.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
+			geoDesc.Flags = mesh.isFullyOpaque ?
+				D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE :
+				D3D12_RAYTRACING_GEOMETRY_FLAG_NONE;
+			geoDesc.Triangles.IndexFormat = DXGI_FORMAT_R32_UINT;
+			geoDesc.Triangles.IndexCount = mesh.indexCount;
+			geoDesc.Triangles.IndexBuffer = baseIndexAddress + mesh.firstIndex * sizeof(uint32_t);
+			geoDesc.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
+			geoDesc.Triangles.VertexCount = mesh.vertexCount;
+			geoDesc.Triangles.VertexBuffer.StartAddress = baseVertexAddress + mesh.firstVertex * sizeof(vec3_t);
+			geoDesc.Triangles.VertexBuffer.StrideInBytes = sizeof(vec3_t);
+			geoDesc.Triangles.Transform3x4 = NULL;
+		}
+
+		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs = {};
+		inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL;
+		inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_NONE;
+		inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+		inputs.NumDescs = rhiDesc.meshCount;
+		inputs.pGeometryDescs = geos;
+		
+		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info = {};
+		rhi.device->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
+		if(info.ResultDataMaxSizeInBytes >= UINT64(4ull << 30ull) ||
+			info.ScratchDataSizeInBytes >= UINT64(4ull << 30ull))
+		{
+			ri.Error(ERR_FATAL, "Attempted to create a BLAS larger than 4 GB!\n");
+		}
+
+		EnsureBufferIsThisLarge(rhi.raytracingScratchBuffer, "RTAS scratch",
+			ResourceStates::UnorderedAccessBit, (uint32_t)info.ScratchDataSizeInBytes);
+		EnsureBufferIsThisLarge(*blasBuffer, rhiDesc.name,
+			ResourceStates::RaytracingASBit, (uint32_t)info.ResultDataMaxSizeInBytes);
+
+		// dest + src: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT
+		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC rtasDesc = {};
+		rtasDesc.SourceAccelerationStructureData = 0;
+		rtasDesc.DestAccelerationStructureData = rhi.buffers.Get(*blasBuffer).gpuAddress;
+		rtasDesc.ScratchAccelerationStructureData = rhi.buffers.Get(rhi.raytracingScratchBuffer).gpuAddress;
+		rtasDesc.Inputs = inputs;
+		rhi.commandList->BuildRaytracingAccelerationStructure(&rtasDesc, 0, NULL);
+
+		free(geos);
+
+		CmdBeginBarrier();
+		CmdBufferBarrier(*blasBuffer, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
+	}
+
+	void CmdCreateTLAS(HBuffer* tlasBuffer, const TLASDesc& rhiDesc)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(rhi.commandList == rhi.tempCommandList);
+		Q_assert(rhi.tempCommandListOpen);
+		Q_assert(tlasBuffer != NULL);
+		Q_assert(rhiDesc.instances);
+		Q_assert(rhiDesc.instanceCount > 0);
+
+		EnsureBufferIsThisLarge(rhi.raytracingInstanceBuffer, "RT TLAS instance",
+			ResourceStates::Common, rhiDesc.instanceCount * sizeof(D3D12_RAYTRACING_INSTANCE_DESC));
+
+		D3D12_RAYTRACING_INSTANCE_DESC* const instanceDescs =
+			(D3D12_RAYTRACING_INSTANCE_DESC*)BeginBufferUpload(rhi.raytracingInstanceBuffer);
+		for(uint32_t i = 0; i < rhiDesc.instanceCount; ++i)
+		{
+			const TLASInstanceDesc& rhiInstDesc = rhiDesc.instances[i];
+			D3D12_RAYTRACING_INSTANCE_DESC instDesc = {};
+			instDesc.AccelerationStructure = rhi.buffers.Get(rhiInstDesc.blasBuffer).gpuAddress;
+			switch(rhiInstDesc.cullMode)
+			{
+				case CT_FRONT_SIDED: instDesc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_FRONT_COUNTERCLOCKWISE; break;
+				case CT_BACK_SIDED: instDesc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_NONE; break;
+				default: instDesc.Flags = D3D12_RAYTRACING_INSTANCE_FLAG_TRIANGLE_CULL_DISABLE; break;
+			}
+			instDesc.InstanceContributionToHitGroupIndex = 0; // @TODO: do we care for this?
+			instDesc.InstanceID = rhiInstDesc.instanceId;
+			instDesc.InstanceMask = rhiInstDesc.instanceMask;
+			instDesc.Transform[0][0] = rhiInstDesc.transform[0]; // @TODO: confirm order
+			instDesc.Transform[1][0] = rhiInstDesc.transform[1];
+			instDesc.Transform[2][0] = rhiInstDesc.transform[2];
+			instDesc.Transform[0][1] = rhiInstDesc.transform[3];
+			instDesc.Transform[1][1] = rhiInstDesc.transform[4];
+			instDesc.Transform[2][1] = rhiInstDesc.transform[5];
+			instDesc.Transform[0][2] = rhiInstDesc.transform[6];
+			instDesc.Transform[1][2] = rhiInstDesc.transform[7];
+			instDesc.Transform[2][2] = rhiInstDesc.transform[8];
+			instDesc.Transform[0][3] = rhiInstDesc.translation[0];
+			instDesc.Transform[1][3] = rhiInstDesc.translation[1];
+			instDesc.Transform[2][3] = rhiInstDesc.translation[2];
+			memcpy(&instanceDescs[i], &instDesc, sizeof(D3D12_RAYTRACING_INSTANCE_DESC));
+		}
+		EndBufferUpload(rhi.raytracingInstanceBuffer);
+
+		// GPU wait for the copy queue to be done executing on the GPU
+		rhi.upload.WaitToStartDrawing(rhi.computeCommandQueue);
+
+		// InstanceDescs: D3D12_RAYTRACING_INSTANCE_DESC_BYTE_ALIGNMENT
+		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs = {};
+		inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+		inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_NONE;
+		inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+		inputs.NumDescs = rhiDesc.instanceCount;
+		inputs.InstanceDescs = rhi.buffers.Get(rhi.raytracingInstanceBuffer).gpuAddress;
+
+		D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info = {};
+		rhi.device->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
+		if(info.ResultDataMaxSizeInBytes >= UINT64(4ull << 30ull) ||
+			info.ScratchDataSizeInBytes >= UINT64(4ull << 30ull))
+		{
+			ri.Error(ERR_FATAL, "Attempted to create a BLAS larger than 4 GB!\n");
+		}
+
+		EnsureBufferIsThisLarge(rhi.raytracingScratchBuffer, "RTAS scratch",
+			ResourceStates::UnorderedAccessBit, (uint32_t)info.ScratchDataSizeInBytes);
+		EnsureBufferIsThisLarge(*tlasBuffer, "RT TLAS",
+			ResourceStates::RaytracingASBit, (uint32_t)info.ResultDataMaxSizeInBytes);
+
+		// dest + src: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BYTE_ALIGNMENT
+		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC rtasDesc = {};
+		rtasDesc.DestAccelerationStructureData = rhi.buffers.Get(*tlasBuffer).gpuAddress;
+		rtasDesc.ScratchAccelerationStructureData = rhi.buffers.Get(rhi.raytracingScratchBuffer).gpuAddress;
+		rtasDesc.Inputs = inputs;
+		rhi.commandList->BuildRaytracingAccelerationStructure(&rtasDesc, 0, NULL);
+
+		CmdBeginBarrier();
+		CmdBufferBarrier(*tlasBuffer, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
 	}
 }
 

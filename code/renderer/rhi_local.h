@@ -91,6 +91,7 @@ namespace RHI
 			DepthWriteBit = RHI_BIT(10),
 			UnorderedAccessBit = RHI_BIT(11),
 			PresentBit = RHI_BIT(12),
+			RaytracingASBit = RHI_BIT(13),
 			ShaderAccessBits = VertexShaderAccessBit | PixelShaderAccessBit | ComputeShaderAccessBit,
 			DepthAccessBits = DepthReadBit | DepthWriteBit
 		};
@@ -164,6 +165,7 @@ namespace RHI
 			RGBA32_UNorm,
 			RGBA64_UNorm,
 			RGBA64_Float,
+			RGBA128_Float,
 			Depth32_Float,
 			RG16_UNorm,
 			R8_UNorm,
@@ -422,6 +424,7 @@ namespace RHI
 			cullType_t cullMode = CT_FRONT_SIDED;
 			bool polygonOffset = false;
 			bool clampDepth = false;
+			bool wireFrame = false;
 		}
 		rasterizer;
 		struct RenderTarget
@@ -467,10 +470,13 @@ namespace RHI
 		BufferDesc(const char* name_, uint32_t byteCount_, ResourceStates::Flags initialState_)
 		{
 			name = name_;
+			shortLifeTime = false;
 			byteCount = byteCount_;
 			initialState = initialState_;
 			memoryUsage = MemoryUsage::GPU;
 			committedResource = false;
+			structureByteCount = 0;
+			useSrvIndex0 = false;
 		}
 
 		const char* name = NULL;
@@ -480,6 +486,7 @@ namespace RHI
 		MemoryUsage::Id memoryUsage = MemoryUsage::GPU;
 		bool committedResource = false;
 		uint32_t structureByteCount = 0; // > 0 means structured buffer, == 0 means byte address buffer
+		bool useSrvIndex0 = false;
 	};
 
 	struct TextureDesc
@@ -671,12 +678,49 @@ namespace RHI
 		const ShaderMacro* macros = NULL;
 	};
 
+	struct BLASMeshDesc
+	{
+		uint32_t firstVertex;
+		uint32_t vertexCount;
+		uint32_t firstIndex;
+		uint32_t indexCount;
+		bool isFullyOpaque; // alpha testing the first stage doesn't count as opaque here
+	};
+
+	struct BLASDesc
+	{
+		const char* name;
+		HBuffer vertexBuffer; // GPU resident, 3x float32, no padding, released by the RHI
+		HBuffer indexBuffer; // GPU resident, 1x uint32, released by the RHI
+		const BLASMeshDesc* meshes;
+		uint32_t meshCount;
+	};
+
+	struct TLASInstanceDesc
+	{
+		HBuffer blasBuffer;
+		float transform[9]; // scale + rotation
+		float translation[3];
+		cullType_t cullMode;
+		uint32_t instanceId;
+		uint8_t instanceMask;
+	};
+
+	struct TLASDesc
+	{
+		const TLASInstanceDesc* instances;
+		uint32_t instanceCount;
+	};
+
 	struct InitDesc
 	{
 		// HLSL 6.6 Dynamic Resources
 		// - all shader resources are exclusively used through ResourceDescriptorHeap and SamplerDescriptorHeap
 		// - all root signature and descriptor table functions are disabled
 		bool directDescriptorHeapIndexing = false;
+
+		// shut down if DXR 1.1 isn't available
+		bool inlineRaytracing = false;
 	};
 
 	bool Init(const InitDesc& desc); // true when a full init happened (the device was created)
@@ -690,6 +734,7 @@ namespace RHI
 
 	HBuffer CreateBuffer(const BufferDesc& desc);
 	void DestroyBuffer(HBuffer buffer);
+	void DestroyBufferDelayed(HBuffer buffer);
 	uint8_t* MapBuffer(HBuffer buffer);
 	void UnmapBuffer(HBuffer buffer);
 
@@ -742,7 +787,10 @@ namespace RHI
 	void CmdEndDebugLabel();
 	void CmdSetStencilReference(uint8_t stencilRef);
 	void CmdCopyBuffer(HBuffer dest, HBuffer source);
+	void CmdCopyBuffer(HBuffer dest, uint32_t destOffset, HBuffer source, uint32_t sourceOffset, uint32_t byteCount);
 	void CmdSetShadingRate(ShadingRate::Id shadingRate);
+	void CmdCreateBLAS(HBuffer* blasBuffer, const BLASDesc& desc);
+	void CmdCreateTLAS(HBuffer* tlasBuffer, const TLASDesc& desc);
 
 	// only available when dynamic resources are enabled
 	uint32_t GetTextureIndexSRV(HTexture texture);
@@ -766,6 +814,7 @@ namespace RHI
 	// the temporary command list is guaranteed to be done executing before the next BeginFrame call ends
 	void BeginTempCommandList();
 	void EndTempCommandList();
+	void WaitForTempCommandList();
 
 	void BeginTextureReadback(MappedTexture& mappedTexture, HTexture texture);
 	void EndTextureReadback();

@@ -595,8 +595,7 @@ static float LodErrorForVolume( vec3_t local, float radius ) {
 		return 0;
 	}
 
-	if ( !tr.worldMapLoaded ) {
-		// if we tessellate during map load, it's for static geometry pre-processing
+	if ( tr.forceHighestLod ) {
 		// we want a high level of detail, so consider the distance d to be 1
 		return r_lodCurveError->value;
 	}
@@ -846,6 +845,25 @@ static void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( const void* ) = {
 };
 
 
+static float Angle( const vec3_t a, const vec3_t b )
+{
+	return acosf( DotProduct( a, b ) );
+}
+
+
+// angle between (a - base) and (b - base)
+static float Angle( const vec3_t a, const vec3_t b, const vec3_t base )
+{
+	vec3_t u, v;
+	VectorSubtract( a, base, u );
+	VectorSubtract( b, base, v );
+	VectorNormalize( u );
+	VectorNormalize( v );
+
+	return Angle( u, v );
+}
+
+
 void R_TessellateSurface( const surfaceType_t* surfType )
 {
 	rb_surfaceTable[ *surfType ]( surfType );
@@ -947,4 +965,70 @@ static void (*rb_surfaceSizeTable[SF_NUM_SURFACE_TYPES])( int*, int*, const void
 void R_ComputeTessellatedSize( int* numVertexes, int* numIndexes, const surfaceType_t* surfType )
 {
 	rb_surfaceSizeTable[ *surfType ]( numVertexes, numIndexes, surfType );
+}
+
+
+void R_SmoothNormals( float* normalsFlt, int normalStride, const int* indexes,
+	const float* positionsFlt, int positionStride, int numVertexes, int numIndexes )
+{
+#define PositionAt(v) ( (const float*)((const byte*)positionsFlt + v * positionStride) )
+#define NormalAt(v)   ( (float*)((byte*)normalsFlt + v * normalStride) )
+
+	static vec3_t normalAccum[SHADER_MAX_VERTEXES];
+	Q_assert( numVertexes <= SHADER_MAX_VERTEXES );
+	numVertexes = min( numVertexes, SHADER_MAX_VERTEXES );
+
+	if ( r_normalSmoothing->integer == 0 ||
+		numVertexes == 0 ||
+		numIndexes == 0 ) {
+		return;
+	}
+
+	Com_Memset( normalAccum, 0, numVertexes * sizeof( normalAccum[0] ) );
+
+	const qbool weightNormalByArea = r_normalAreaWeight->integer != 0;
+	for ( int i = 0; i < numIndexes; i += 3 ) {
+		const int v0 = indexes[i + 0];
+		const int v1 = indexes[i + 1];
+		const int v2 = indexes[i + 2];
+		const float* const p0 = PositionAt(v0);
+		const float* const p1 = PositionAt(v1);
+		const float* const p2 = PositionAt(v2);
+		float* const n0 = normalAccum[v0];
+		float* const n1 = normalAccum[v1];
+		float* const n2 = normalAccum[v2];
+
+		// n = (p1 - p0) X (p2 - p0)
+		vec3_t p1p0, p2p0, n;
+		VectorSubtract( p1, p0, p1p0 );
+		VectorSubtract( p2, p0, p2p0 );
+		CrossProduct( p1p0, p2p0, n );
+
+		if ( DotProduct( n, NormalAt(v0) ) < 0.0f ) {
+			VectorNegate( n, n );
+		}
+
+		if ( !weightNormalByArea ) {
+			VectorNormalize( n );
+		}
+
+		const float a0 = Angle( p1, p2, p0 );
+		const float a1 = Angle( p2, p0, p1 );
+		const float a2 = Angle( p0, p1, p2 );
+
+		VectorMA( n0, a0, n, n0 );
+		VectorMA( n1, a1, n, n1 );
+		VectorMA( n2, a2, n, n2 );
+	}
+
+	for ( int v = 0; v < numVertexes; v++ ) {
+		float* const n = NormalAt(v);
+		float* const accum = normalAccum[v];
+
+		VectorNormalize( accum );
+		VectorCopy( accum, n );
+	}
+
+#undef PositionAt
+#undef NormalAt
 }

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,20 +18,48 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// shared world surface rendering functions
+// wireframe normals for debugging
 
 
-#pragma once
+#include "common.hlsli"
+#include "scene_view.h.hlsli"
 
 
-bool FailsAlphaTest(float alpha, uint alphaTest)
+cbuffer RootConstants
 {
-	if(alphaTest == ATEST_GT_0)
-		return alpha == 0.0;
-	else if(alphaTest == ATEST_LT_HALF)
-		return alpha >= 0.5;
-	else if(alphaTest == ATEST_GE_HALF)
-		return alpha < 0.5;
-	else // ATEST_NONE
-		return false;
+	matrix modelViewMatrix;
+};
+
+struct VIn
+{
+	float3 position : POSITION;
+	float4 color : COLOR0;
+};
+
+struct VOut
+{
+	float4 position : SV_Position;
+	float4 color : COLOR0;
+	float clipDist : SV_ClipDistance0;
+};
+
+VOut vs(VIn input)
+{
+	SceneView scene = GetSceneView();
+	float4 positionVS = mul(modelViewMatrix, float4(input.position.xyz, 1));
+
+	VOut output;
+	output.position = mul(scene.projectionMatrix, positionVS);
+	output.clipDist = dot(positionVS, scene.clipPlane);
+	output.color = input.color;
+
+	return output;
+}
+
+[earlydepthstencil]
+float4 ps(VOut input) : SV_Target
+{
+	float4 result = float4(input.color.rgb, 1);
+
+	return result;
 }

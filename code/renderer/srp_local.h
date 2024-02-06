@@ -433,3 +433,12 @@ inline bool IsDepthFadeEnabled(const shader_t& shader)
 		shader.dfType > DFT_NONE &&
 		shader.dfType < DFT_TBD;
 }
+
+inline bool IsViewportFullscreen(const viewParms_t& vp)
+{
+	return
+		vp.viewportX == 0 &&
+		vp.viewportY == 0 &&
+		vp.viewportWidth == glConfig.vidWidth &&
+		vp.viewportHeight == glConfig.vidHeight;
+}

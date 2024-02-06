@@ -149,7 +149,7 @@ float smoothstep01(float x)
 
 float2 OctWrap(float2 v)
 {
-	return (1.0 - abs(v.yx)) * (v.xy >= 0.0 ? 1.0 : -1.0);
+	return (1.0 - abs(v.yx)) * select(v.xy >= 0.0, 1.0, -1.0);
 }
 
 float2 OctEncode(float3 n)
@@ -166,12 +166,12 @@ float3 OctDecode(float2 f)
 	f = f * 2.0 - 1.0;
 	float3 n = float3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
 	float t = saturate(-n.z);
-	n.xy += n.xy >= 0.0 ? -t : t;
+	n.xy += select(n.xy >= 0.0, -t, t);
 
 	return normalize(n);
 }
 
-float3 GetPositionFromDepth(float2 tc01, float depthZW, float4x4 invMatrix)
+float3 GetPositionFromDepth(float2 tc01, float depthZW, matrix invMatrix)
 {
 	float x = tc01.x * 2.0 - 1.0;
 	float y = (1.0 - tc01.y) * 2.0 - 1.0;
@@ -179,4 +179,140 @@ float3 GetPositionFromDepth(float2 tc01, float depthZW, float4x4 invMatrix)
 	float3 result = position.xyz / position.w;
 
 	return result;
+}
+
+float3 TransformNormal(float3 normal, matrix transform)
+{
+	return mul(transform, float4(normal, 0)).xyz;
+}
+
+float3 TransformPoint(float3 position, matrix transform)
+{
+	float4 result = mul(transform, float4(position, 1));
+	return result.xyz / result.w;
+}
+
+float3 RandomColorFromUInt(uint id)
+{
+	float r = frac(0.420 + 1.337 * id);
+	float g = frac(0.69 + 1.666 * id);
+	float b = frac(0.13 + 1.777 * id);
+
+	return float3(r, g, b);
+}
+
+float3 BiasPosition(float3 position, float3 normal)
+{
+	float3 result = position + sign(normal) * abs(position * 0.0000002);
+
+	return result;
+}
+
+// from Mauricio Vives, https://gist.github.com/pixnblox/5e64b0724c186313bc7b6ce096b08820
+// Projects the specified position (point) onto the plane with the specified origin and normal.
+float3 ProjectPointOnPlane(float3 position, float3 planeOrigin, float3 planeNormal)
+{
+	return position - dot(position - planeOrigin, planeNormal) * planeNormal;
+}
+
+// from Mauricio Vives, https://gist.github.com/pixnblox/5e64b0724c186313bc7b6ce096b08820
+// Computes the shading position of the specified geometric position and vertex positions and
+// normals. For a triangle with normals describing a convex surface, this point will be slightly
+// above the surface. For a concave surface, the geometry position is used directly.
+// NOTE: The difference between the shading position and geometry position is significant when
+// casting shadow rays. If the geometric position is used, a triangle may fully shadow itself when
+// it should be partly lit based on the shading normals; this is the "shadow terminator" problem.
+float3 GetShadingPosition(
+	float3 geomPosition, float3 shadingNormal,
+	float3 positions[3], float3 normals[3], float3 barycentrics)
+{
+	// Project the geometric position (inside the triangle) to the planes defined by the vertex
+	// positions and normals.
+	float3 p0 = ProjectPointOnPlane(geomPosition, positions[0], normals[0]);
+	float3 p1 = ProjectPointOnPlane(geomPosition, positions[1], normals[1]);
+	float3 p2 = ProjectPointOnPlane(geomPosition, positions[2], normals[2]);
+
+	// Interpolate the projected positions using the barycentric coordinates, which gives the
+	// shading position.
+	float3 shadingPosition = p0 * barycentrics.x + p1 * barycentrics.y + p2 * barycentrics.z;
+
+	// Return the shading position for a convex triangle, where the shading point is above the
+	// triangle based on the shading normal. Otherwise use the geometric position.
+	bool convex = dot(shadingPosition - geomPosition, shadingNormal) > 0.0;
+	float3 result = convex ? shadingPosition : BiasPosition(geomPosition, shadingNormal);
+
+	return result;
+}
+
+// based on "Hacking the Shadow Terminator" by Johannes Hanika in "Ray Tracing Gems II"
+float3 GetShadingPositionV2(float3 geomPosition, float3 positions[3], float3 normals[3], float3 barycentrics)
+{
+	float3 tmpu = geomPosition - positions[0];
+	float3 tmpv = geomPosition - positions[1];
+	float3 tmpw = geomPosition - positions[2];
+	float dotu = min(0.0, dot(tmpu, normals[0]));
+	float dotv = min(0.0, dot(tmpv, normals[1]));
+	float dotw = min(0.0, dot(tmpw, normals[2]));
+	tmpu -= dotu * normals[0];
+	tmpv -= dotv * normals[1];
+	tmpw -= dotw * normals[2];
+	float3 shadingPosition = geomPosition + 1.0 * (barycentrics.x * tmpu + barycentrics.y * tmpv + barycentrics.z * tmpw);
+
+	return shadingPosition;
+}
+
+template<typename T>
+T trilerp(T v0, T v1, T v2, float3 barycentrics)
+{
+	return
+		barycentrics.x * v0 +
+		barycentrics.y * v1 +
+		barycentrics.z * v2;
+}
+
+template<>
+float trilerp(float v0, float v1, float v2, float3 barycentrics)
+{
+	return dot(float3(v0, v1, v2), barycentrics);
+}
+
+// Interleaved Gradient Noise by Jorge Jimenez
+// from "Next Generation Post Processing in Call of Duty: Advanced Warfare"
+float InterleavedGradientNoise(float2 uv)
+{
+	float3 magic = float3(0.06711056, 0.00583715, 52.9829189);
+	return frac(magic.z * frac(dot(uv, magic.xy)));
+}
+
+template<typename T>
+bool IsValueInRange(T p, T min, T max)
+{
+	return all(p >= min) && all(p <= max);
+}
+
+template<typename T>
+uint2 GetTextureSize(Texture2D<T> texture0)
+{
+	uint2 size;
+	texture0.GetDimensions(size.x, size.y);
+
+	return size;
+}
+
+// by Sakib Saikia, https://sakibsaikia.github.io/graphics/2022/01/04/Nan-Checks-In-HLSL.html
+bool IsNan(float x)
+{
+	return (asuint(x) & 0x7FFFFFFFu) > 0x7F800000u;
+}
+
+bool isnan(float x)
+{
+	return IsNan(x);
+}
+
+// from "Using Blue Noise For Raytraced Soft Shadows" by Alan Wolfe in "Ray Tracing Gems II"
+// this turns the blue noise into a low discrepancy additive recurrence
+float AnimateBlueNoise(float blueNoise, uint frameIndex)
+{
+	return frac(blueNoise + float(frameIndex % 32) * 0.61803399);
 }

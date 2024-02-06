@@ -131,12 +131,15 @@
     <ClCompile Include="..\..\code\renderer\D3D12MemAlloc.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dof_accum.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dof_gather.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_dynamic_lights.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_fog.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_gbuffer_viz.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_raytracing.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
@@ -185,7 +188,16 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\accumdof_norm.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\add_light.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\blit.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\dl_denoising.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\dl_draw.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\fog_inside.hlsl">
@@ -216,6 +228,15 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_split.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_depth.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_normal.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_position.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\imgui.hlsl">
@@ -255,6 +276,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\ui.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\wireframe_normals.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\grp\depth_pre_pass.hlsl">
@@ -310,14 +334,16 @@
     <None Include="..\..\code\renderer\shaders\common\blend.hlsli" />
     <None Include="..\..\code\renderer\shaders\common\mip_gen.hlsli" />
     <None Include="..\..\code\renderer\shaders\common\state_bits.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\alpha_test.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\common.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\dof.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\fog.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\fullscreen.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli" />
-    <None Include="..\..\code\renderer\shaders\crp\world.h.hlsli" />
-    <None Include="..\..\code\renderer\shaders\crp\world.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\raytracing.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\scene_view.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\typedefs.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\fog.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\shared.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\smaa.hlsli" />

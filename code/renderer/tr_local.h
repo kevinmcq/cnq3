@@ -427,7 +427,8 @@ struct shader_t {
 
 	qbool isOpaque;					// no alpha blending, alpha test is OK if opaque
 	qbool isAlphaTestedOpaque;		// no alpha blending, first stage is alpha tested
-	qbool isDynamic;				// at least one vertex attribute must generated on the fly
+	qbool isDynamic;				// at least one vertex attribute must be generated on the fly
+	qbool hasLightmapStage;
 
 	pipeline_t pipelines[MAX_SHADER_STAGES];
 	int numPipelines;
@@ -436,6 +437,8 @@ struct shader_t {
 	int numTranspPipelines;
 
 	pipeline_t prepassPipeline;
+
+	int addLightPipeline;
 
 	shader_t* next;
 };
@@ -538,6 +541,9 @@ void R_ComputeTessellatedSize( int* numVertexes, int* numIndexes, const surfaceT
 // R_ComputeTessellatedSize is unused for now but might be of use a bit later
 // we can use it to compute the required size of the static geometry buffers in the GRP
 
+void R_SmoothNormals( float* normals, int normalStride, const int* indexes,
+	const float* positions, int positionStride, int numVertexes, int numIndexes );
+
 
 struct litSurf_t {
 	unsigned sort;						// bit combination for fast compares
@@ -556,6 +562,14 @@ struct dlight_t {
 	qbool	active;			// actually shines into the frustum rather than just pvs
 	litSurf_t* head;
 	litSurf_t* tail;
+};
+
+
+struct rtSurf_t {
+	const surfaceType_t* surface;
+	const shader_t* shader;
+	int entityNum;
+	qhandle_t model;
 };
 
 
@@ -682,6 +696,13 @@ BRUSH MODELS
 // in memory representation
 //
 
+enum raytracingSurfaceType_t {
+	RTST_NONE,
+	RTST_STATIC,
+	RTST_DYNAMIC,
+	RTST_COUNT
+};
+
 #define SIDE_FRONT	0
 #define SIDE_BACK	1
 #define SIDE_ON		2
@@ -695,6 +716,7 @@ struct msurface_t {
 	int staticGeoChunk;
 	int zppFirstIndex;
 	int zppIndexCount;
+	raytracingSurfaceType_t rtSurfType;
 
 	const surfaceType_t* data; // any of srf*_t
 };
@@ -908,6 +930,8 @@ typedef struct {
 	qbool			worldMapLoaded;
 	world_t*		world;
 
+	qbool			forceHighestLod;	// for curves and MD3 models alike
+
 	const byte*		externalVisData;	// from RE_SetWorldVisData, shared with CM_Load
 
 	image_t*		defaultImage;
@@ -982,7 +1006,12 @@ typedef struct {
 	qbool					shaderParseSaveState;
 	qbool					shaderParseFailed;
 	int						shaderParseNumWarnings;
-	
+
+	rtSurf_t	rtSurfs[MAX_DRAWSURFS];
+	int			numRTSurfs;
+	int			sceneCounterRT;
+	trRefdef_t	rtRefdef;
+
 } trGlobals_t;
 
 extern backEndState_t	backEnd;
@@ -1099,6 +1128,9 @@ extern	cvar_t	*r_debugSort;
 extern	cvar_t	*r_debugUI;
 extern	cvar_t	*r_debugInput;
 
+extern cvar_t	*r_normalSmoothing;
+extern cvar_t	*r_normalAreaWeight;
+
 
 void  R_NoiseInit();
 double R_NoiseGet4f( double x, double y, double z, double t );
@@ -1111,6 +1143,7 @@ void R_AddPolygonSurfaces();
 
 void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk = 0, int zppFirstIndex = 0, int zppIndexCount = 0, float radiusOverZ = 666.0f );
 void R_AddLitSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk );
+void R_AddRTSurf( const surfaceType_t* surface, const shader_t* shader );
 uint64_t R_ComposeSort( int entityNum, const shader_t* shader, int staticGeoChunk );
 void R_DecomposeSort( uint64_t sort, int* entityNum, const shader_t** shader );
 uint32_t R_ComposeLitSort( int entityNum, const shader_t* shader, int staticGeoChunk );
@@ -1664,6 +1697,7 @@ extern int					r_delayedScreenshotFrame;
 struct IRenderPipeline
 {
 	virtual void Init() = 0;
+	virtual void LoadResources() = 0;
 	virtual void ShutDown(bool fullShutDown) = 0;
 
 	virtual void ProcessWorld(world_t& world) = 0;

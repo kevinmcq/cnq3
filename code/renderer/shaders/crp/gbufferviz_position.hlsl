@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -18,13 +18,27 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// shared world rendering constants
+// decodes the per-axis differences between geometry and shading positions
 
 
-#pragma once
+#include "common.hlsli"
+#include "fullscreen.hlsli"
 
 
-#define ATEST_NONE    0
-#define ATEST_GT_0    1
-#define ATEST_LT_HALF 2
-#define ATEST_GE_HALF 3
+cbuffer RootConstants
+{
+	uint textureIndex;
+	uint coloredDelta;
+};
+
+float4 ps(VOut input) : SV_Target
+{
+	Texture2D positionTexture = ResourceDescriptorHeap[textureIndex];
+	uint3 tc = uint3(input.position.xy, 0);
+	float delta = positionTexture.Load(tc).w;
+	float4 unpacked = UnpackColor(asuint(delta));
+	float3 color = coloredDelta > 0 ? unpacked.rgb : unpacked.aaa;
+	float4 result = float4(color, 1);
+
+	return result;
+}

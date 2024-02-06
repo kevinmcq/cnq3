@@ -153,3 +153,73 @@ void GeoBuffers::DrawStage(uint32_t vertexCount, uint32_t indexCount)
 	stageVertexBuffers[StageBufferId::TexCoords].EndBatch(vertexCount);
 	stageVertexBuffers[StageBufferId::Color].EndBatch(vertexCount);
 }
+
+void GeoBuffers::DrawPositionOnly(uint32_t vertexCount, uint32_t indexCount)
+{
+	const HBuffer buffer = vertexBuffers[BaseBufferId::Position];
+	const uint32_t stride = vertexBufferStrides[BaseBufferId::Position];
+	const uint32_t byteOffset = 0;
+	CmdBindVertexBuffers(1, &buffer, &stride, &byteOffset);
+	CmdDrawIndexed(indexCount, indexBuffer.batchFirst, baseVertexBuffers[0].batchFirst);
+}
+
+void GeoBuffers::UploadAndDrawDebugNormals()
+{
+	if(!baseVertexBuffers[0].CanAdd(tess.numVertexes * 2) ||
+		!indexBuffer.CanAdd(tess.numVertexes * 3))
+	{
+		return;
+	}
+
+	const uint32_t posBatchOffset = baseVertexBuffers[BaseBufferId::Position].batchFirst + baseVertexBuffers[BaseBufferId::Position].batchCount;
+	float* positions = (float*)baseVertexBuffers[BaseBufferId::Position].mapped + 3 * posBatchOffset;
+	for(uint32_t v = 0; v < tess.numVertexes; v++)
+	{
+		vec3_t newPoint;
+		VectorMA(tess.xyz[v], 4.0f, tess.normal[v], newPoint);
+		*positions++ = tess.xyz[v][0];
+		*positions++ = tess.xyz[v][1];
+		*positions++ = tess.xyz[v][2];
+		*positions++ = newPoint[0];
+		*positions++ = newPoint[1];
+		*positions++ = newPoint[2];
+	}
+
+	const uint32_t colBatchOffset = stageVertexBuffers[StageBufferId::Color].batchFirst + stageVertexBuffers[StageBufferId::Color].batchCount;
+	uint8_t* const colBuffer = stageVertexBuffers[StageBufferId::Color].mapped;
+	uint32_t* col = (uint32_t*)colBuffer + colBatchOffset;
+	for(uint32_t v = 0; v < tess.numVertexes; v++)
+	{
+		*col++ = 0xFF0000FF;
+		*col++ = 0xFFFF7F00;
+	}
+
+	uint32_t* indices = indexBuffer.GetCurrentAddress();
+	for(uint32_t i = 0; i < tess.numVertexes; i++)
+	{
+		*indices++ = i * 2 + 0;
+		*indices++ = i * 2 + 0;
+		*indices++ = i * 2 + 1;
+	}
+
+	const uint32_t vertexOffset = stageVertexBuffers[0].batchFirst - baseVertexBuffers[0].batchFirst;
+	const uint32_t byteOffsets[2] = { 0, vertexOffset * sizeof(color4ub_t) };
+	HBuffer vb[2];
+	vb[0] = vertexBuffers[BaseBufferId::Position];
+	vb[1] = vertexBuffers[BaseBufferId::Count + StageBufferId::Color];
+	uint32_t strides[2];
+	strides[0] = vertexBufferStrides[BaseBufferId::Position];
+	strides[1] = vertexBufferStrides[BaseBufferId::Count + StageBufferId::Color];
+	CmdBindVertexBuffers(ARRAY_LEN(vb), vb, strides, byteOffsets);
+	CmdDrawIndexed(tess.numVertexes * 3, indexBuffer.batchFirst, baseVertexBuffers[0].batchFirst);
+
+	for(int b = 0; b < ARRAY_LEN(baseVertexBuffers); b++)
+	{
+		baseVertexBuffers[b].EndBatch(tess.numVertexes * 2);
+	}
+	for(int b = 0; b < ARRAY_LEN(stageVertexBuffers); b++)
+	{
+		stageVertexBuffers[b].EndBatch(tess.numVertexes * 2);
+	}
+	indexBuffer.EndBatch(tess.numVertexes * 3);
+}

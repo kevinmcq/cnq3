@@ -40,8 +40,6 @@ struct MagnifierRC
 };
 #pragma pack(pop)
 
-static bool s_magnifierActive = false;
-
 
 void Magnifier::Init()
 {
@@ -57,7 +55,7 @@ void Magnifier::Init()
 
 void Magnifier::Draw()
 {
-	if(r_debugUI->integer == 0 || !s_magnifierActive)
+	if(r_debugUI->integer == 0 || !magnifierActive)
 	{
 		return;
 	}
@@ -92,6 +90,6 @@ void Magnifier::Draw()
 
 void Magnifier::DrawGUI()
 {
-	ToggleBooleanWithShortcut(s_magnifierActive, ImGuiKey_M);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Magnifier", "Ctrl+M", &s_magnifierActive);
+	ToggleBooleanWithShortcut(magnifierActive, ImGuiKey_M);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Magnifier", "Ctrl+M", &magnifierActive);
 }

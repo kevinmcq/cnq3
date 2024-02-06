@@ -40,6 +40,12 @@ extern cvar_t* crp_accumDof_focusDist;
 extern cvar_t* crp_accumDof_radius;
 extern cvar_t* crp_accumDof_samples;
 extern cvar_t* crp_accumDof_preview;
+extern cvar_t* crp_drawNormals;
+extern cvar_t* crp_updateRTAS;
+extern cvar_t* crp_debug0;
+extern cvar_t* crp_debug1;
+extern cvar_t* crp_debug2;
+extern cvar_t* crp_debug3;
 
 struct DOFMethod
 {
@@ -71,8 +77,6 @@ using namespace RHI;
 struct WorldVertexRC
 {
 	float modelViewMatrix[16];
-	float projectionMatrix[16];
-	float clipPlane[4];
 };
 
 struct PSOCache
@@ -105,7 +109,6 @@ private:
 	PSOCache::Entry psoCacheEntries[128];
 	PSOCache psoCache;
 
-	float clipPlane[4];
 	bool batchOldDepthHack;
 	bool batchDepthHack;
 };
@@ -127,9 +130,10 @@ private:
 	PSOCache::Entry psoCacheEntries[128];
 	PSOCache psoCache;
 
-	float clipPlane[4];
 	bool batchOldDepthHack;
 	bool batchDepthHack;
+
+	HPipeline wireframeNormalsPipeline;
 };
 
 struct WorldTransp
@@ -146,7 +150,6 @@ private:
 	PSOCache::Entry psoCacheEntries[32];
 	PSOCache psoCache;
 
-	float clipPlane[4];
 	bool batchOldDepthHack;
 	bool batchDepthHack;
 };
@@ -246,6 +249,119 @@ struct Magnifier
 
 private:
 	HPipeline pipeline;
+	bool magnifierActive = false;
+};
+
+struct GBufferViz
+{
+	void Init();
+	void DrawGUI();
+
+private:
+	struct GBufferTexture
+	{
+		enum Id
+		{
+			Depth,
+			Normal,
+			Light,
+			ShadingPositionDelta,
+			Count
+		};
+	};
+
+	HPipeline linearizeDepthPipeline;
+	HPipeline decodeNormalsPipeline;
+	HPipeline decodeShadingPositionPipeline;
+	bool windowActive = false;
+	int textureIndex = 0;
+	bool coloredPositionDelta = false;
+};
+
+struct DynamicLights
+{
+	void Init();
+	void Draw();
+
+private:
+	HPipeline pipeline;
+	HPipeline denoisingPipeline;
+};
+
+struct Raytracing
+{
+	void Init();
+	void ProcessWorld(world_t& world);
+	void BeginFrame();
+	HBuffer GetTLAS() { return tlasBuffer; }
+	HBuffer GetInstanceBuffer() { return tlasInstanceBuffer; }
+
+private:
+	void TagMapSurfacesRecursively(mnode_t* node);
+
+	struct BLASBucket
+	{
+		enum Constants
+		{
+			Count = CT_COUNT
+		};
+	};
+
+	struct BLASBuildBuffers
+	{
+		HBuffer vertexBuffer;
+		HBuffer indexBuffer;
+		uint32_t vertexBufferByteCount;
+		uint32_t indexBufferByteCount;
+	};
+
+	struct BLASBuffers
+	{
+		HBuffer blasBuffer;
+		HBuffer vertexBuffer;
+		HBuffer indexBuffer;
+		HBuffer meshBuffer;
+		uint32_t vertexBufferByteCount;
+		uint32_t indexBufferByteCount;
+		uint32_t meshBufferByteCount;
+	};
+
+	struct Surface
+	{
+		const surfaceType_t* surface;
+		const shader_t* shader;
+		int entityNum;
+	};
+
+	struct ISurfaceList
+	{
+		virtual uint32_t GetSurfaceCount() = 0;
+		virtual bool GetSurface(Surface& surface, uint32_t index) = 0; // true when skipped
+	};
+
+	struct WorldSurfaceList : ISurfaceList
+	{
+		uint32_t GetSurfaceCount() override;
+		bool GetSurface(Surface& surface, uint32_t index) override;
+	};
+
+	struct DynamicSurfaceList : ISurfaceList
+	{
+		uint32_t GetSurfaceCount() override;
+		bool GetSurface(Surface& surface, uint32_t index) override;
+	};
+
+	void EnsureBuffersAreLargeEnough(BLASBuildBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount);
+	void EnsureBuffersAreLargeEnough(BLASBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount, uint32_t maxMeshCount);
+	void BuildBLASes(BLASBuffers* blasBuffers, struct BLASBuilder* blasBuilders, ISurfaceList* surfaceList);
+	
+	BLASBuildBuffers blasBuildBuffers[BLASBucket::Count] = {};
+	BLASBuffers staticBLASBuffers[BLASBucket::Count] = {};
+	BLASBuffers dynamicBLASBuffers[BLASBucket::Count] = {};
+	StaticUnorderedArray<TLASInstanceDesc, 2 * BLASBucket::Count> tlasInstanceDescs;
+	uint32_t staticTLASInstanceCount = 0;
+	HBuffer tlasBuffer = RHI_MAKE_NULL_HANDLE();
+	HBuffer tlasInstanceBuffer = RHI_MAKE_NULL_HANDLE();
 };
 
 struct BaseBufferId
@@ -279,6 +395,8 @@ struct GeoBuffers
 	void EndBaseBatch(uint32_t vertexCount);
 	bool CanAdd(uint32_t vertexCount, uint32_t indexCount, uint32_t stageCount);
 	void DrawStage(uint32_t vertexCount, uint32_t indexCount);
+	void DrawPositionOnly(uint32_t vertexCount, uint32_t indexCount);
+	void UploadAndDrawDebugNormals();
 
 	GeometryBuffer baseVertexBuffers[BaseBufferId::Count];
 	GeometryBuffer stageVertexBuffers[StageBufferId::Count];
@@ -290,6 +408,7 @@ struct GeoBuffers
 struct CRP : IRenderPipeline
 {
 	void Init() override;
+	void LoadResources() override;
 	void ShutDown(bool fullShutDown) override;
 
 	void ProcessWorld(world_t& world) override;
@@ -315,6 +434,7 @@ struct CRP : IRenderPipeline
 	void Blit(HTexture destination, HTexture source, const char* passName, bool hdr, const vec2_t tcScale, const vec2_t tcBias);
 	void BlitRenderTarget(HTexture destination, const char* passName);
 	void DrawSceneView(const drawSceneViewCommand_t& cmd);
+	void UploadSceneViewData();
 
 	HTexture GetReadRenderTarget();
 	HTexture GetWriteRenderTarget();
@@ -326,12 +446,16 @@ struct CRP : IRenderPipeline
 	HTexture depthTexture;
 	HTexture normalTexture;
 	HTexture motionVectorTexture;
+	HTexture noisyLightTexture;
+	HTexture lightTexture;
+	HTexture shadingPositionTexture;
 	HTexture renderTarget;
 	TextureFormat::Id renderTargetFormat;
 	HTexture renderTargets[2];
 	uint32_t renderTargetIndex; // the one to write to
 	HSampler samplers[BASE_SAMPLER_COUNT]; // all base samplers
 	uint32_t samplerIndices[BASE_SAMPLER_COUNT]; // descriptor heap indices
+	HTexture blueNoise2D;
 
 	// blit
 	HPipeline blitPipelineLDR;
@@ -339,6 +463,11 @@ struct CRP : IRenderPipeline
 
 	// world geometry
 	GeoBuffers dynBuffers[FrameCount]; // for rendering world surfaces
+
+	// scene view data
+	HBuffer sceneViewUploadBuffers[FrameCount];
+	HBuffer sceneViewBuffer; // this is the buffer that lives at ResourceDescriptorHeap[0]
+	uint32_t sceneViewIndex;
 
 	// for rendering transparent world surfaces
 	HTexture oitIndexTexture;
@@ -359,6 +488,9 @@ struct CRP : IRenderPipeline
 	AccumDepthOfField accumDof;
 	Fog fog;
 	Magnifier magnifier;
+	DynamicLights dynamicLights;
+	Raytracing raytracing;
+	GBufferViz gbufferViz;
 };
 
 extern CRP crp;

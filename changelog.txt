@@ -71,6 +71,10 @@ add: r_shadingRate <0 to 6> (default: 0) sets the variable-rate shading (VRS) mo
   prefer horizontal subsampling as many maps have textures with thin horizontal lines
   which become an aliased mess when vertically subsampled
 
+add: r_normalSmoothing <0|1> (default: 1) enables smooth vertex normal generation
+
+add: r_normalAreaWeight <0|1> (default: 1) enables area weighting for vertex normal generation
+
 add: Cinematic Rendering Pipeline CVars
   depth of field:
     crp_dof <0|1|2> (default: 1) selects the depth of field mode
@@ -99,6 +103,9 @@ add: Cinematic Rendering Pipeline CVars
       0 - disabled
       1 - 1/4 pixel count, 9 samples total
       2 - 1/16 pixel count, 25 samples total
+  miscellaneous:
+    crp_drawNormals <0|1> (default: 0) draws vertex normals as colorized wireframe lines
+    crp_updateRTAS <0|1> (default: 1) enables raytracing acceleration structure builds every frame
 
 fix: allocating enough memory for 4K screenshots and video captures
 
@@ -128,9 +135,10 @@ chg: reworked renderer with 2 new rendering pipelines
 
 chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCoverage, r_alphaToCoverageMipBoost
   removed r_d3d11_syncOffsets, r_d3d11_presentMode, r_gl3_geoStream, r_ignoreGLErrors, r_finish, r_khr_debug
-  removed r_verbose, r_customaspect, r_speeds, r_msaa, r_showsky, r_showtris, r_shownormals
+  removed r_verbose, r_customaspect, r_speeds, r_msaa, r_showsky, r_showtris
   replaced r_swapInterval with r_vsync <0|1> (default: 0) to enable V-Sync
   replaced r_textureMode with r_lego <0|1> (default: 0) to enable nearest-neighbor texture filtering
+  replaced r_shownormals with crp_debugNormals <0|1> (default: 0) to draw vertex normals
 
 
 30 Oct 23 - 1.53

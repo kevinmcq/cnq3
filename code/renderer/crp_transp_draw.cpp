@@ -83,7 +83,6 @@ void WorldTransp::Draw(const drawSceneViewCommand_t& cmd)
 
 	backEnd.refdef = cmd.refdef;
 	backEnd.viewParms = cmd.viewParms;
-	RB_CreateClipPlane(clipPlane);
 
 	SCOPED_RENDER_PASS("Transparent", 1.0f, 0.5f, 0.5f);
 
@@ -270,8 +269,6 @@ void WorldTransp::EndBatch()
 
 	TranspDrawVertexRC vertexRC = {};
 	memcpy(vertexRC.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(vertexRC.modelViewMatrix));
-	memcpy(vertexRC.projectionMatrix, backEnd.viewParms.projectionMatrix, sizeof(vertexRC.projectionMatrix));
-	memcpy(vertexRC.clipPlane, clipPlane, sizeof(vertexRC.clipPlane));
 	CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
 
 	for(int s = 0; s < shader->numStages; ++s)

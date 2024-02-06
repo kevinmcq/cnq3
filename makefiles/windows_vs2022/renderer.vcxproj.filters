@@ -33,12 +33,15 @@
     <ClCompile Include="..\..\code\renderer\D3D12MemAlloc.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dof_accum.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dof_gather.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_dynamic_lights.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_fog.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_gbuffer_viz.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_raytracing.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
@@ -87,7 +90,16 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\accumdof_norm.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\add_light.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\blit.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\dl_denoising.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\dl_draw.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\fog_inside.hlsl">
@@ -118,6 +130,15 @@
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\gatherdof_split.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_depth.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_normal.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_position.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\imgui.hlsl">
@@ -157,6 +178,9 @@
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\ui.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\wireframe_normals.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\grp\depth_pre_pass.hlsl">
@@ -218,6 +242,9 @@
     <None Include="..\..\code\renderer\shaders\common\state_bits.h.hlsli">
       <Filter>shaders\common</Filter>
     </None>
+    <None Include="..\..\code\renderer\shaders\crp\alpha_test.h.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
     <None Include="..\..\code\renderer\shaders\crp\common.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
@@ -236,10 +263,13 @@
     <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
-    <None Include="..\..\code\renderer\shaders\crp\world.h.hlsli">
+    <None Include="..\..\code\renderer\shaders\crp\raytracing.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
-    <None Include="..\..\code\renderer\shaders\crp\world.hlsli">
+    <None Include="..\..\code\renderer\shaders\crp\scene_view.h.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
+    <None Include="..\..\code\renderer\shaders\crp\typedefs.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\grp\fog.hlsli">

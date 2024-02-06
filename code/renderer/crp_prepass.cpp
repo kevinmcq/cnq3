@@ -26,22 +26,15 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #pragma pack(push, 4)
-
-struct PrepassVertexRC
+struct PrepassRC
 {
 	float modelViewMatrix[16];
-	float projectionMatrix[16];
+	float modelMatrix[16];
 	float normalMatrix[16];
-	float clipPlane[4];
-};
-
-struct PrepassPixelRC
-{
 	uint32_t textureIndex;
 	uint32_t samplerIndex;
 	uint32_t alphaTest;
 };
-
 #pragma pack(pop)
 
 
@@ -59,9 +52,10 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 
 	srp.renderMode = RenderMode::World;
 
+	SCOPED_RENDER_PASS("Pre-pass", 1.0f, 0.5f, 0.5f);
+
 	backEnd.refdef = cmd.refdef;
 	backEnd.viewParms = cmd.viewParms;
-	RB_CreateClipPlane(clipPlane);
 
 	CmdSetViewportAndScissor(backEnd.viewParms);
 	batchOldDepthHack = false;
@@ -71,18 +65,18 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthWriteBit);
 	CmdTextureBarrier(crp.normalTexture, ResourceStates::RenderTargetBit);
 	CmdTextureBarrier(crp.motionVectorTexture, ResourceStates::RenderTargetBit);
+	CmdTextureBarrier(crp.shadingPositionTexture, ResourceStates::RenderTargetBit);
 	CmdEndBarrier();
 
 	CmdClearDepthStencilTarget(crp.depthTexture, true, 0.0f);
 	CmdClearColorTarget(crp.normalTexture, vec4_zero, NULL);
 	CmdClearColorTarget(crp.motionVectorTexture, vec4_zero, NULL);
+	CmdClearColorTarget(crp.shadingPositionTexture, vec4_zero, NULL);
 
 	GeoBuffers& db = crp.dynBuffers[GetFrameIndex()];
 	db.BeginUpload();
 
-	SCOPED_RENDER_PASS("Pre-pass", 1.0f, 0.5f, 0.5f);
-
-	const HTexture renderTargets[] = { crp.normalTexture, crp.motionVectorTexture };
+	const HTexture renderTargets[] = { crp.normalTexture, crp.motionVectorTexture, crp.shadingPositionTexture };
 	CmdBindRenderTargets(ARRAY_LEN(renderTargets), renderTargets, &crp.depthTexture);
 	CmdBindVertexBuffers(ARRAY_LEN(db.vertexBuffers), db.vertexBuffers, db.vertexBufferStrides, NULL);
 	CmdBindIndexBuffer(db.indexBuffer.buffer, IndexType::UInt32, 0);
@@ -189,6 +183,7 @@ void Prepass::ProcessShader(shader_t& shader)
 	desc.rasterizer.clampDepth = clampDepth;
 	desc.AddRenderTarget(0, TextureFormat::RG32_SNorm);
 	desc.AddRenderTarget(0, TextureFormat::RG32_Float);
+	desc.AddRenderTarget(0, TextureFormat::RGBA128_Float);
 
 	pipeline_t& p = shader.prepassPipeline;
 	p.firstStage = 0;
@@ -222,8 +217,7 @@ void Prepass::BeginBatch(const shader_t* shader)
 
 void Prepass::EndBatch()
 {
-	PrepassVertexRC vertexRC = {};
-	PrepassPixelRC pixelRC = {};
+	PrepassRC rc = {};
 	float tempMatrix[16];
 
 	const int vertexCount = tess.numVertexes;
@@ -253,13 +247,6 @@ void Prepass::EndBatch()
 		CmdSetViewport(vp.viewportX, vp.viewportY, vp.viewportWidth, vp.viewportHeight, batchDepthHack ? 0.7f : 0.0f, 1.0f);
 		batchOldDepthHack = batchDepthHack;
 	}
-	
-	memcpy(vertexRC.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(vertexRC.modelViewMatrix));
-	memcpy(vertexRC.projectionMatrix, backEnd.viewParms.projectionMatrix, sizeof(vertexRC.projectionMatrix));
-	memcpy(vertexRC.clipPlane, clipPlane, sizeof(vertexRC.clipPlane));
-	R_InvMatrix(backEnd.modelMatrix, tempMatrix);
-	R_TransposeMatrix(tempMatrix, vertexRC.normalMatrix);
-	CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
 
 	const shaderStage_t* const stage = shader->stages[0];
 
@@ -278,10 +265,14 @@ void Prepass::EndBatch()
 	const uint32_t alphaTest = AlphaTestShaderConstFromStateBits(stage->stateBits);
 	Q_assert(sampIdx < ARRAY_LEN(crp.samplers));
 
-	pixelRC.textureIndex = texIdx;
-	pixelRC.samplerIndex = sampIdx;
-	pixelRC.alphaTest = alphaTest;
-	CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);
+	memcpy(rc.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(rc.modelViewMatrix));
+	memcpy(rc.modelMatrix, backEnd.modelMatrix, sizeof(rc.modelMatrix));
+	R_InvMatrix(backEnd.modelMatrix, tempMatrix);
+	R_TransposeMatrix(tempMatrix, rc.normalMatrix);
+	rc.textureIndex = texIdx;
+	rc.samplerIndex = sampIdx;
+	rc.alphaTest = alphaTest;
+	CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 
 	db.DrawStage(vertexCount, indexCount);
 

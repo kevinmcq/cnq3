@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -22,17 +22,17 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "common.hlsli"
-#include "world.h.hlsli"
-#include "world.hlsli"
+#include "alpha_test.h.hlsli"
 #include "oit.h.hlsli"
+#include "scene_view.h.hlsli"
 
 
 cbuffer RootConstants
 {
+	// geometry
 	matrix modelViewMatrix;
-	matrix projectionMatrix;
-	float4 clipPlane;
 
+	// general
 	uint textureIndex;
 	uint samplerIndex;
 	uint alphaTest;
@@ -67,14 +67,16 @@ struct VOut
 
 VOut vs(VIn input)
 {
+	SceneView scene = GetSceneView();
 	float4 positionVS = mul(modelViewMatrix, float4(input.position.xyz, 1));
+	matrix projectionMatrix = scene.projectionMatrix;
 
 	VOut output;
 	output.position = mul(projectionMatrix, positionVS);
 	output.normal = input.normal;
 	output.texCoords = input.texCoords;
 	output.color = input.color;
-	output.clipDist = dot(positionVS, clipPlane);
+	output.clipDist = dot(positionVS, scene.clipPlane);
 	output.proj2232 = float2(-projectionMatrix[2][2], projectionMatrix[2][3]);
 	output.depthVS = -positionVS.z;
 

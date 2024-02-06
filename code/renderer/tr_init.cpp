@@ -115,6 +115,9 @@ cvar_t	*r_debugSort;
 cvar_t	*r_debugUI;
 cvar_t	*r_debugInput;
 
+cvar_t	*r_normalSmoothing;
+cvar_t	*r_normalAreaWeight;
+
 // these limits apply to the sum of all scenes in a frame:
 // the main view, all the 3D icons, and even the console etc
 #define DEFAULT_MAX_POLYS		8192
@@ -477,6 +480,14 @@ static const cvarTableItem_t r_cvars[] =
 		&r_singleShader, "r_singleShader", "0", CVAR_CHEAT | CVAR_LATCH, CVART_BOOL, NULL, NULL, "forces the default shader on all world surfaces except the sky",
 		"Force default shader", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "Forces it on all world surfaces except the sky", ""
 	},
+	{
+		&r_normalSmoothing, "r_normalSmoothing", "1", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "compute smooth vertex normals",
+		"Smooth vertex normals", CVARCAT_GRAPHICS, "Computes brand new vertex normals", ""
+	},
+	{
+		&r_normalAreaWeight, "r_normalAreaWeight", "1", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "weights normals by area",
+		"Normal area weighting", CVARCAT_GRAPHICS, "Weights vertex normals by area", ""
+	},
 
 	//
 	// archived variables that can change at any time
@@ -777,6 +788,8 @@ void R_Init()
 	R_InitSkins();
 
 	R_ModelInit();
+
+	renderPipeline->LoadResources();
 
 	QSUBSYSTEM_INIT_DONE( "Renderer" );
 }

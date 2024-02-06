@@ -23,7 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "srp_local.h"
 #include "../client/cl_imgui.h"
-#include "shaders/crp/world.h.hlsli"
+#include "shaders/crp/alpha_test.h.hlsli"
 
 
 extern IRenderPipeline* grpp;

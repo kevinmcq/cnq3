@@ -50,7 +50,7 @@ float4 ps(VOut input) : SV_Target
 		// we need to map diff values -N..-1 to -1 and 0..N-1 to 0 after division
 		// hence the N-1 offset for negative diff values
 		int2 negOffset = int2(magnifierScale - 1, magnifierScale - 1);
-		diff -= diff < int2(0, 0) ? negOffset : int2(0, 0);
+		diff -= select(diff < int2(0, 0), negOffset, int2(0, 0));
 		tc = tcCursor + diff / magnifierScale;
 	}
 	float3 color = colorTexture.Load(int3(tc.x, tc.y, 0)).rgb;

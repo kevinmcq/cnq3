@@ -23,6 +23,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "crp_local.h"
 #include "compshaders/crp/opaque.h"
+#include "compshaders/crp/wireframe_normals.h"
+#include "compshaders/crp/add_light.h"
 
 
 #pragma pack(push, 4)
@@ -38,6 +40,8 @@ struct OpaquePixelRC
 	uint32_t samplerIndex;
 	uint32_t shaderIndexBufferIndex;
 	uint32_t alphaTest;
+	uint32_t lightTextureIndex;
+	uint32_t lightmapPass;
 	float greyscale;
 
 	// shader trace
@@ -46,12 +50,35 @@ struct OpaquePixelRC
 	uint16_t centerPixelY;
 };
 
+struct AddLightVertexRC : WorldVertexRC
+{
+};
+
 #pragma pack(pop)
 
 
 void WorldOpaque::Init()
 {
 	psoCache.Init(psoCacheEntries, ARRAY_LEN(psoCacheEntries));
+
+	{
+		GraphicsPipelineDesc desc("Debug Normals");
+		desc.shortLifeTime = true;
+		desc.vertexShader.Set(g_wireframe_normals_vs);
+		desc.pixelShader.Set(g_wireframe_normals_ps);
+		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
+		desc.vertexLayout.AddAttribute(1, ShaderSemantic::Color, DataType::UNorm8, 4, 0);
+		desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
+		desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
+		desc.depthStencil.enableDepthTest = true;
+		desc.depthStencil.enableDepthWrites = false;
+		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		desc.rasterizer.polygonOffset = false;
+		desc.rasterizer.clampDepth = false;
+		desc.rasterizer.wireFrame = true;
+		desc.AddRenderTarget(0, crp.renderTargetFormat);
+		wireframeNormalsPipeline = CreateGraphicsPipeline(desc);
+	}
 }
 
 void WorldOpaque::Draw(const drawSceneViewCommand_t& cmd)
@@ -65,7 +92,6 @@ void WorldOpaque::Draw(const drawSceneViewCommand_t& cmd)
 
 	backEnd.refdef = cmd.refdef;
 	backEnd.viewParms = cmd.viewParms;
-	RB_CreateClipPlane(clipPlane);
 
 	CmdSetViewportAndScissor(backEnd.viewParms);
 	batchOldDepthHack = false;
@@ -73,6 +99,7 @@ void WorldOpaque::Draw(const drawSceneViewCommand_t& cmd)
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthReadBit);
+	CmdTextureBarrier(crp.lightTexture, ResourceStates::PixelShaderAccessBit);
 	CmdBufferBarrier(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit);
 	CmdEndBarrier();
 
@@ -196,6 +223,27 @@ void WorldOpaque::ProcessShader(shader_t& shader)
 		p.mirrorPipeline = psoCache.AddPipeline(desc, va("opaque %d %d mirrored", psoCache.entryCount, s + 1));
 	}
 
+	if(!shader.hasLightmapStage)
+	{
+		static int counter = 0;
+		GraphicsPipelineDesc desc = {};
+		desc.name = "Add Light";
+		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
+		desc.shortLifeTime = true;
+		desc.vertexShader.Set(g_add_light_vs);
+		desc.pixelShader.Set(g_add_light_ps);
+		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
+		desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
+		desc.depthStencil.depthComparison = shader.isSky ? ComparisonFunction::GreaterEqual : ComparisonFunction::Equal;
+		desc.depthStencil.enableDepthTest = true;
+		desc.depthStencil.enableDepthWrites = false;
+		desc.rasterizer.cullMode = shader.cullType;
+		desc.rasterizer.polygonOffset = shader.polygonOffset != 0;
+		desc.rasterizer.clampDepth = clampDepth;
+		desc.AddRenderTarget(GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE, crp.renderTargetFormat);
+		shader.addLightPipeline = psoCache.AddPipeline(desc, va("Add Light #%d", counter++ + 1));
+	}
+
 	shader.numPipelines = shader.numStages;
 }
 
@@ -254,8 +302,6 @@ void WorldOpaque::EndBatch()
 
 	OpaqueVertexRC vertexRC = {};
 	memcpy(vertexRC.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(vertexRC.modelViewMatrix));
-	memcpy(vertexRC.projectionMatrix, backEnd.viewParms.projectionMatrix, sizeof(vertexRC.projectionMatrix));
-	memcpy(vertexRC.clipPlane, clipPlane, sizeof(vertexRC.clipPlane));
 	CmdSetGraphicsRootConstants(0, sizeof(vertexRC), &vertexRC);
 
 	for(int s = 0; s < shader->numStages; ++s)
@@ -284,6 +330,8 @@ void WorldOpaque::EndBatch()
 		pixelRC.samplerIndex = sampIdx;
 		pixelRC.shaderIndexBufferIndex = bufferIndex;
 		pixelRC.alphaTest = alphaTest;
+		pixelRC.lightTextureIndex = GetTextureIndexSRV(crp.lightTexture);
+		pixelRC.lightmapPass = stage->type == ST_LIGHTMAP ? 1 : 0;
 		pixelRC.greyscale = tess.greyscale;
 		pixelRC.shaderTrace = ((uint32_t)shader->index << 1) | enableShaderTrace;
 		pixelRC.centerPixelX = glConfig.vidWidth / 2;
@@ -293,7 +341,22 @@ void WorldOpaque::EndBatch()
 		db.DrawStage(vertexCount, indexCount);
 	}
 
+	if(!shader->hasLightmapStage)
+	{
+		AddLightVertexRC rc = {};
+		memcpy(rc.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(rc.modelViewMatrix));
+		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
+		CmdBindPipeline(psoCache.entries[shader->addLightPipeline].handle);
+		db.DrawPositionOnly(vertexCount, indexCount);
+	}
+
 	db.EndBaseBatch(vertexCount);
+
+	if(crp_drawNormals->integer)
+	{
+		CmdBindPipeline(wireframeNormalsPipeline);
+		db.UploadAndDrawDebugNormals();
+	}
 
 clean_up:
 	tess.tessellator = Tessellator::None;

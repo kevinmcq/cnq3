@@ -442,6 +442,11 @@ void R_AddBrushModelSurfaces( const trRefEntity_t* re )
 	const model_t* model = R_GetModelByHandle( re->e.hModel );
 	const bmodel_t* bmodel = model->bmodel;
 
+	for ( int s = 0; s < bmodel->numSurfaces; ++s ) {
+		const msurface_t* const surf = bmodel->firstSurface + s;
+		R_AddRTSurf( surf->data, surf->shader );
+	}
+
 	if ( R_CullLocalBox( bmodel->bounds ) == CULL_OUT )
 		return;
 
