@@ -170,6 +170,8 @@ void GUI_DrawMainMenu()
 			}
 		}
 
+		RE_DrawMainMenuBarInfo();
+
 		ImGui::EndMainMenuBar();
 	}
 

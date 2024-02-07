@@ -1896,3 +1896,28 @@ void R_ShutDownGUI()
 	ClearShaderReplacements();
 	ClearImageReplacements();
 }
+
+void RE_DrawMainMenuBarInfo()
+{
+	static uint32_t frameTimes[16];
+	static uint32_t frameCount = 0;
+	static int displayedFPS = 0;
+
+	frameTimes[frameCount++] = rhie.presentToPresentUS;
+	if(frameCount == ARRAY_LEN(frameTimes))
+	{
+		uint32_t sum = 0;
+		for(uint32_t i = 0; i < ARRAY_LEN(frameTimes); ++i)
+		{
+			sum += frameTimes[i];
+		}
+		sum /= ARRAY_LEN(frameTimes);
+		displayedFPS = (int)((1000000 + (sum >> 1)) / sum);
+		frameCount = 0;
+	}
+
+	const char* const info = va("%s | %3d FPS", rhiInfo.adapter, displayedFPS);
+	const float offset = ImGui::GetWindowWidth() - ImGui::CalcTextSize("___").x - ImGui::CalcTextSize(info).x;
+	ImGui::SameLine(offset);
+	ImGui::Text(info);
+}

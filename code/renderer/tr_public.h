@@ -179,6 +179,7 @@ typedef struct {
 qhandle_t RE_NK_CreateFontAtlas( vmIndex_t, byte * outBuf, int outSize, const byte* inBuf, int inSize ); // 1 call per VM at most
 void RE_UploadNuklear( void* vertexes, int numVertexBytes, void* indexes, int numIndexBytes );
 void RE_DrawNuklear( int firstIndex, int numIndexes, qhandle_t shader, const int* scissorRect );
+void RE_DrawMainMenuBarInfo();
 
 //
 // these are the functions imported by the refresh module
