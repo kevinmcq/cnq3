@@ -170,35 +170,54 @@ void CompileSMAAShaders()
 	ProcessSMAAShadersForPreset("ultra", "-D SMAA_PRESET_ULTRA=1");
 }
 
-void CompileGraphics(const char* headerPath, const char* shaderPath, const char* varName)
+void CompileGraphics(const char* headerPath, const char* shaderPath, const char* varName,
+	int vsOptionCount = 0, int psOptionCount = 0, ...)
 {
 	const char* vsHeaderRelPath = va("%s.vs.h", shaderPath);
 	const char* psHeaderRelPath = va("%s.ps.h", shaderPath);
 	const char* vsHeaderPath = OutputPath(vsHeaderRelPath);
 	const char* psHeaderPath = OutputPath(psHeaderRelPath);
-	const char* vsExtras[] =
+
+	int vsExtraCount = 4;
+	int psExtraCount = 4;
+	const char* vsExtras[64] =
 	{
 		"-D", "VERTEX_SHADER=1",
 		"-Vn", HeaderVariable(va("g_%s_vs", varName))
 	};
-	const char* psExtras[] =
+	const char* psExtras[64] =
 	{
 		"-D", "PIXEL_SHADER=1",
 		"-Vn", HeaderVariable(va("g_%s_ps", varName))
 	};
+
+	assert(vsExtraCount + vsOptionCount <= _countof(vsExtras));
+	assert(psExtraCount + psOptionCount <= _countof(psExtras));
+
+	va_list argPtr;
+	va_start(argPtr, psOptionCount);
+	for(int i = 0; i < vsOptionCount; i++)
+	{
+		vsExtras[vsExtraCount++] = va_arg(argPtr, const char*);
+	}
+	for(int i = 0; i < psOptionCount; i++)
+	{
+		psExtras[psExtraCount++] = va_arg(argPtr, const char*);
+	}
+	va_end(argPtr);
 
 	ShaderArgs args;
 	args.entryPoint = "vs";
 	args.headerPath = vsHeaderRelPath;
 	args.shaderPath = shaderPath;
 	args.targetProfile = targetVS;
-	CompileShader(args, _countof(vsExtras), vsExtras);
+	CompileShader(args, vsExtraCount, vsExtras);
 
 	args.entryPoint = "ps";
 	args.headerPath = psHeaderRelPath;
 	args.shaderPath = shaderPath;
 	args.targetProfile = targetPS;
-	CompileShader(args, _countof(psExtras), psExtras);
+	CompileShader(args, psExtraCount, psExtras);
 	
 	const char* outHeaderPath = OutputPath(headerPath);
 	system(va("type %s %s > %s", vsHeaderPath, psHeaderPath, outHeaderPath));
@@ -389,6 +408,7 @@ void ProcessCRP()
 	CompileCompute("mip_2.h", "mip_2.hlsl", "mip_2");
 	CompileCompute("mip_3.h", "mip_3.hlsl", "mip_3");
 	CompileGraphics("prepass.h", "prepass.hlsl", "prepass");
+	CompileGraphics("prepass_bary.h", "prepass.hlsl", "prepass_bary", 1, 1, "-D BARYCENTRICS=1", "-D BARYCENTRICS=1");
 	CompileGraphics("opaque.h", "opaque.hlsl", "opaque");
 	CompileGraphics("transp_draw.h", "transp_draw.hlsl", "transp_draw");
 	CompilePixelShader("transp_resolve.h", "transp_resolve.hlsl", "transp_resolve");

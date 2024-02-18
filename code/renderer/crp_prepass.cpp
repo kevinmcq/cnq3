@@ -23,6 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "crp_local.h"
 #include "compshaders/crp/prepass.h"
+#include "compshaders/crp/prepass_bary.h"
 #include "compshaders/crp/fullscreen.h"
 #include "compshaders/crp/skybox_motion.h"
 
@@ -315,8 +316,16 @@ void Prepass::ProcessShader(shader_t& shader)
 	desc.name = "pre-pass";
 	desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 	desc.shortLifeTime = true; // the PSO cache is only valid for this map!
-	desc.vertexShader.Set(g_prepass_vs);
-	desc.pixelShader.Set(g_prepass_ps);
+	if(rhiInfo.hasBarycentrics)
+	{
+		desc.vertexShader.Set(g_prepass_bary_vs);
+		desc.pixelShader.Set(g_prepass_bary_ps);
+	}
+	else
+	{
+		desc.vertexShader.Set(g_prepass_vs);
+		desc.pixelShader.Set(g_prepass_ps);
+	}
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Position, DataType::Float32, 3, 0);
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::Normal, DataType::Float32, 3, 0);
 	desc.vertexLayout.AddAttribute(a++, ShaderSemantic::TexCoord, DataType::Float32, 2, 0);

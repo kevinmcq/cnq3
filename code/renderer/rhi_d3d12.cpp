@@ -3351,18 +3351,6 @@ namespace RHI
 			}
 		}
 
-		if(initDesc.inlineRaytracing)
-		{
-			D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5 = {};
-			if(SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))))
-			{
-				if(options5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1)
-				{
-					ri.Error(ERR_FATAL, "The CRP requires DXR 1.1 capable hardware\n");
-				}
-			}
-		}
-
 		{
 			D3D12MA::ALLOCATOR_DESC desc = {};
 			desc.pDevice = rhi.device;
@@ -3624,6 +3612,16 @@ namespace RHI
 			ri.Printf(PRINT_ALL, "Supported VRS modes: %s\n", modeLists[listIndex]);
 		}
 
+		D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5 = {};
+		const bool hasInlineRaytracing =
+			SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))) &&
+			options5.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1;
+
+		D3D12_FEATURE_DATA_D3D12_OPTIONS3 options3 = {};
+		const bool hasBarycentrics =
+			SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options3, sizeof(options3))) &&
+			options3.BarycentricsSupported;
+
 		glInfo.maxTextureSize = MAX_TEXTURE_SIZE;
 		glInfo.maxAnisotropy = 16;
 		glInfo.depthFadeSupport = qtrue;
@@ -3638,6 +3636,8 @@ namespace RHI
 		rhiInfo.hasExtendedVRS = rhi.extendedVRSSupport;
 		rhiInfo.isUMA = rhi.allocator->IsUMA();
 		rhiInfo.isCacheCoherentUMA = rhi.allocator->IsCacheCoherentUMA();
+		rhiInfo.hasInlineRaytracing = hasInlineRaytracing;
+		rhiInfo.hasBarycentrics = hasBarycentrics;
 
 		rhi.initialized = true;
 

@@ -61,8 +61,13 @@ struct VOut
 	float4 currPosition : CURRPOSITION;
 	float4 prevPosition : PREVPOSITION;
 	float4 prevPositionMB : PREVPOSITIONMB;
+#if BARYCENTRICS
 	nointerpolation float3 normalWS : NORMALWS;
 	nointerpolation float3 positionWS : POSITIONWS;
+#else
+	float3 normalWS : NORMALWS;
+	float3 positionWS : POSITIONWS;
+#endif
 	float2 texCoords : TEXCOORD0;
 	float4 color : COLOR0;
 	float clipDist : SV_ClipDistance0;
@@ -120,7 +125,11 @@ struct POut
 	float4 shadingPosition : SV_Target3;
 };
 
+#if BARYCENTRICS
 POut ps(VOut input, float3 barycentrics : SV_Barycentrics)
+#else
+POut ps(VOut input)
+#endif
 {
 	if(alphaTest != ATEST_NONE)
 	{
@@ -133,6 +142,7 @@ POut ps(VOut input, float3 barycentrics : SV_Barycentrics)
 		}
 	}
 
+#if BARYCENTRICS
 	float3 p0 = GetAttributeAtVertex(input.positionWS, 0);
 	float3 p1 = GetAttributeAtVertex(input.positionWS, 1);
 	float3 p2 = GetAttributeAtVertex(input.positionWS, 2);
@@ -151,6 +161,11 @@ POut ps(VOut input, float3 barycentrics : SV_Barycentrics)
 	float3 dist3 = saturate(abs(shadingPosition - position));
 	float dist = saturate(distance(shadingPosition, position));
 	float positionDelta = asfloat(PackColor(float4(dist3, dist)));
+#else
+	float3 normal = input.normalWS;
+	float3 shadingPosition = input.positionWS + 0.01 * normal;
+	float positionDelta = asfloat(0);
+#endif
 
 	float2 currPosTC = NDCToTC(input.currPosition.xy / input.currPosition.w);
 	float2 prevPosTC = NDCToTC(input.prevPosition.xy / input.prevPosition.w);

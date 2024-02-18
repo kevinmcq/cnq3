@@ -166,12 +166,6 @@ static void CreateOrGrowBuffer(HBuffer& buffer, uint32_t& curByteCount, const Bu
 
 void Raytracing::Init()
 {
-	const uint32_t structByteCount = sizeof(TLASInstance);
-	BufferDesc desc("BLAS support instance", 2 * BLASBucket::Count * structByteCount, ResourceStates::ShaderAccessBits);
-	desc.shortLifeTime = true;
-	desc.structureByteCount = structByteCount;
-	tlasInstanceBuffer = CreateBuffer(desc);
-
 	// make sure we're not trying to use deleted buffers after a video restart
 	for(uint32_t i = 0; i < BLASBucket::Count; i++)
 	{
@@ -180,10 +174,27 @@ void Raytracing::Init()
 		dynamicBLASBuffers[i] = {};
 	}
 	tlasBuffer = RHI_MAKE_NULL_HANDLE();
+
+	if(!rhiInfo.hasInlineRaytracing)
+	{
+		tlasInstanceBuffer = RHI_MAKE_NULL_HANDLE();
+		return;
+	}
+
+	const uint32_t structByteCount = sizeof(TLASInstance);
+	BufferDesc desc("BLAS support instance", 2 * BLASBucket::Count * structByteCount, ResourceStates::ShaderAccessBits);
+	desc.shortLifeTime = true;
+	desc.structureByteCount = structByteCount;
+	tlasInstanceBuffer = CreateBuffer(desc);
 }
 
 void Raytracing::ProcessWorld(world_t& world)
 {
+	if(!rhiInfo.hasInlineRaytracing)
+	{
+		return;
+	}
+
 	TagMapSurfacesRecursively(world.nodes);
 
 	BLASBuilder staticBLASes[BLASBucket::Count];
@@ -248,6 +259,11 @@ void Raytracing::ProcessWorld(world_t& world)
 
 void Raytracing::BeginFrame(bool wantUpdate)
 {
+	if(!rhiInfo.hasInlineRaytracing)
+	{
+		return;
+	}
+
 	if(tr.world == NULL || tr.sceneCounterRT == 0)
 	{
 		return;
@@ -650,4 +666,32 @@ bool Raytracing::DynamicSurfaceList::GetSurface(Surface& surface, uint32_t index
 	skip = skip || surface.shader->numStages <= 0;
 
 	return skip;
+}
+
+uint32_t Raytracing::GetTLASBufferIndex()
+{
+	if(IsNullHandle(tlasBuffer))
+	{
+		return 0;
+	}
+
+	return GetBufferIndexSRV(tlasBuffer);
+}
+
+uint32_t Raytracing::GetInstanceBufferIndex()
+{
+	if(IsNullHandle(tlasInstanceBuffer))
+	{
+		return 0;
+	}
+
+	return GetBufferIndexSRV(tlasInstanceBuffer);
+}
+
+bool Raytracing::CanRaytrace()
+{
+	return
+		rhiInfo.hasInlineRaytracing &&
+		GetTLASBufferIndex() != 0 &&
+		GetInstanceBufferIndex() != 0;
 }

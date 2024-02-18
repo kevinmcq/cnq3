@@ -287,7 +287,6 @@ void CRP::Init()
 
 	InitDesc initDesc;
 	initDesc.directDescriptorHeapIndexing = true;
-	initDesc.inlineRaytracing = true;
 	srp.firstInit = RHI::Init(initDesc);
 	srp.psoStatsValid = false;
 
@@ -916,8 +915,6 @@ void CRP::UploadSceneViewData()
 	const viewParms_t& vp = backEnd.viewParms;
 	const HBuffer uploadBuffer = sceneViewUploadBuffers[GetFrameIndex()];
 	const uint32_t uploadByteOffset = sceneViewIndex * SceneViewConst::StructBytes;
-	const HBuffer tlasBuffer = raytracing.GetTLAS();
-	const HBuffer tlasInstanceBuffer = raytracing.GetInstanceBuffer();
 
 	SceneView& dest = *(SceneView*)(MapBuffer(uploadBuffer) + uploadByteOffset);
 
@@ -953,8 +950,8 @@ void CRP::UploadSceneViewData()
 	dest.motionVectorTextureIndex = GetTextureIndexSRV(motionVectorTexture);
 	dest.motionVectorMBTextureIndex = GetTextureIndexSRV(motionVectorMBTexture);
 	dest.lightTextureIndex = GetTextureIndexSRV(lightTexture);
-	dest.tlasBufferIndex = IsNullHandle(tlasBuffer) ? 0 : GetBufferIndexSRV(tlasBuffer);
-	dest.tlasInstanceBufferIndex = IsNullHandle(tlasInstanceBuffer) ? 0 : GetBufferIndexSRV(tlasInstanceBuffer);
+	dest.tlasBufferIndex = raytracing.GetTLASBufferIndex();
+	dest.tlasInstanceBufferIndex = raytracing.GetInstanceBufferIndex();
 	dest.lightCount = refdef.num_dlights;
 	RB_LinearDepthConstants(&dest.linearDepthA, &dest.linearDepthB);
 	dest.zNear = vp.zNear;

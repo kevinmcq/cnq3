@@ -335,8 +335,9 @@ struct Raytracing
 	void Init();
 	void ProcessWorld(world_t& world);
 	void BeginFrame(bool wantUpdate);
-	HBuffer GetTLAS() { return tlasBuffer; }
-	HBuffer GetInstanceBuffer() { return tlasInstanceBuffer; }
+	uint32_t GetTLASBufferIndex();
+	uint32_t GetInstanceBufferIndex();
+	bool CanRaytrace();
 
 private:
 	void TagMapSurfacesRecursively(mnode_t* node);

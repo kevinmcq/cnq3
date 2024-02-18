@@ -720,9 +720,6 @@ namespace RHI
 		// - all shader resources are exclusively used through ResourceDescriptorHeap and SamplerDescriptorHeap
 		// - all root signature and descriptor table functions are disabled
 		bool directDescriptorHeapIndexing = false;
-
-		// shut down if DXR 1.1 isn't available
-		bool inlineRaytracing = false;
 	};
 
 	bool Init(const InitDesc& desc); // true when a full init happened (the device was created)

@@ -45,6 +45,11 @@ struct DenoiseRC
 
 void DynamicLights::Init()
 {
+	if(!rhiInfo.hasInlineRaytracing)
+	{
+		return;
+	}
+
 	{
 		GraphicsPipelineDesc desc("Dynamic Lights");
 		desc.shortLifeTime = true;
@@ -77,8 +82,7 @@ void DynamicLights::Draw()
 		return;
 	}
 
-	const HBuffer tlasBuffer = crp.raytracing.GetTLAS();
-	if(IsNullHandle(tlasBuffer) ||
+	if(!crp.raytracing.CanRaytrace() ||
 		backEnd.refdef.num_dlights <= 0)
 	{
 		CmdBeginBarrier();

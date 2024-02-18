@@ -1755,6 +1755,8 @@ struct RHIInfo
 	qbool hasExtendedVRS;
 	qbool isUMA;
 	qbool isCacheCoherentUMA;
+	qbool hasInlineRaytracing;
+	qbool hasBarycentrics;
 };
 
 extern RHIInfo rhiInfo;
