@@ -1280,7 +1280,7 @@ static float SurfGreyscaleAmount( const shader_t* shader )
 }
 
 
-void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk, int zppFirstIndex, int zppIndexCount, float radiusOverZ )
+void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int uniqueEntityId, float mblurScale, int staticGeoChunk, int zppFirstIndex, int zppIndexCount, float radiusOverZ )
 {
 	if (tr.refdef.numDrawSurfs >= MAX_DRAWSURFS)
 		return;
@@ -1295,6 +1295,8 @@ void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int st
 	drawSurf->zppFirstIndex = zppFirstIndex;
 	drawSurf->zppIndexCount = zppIndexCount;
 	drawSurf->radiusOverZ = radiusOverZ;
+	drawSurf->uniqueEntityId = uniqueEntityId;
+	drawSurf->motionBlurScale = mblurScale;
 }
 
 
@@ -1644,7 +1646,7 @@ static void R_AddEntitySurfaces()
 				continue;
 			}
 			shader = R_GetShaderByHandle( ent->e.customShader );
-			R_AddDrawSurf( &entitySurface, shader );
+			R_AddDrawSurf( &entitySurface, shader, ent->e.uniqueId, ent->e.motionBlurScale );
 			R_AddRTSurf( &entitySurface, shader ); // @TODO: billboards need to be procedural geometry
 			break;
 
@@ -1654,7 +1656,7 @@ static void R_AddEntitySurfaces()
 
 			tr.currentModel = R_GetModelByHandle( ent->e.hModel );
 			if (!tr.currentModel) {
-				R_AddDrawSurf( &entitySurface, tr.defaultShader );
+				R_AddDrawSurf( &entitySurface, tr.defaultShader, ent->e.uniqueId, ent->e.motionBlurScale );
 			} else {
 				switch ( tr.currentModel->type ) {
 				case MOD_MD3:
@@ -1669,7 +1671,7 @@ static void R_AddEntitySurfaces()
 				case MOD_BAD:		// null model axis
 					if ( (ent->e.renderfx & RF_THIRD_PERSON) && !tr.viewParms.isPortal)
 						break;
-					R_AddDrawSurf( &entitySurface, tr.defaultShader );
+					R_AddDrawSurf( &entitySurface, tr.defaultShader, ent->e.uniqueId, ent->e.motionBlurScale );
 					break;
 				default:
 					ri.Error( ERR_DROP, "R_AddEntitySurfaces: Bad modeltype" );

@@ -72,7 +72,7 @@ void MipMapGenerator::Init(bool ddhi_, const ShaderByteCode& g2l, const ShaderBy
 	for(int t = 0; t < 2; ++t)
 	{
 		TextureDesc desc(va("mip-map generation #%d", t + 1), MAX_TEXTURE_SIZE, MAX_TEXTURE_SIZE);
-		desc.format = TextureFormat::RGBA64_Float;
+		desc.format = TextureFormat::R16G16B16A16_Float;
 		desc.initialState = ResourceStates::UnorderedAccessBit;
 		desc.allowedState = ResourceStates::UnorderedAccessBit | ResourceStates::ComputeShaderAccessBit;
 		textures[MipSlice::Float16_0 + t] = CreateTexture(desc);

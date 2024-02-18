@@ -877,16 +877,22 @@ namespace RHI
 	{
 		switch(format)
 		{
-			case TextureFormat::RGBA128_Float:
+			case TextureFormat::R32G32B32A32_Float:
 				return 16;
-			case TextureFormat::RGBA64_Float:
+			case TextureFormat::R16G16B16A16_UNorm:
+			case TextureFormat::R16G16B16A16_Float:
+			case TextureFormat::R32G32_Float:
+			case TextureFormat::R32G32_UInt:
 				return 8;
-			case TextureFormat::RGBA32_UNorm:
+			case TextureFormat::R8G8B8A8_UNorm:
 			case TextureFormat::Depth32_Float:
 			case TextureFormat::Depth24_Stencil8:
 			case TextureFormat::R10G10B10A2_UNorm:
+			case TextureFormat::R32_UInt:
+			case TextureFormat::R16G16_SNorm:
+			case TextureFormat::R16G16_Float:
 				return 4;
-			case TextureFormat::RG16_UNorm:
+			case TextureFormat::R8G8_UNorm:
 				return 2;
 			case TextureFormat::R8_UNorm:
 				return 1;
@@ -1260,7 +1266,7 @@ namespace RHI
 		D3D(readbackCommandList->Reset(readbackCommandAllocator, NULL));
 
 		Texture& texture = rhi.textures.Get(htexture);
-		Q_assert(texture.desc.format == TextureFormat::RGBA32_UNorm);
+		Q_assert(texture.desc.format == TextureFormat::R8G8B8A8_UNorm);
 		const D3D12_RESOURCE_DESC textureDesc = texture.texture->GetDesc();
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
 		rhi.device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &layout, NULL, NULL, NULL);
@@ -1804,18 +1810,20 @@ namespace RHI
 	{
 		switch(format)
 		{
-			case TextureFormat::RGBA32_UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
-			case TextureFormat::RGBA64_UNorm: return DXGI_FORMAT_R16G16B16A16_UNORM;
-			case TextureFormat::RGBA64_Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
-			case TextureFormat::RGBA128_Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
+			case TextureFormat::R8G8B8A8_UNorm: return DXGI_FORMAT_R8G8B8A8_UNORM;
+			case TextureFormat::R16G16B16A16_UNorm: return DXGI_FORMAT_R16G16B16A16_UNORM;
+			case TextureFormat::R32G32_Float: return DXGI_FORMAT_R32G32_FLOAT;
+			case TextureFormat::R16G16B16A16_Float: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+			case TextureFormat::R32G32B32A32_Float: return DXGI_FORMAT_R32G32B32A32_FLOAT;
 			case TextureFormat::Depth32_Float: return DXGI_FORMAT_D32_FLOAT;
 			case TextureFormat::Depth24_Stencil8: return DXGI_FORMAT_D24_UNORM_S8_UINT;
-			case TextureFormat::RG16_UNorm: return DXGI_FORMAT_R8G8_UNORM;
+			case TextureFormat::R8G8_UNorm: return DXGI_FORMAT_R8G8_UNORM;
 			case TextureFormat::R8_UNorm: return DXGI_FORMAT_R8_UNORM;
 			case TextureFormat::R10G10B10A2_UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
 			case TextureFormat::R32_UInt: return DXGI_FORMAT_R32_UINT;
-			case TextureFormat::RG32_SNorm: return DXGI_FORMAT_R16G16_SNORM;
-			case TextureFormat::RG32_Float: return DXGI_FORMAT_R16G16_FLOAT;
+			case TextureFormat::R32G32_UInt: return DXGI_FORMAT_R32G32_UINT;
+			case TextureFormat::R16G16_SNorm: return DXGI_FORMAT_R16G16_SNORM;
+			case TextureFormat::R16G16_Float: return DXGI_FORMAT_R16G16_FLOAT;
 			default: Q_assert(!"Unsupported texture format"); return DXGI_FORMAT_R8G8B8A8_UNORM;
 		}
 	}
@@ -2258,7 +2266,7 @@ namespace RHI
 		}
 		{
 			TextureDesc desc("null RW", 1, 1);
-			desc.format = TextureFormat::RGBA32_UNorm;
+			desc.format = TextureFormat::R8G8B8A8_UNorm;
 			desc.initialState = ResourceStates::UnorderedAccessBit;
 			desc.allowedState = ResourceStates::UnorderedAccessBit | ResourceStates::PixelShaderAccessBit;
 			rhi.nullRWTexture = CreateTexture(desc);

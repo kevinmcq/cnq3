@@ -23,6 +23,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "crp_local.h"
 #include "compshaders/crp/prepass.h"
+#include "compshaders/crp/fullscreen.h"
+#include "compshaders/crp/skybox_motion.h"
 
 
 #pragma pack(push, 4)
@@ -30,17 +32,128 @@ struct PrepassRC
 {
 	float modelViewMatrix[16];
 	float modelMatrix[16];
-	float normalMatrix[16];
+	float prevModelMatrix[16];
+	float normalMatrix[9];
+	float motionBlurScale;
 	uint32_t textureIndex;
 	uint32_t samplerIndex;
 	uint32_t alphaTest;
+	uint32_t motionBlurMode;
 };
 #pragma pack(pop)
+
+
+struct EntityData
+{
+	float modelMatrix[16];
+	int uniqueId;
+};
+
+struct EntityTracker
+{
+	void BeginFrame()
+	{
+		Q_assert(!begun);
+		Q_assert(!enabled);
+
+		const viewParms_t& vp = backEnd.viewParms;
+		enabled = IsViewportFullscreen(vp) && !vp.isPortal;
+		begun = true;
+	}
+
+	void EndFrame()
+	{
+		Q_assert(begun);
+
+		begun = false;
+		if(enabled)
+		{
+			enabled = false;
+			EntityArray* prevEntsCopy = prevEnts;
+			prevEnts = currEnts;
+			currEnts = prevEntsCopy;
+			currEnts->Clear();
+		}
+	}
+
+	void CompareEntity(float* prevModelMatrix, int uniqueId, const float* modelMatrix)
+	{
+		Q_assert(begun);
+
+		if(!enabled || uniqueId == 0)
+		{
+			memcpy(prevModelMatrix, modelMatrix, 16 * sizeof(float));
+			return;
+		}
+
+		EntityData* prevEnt = NULL;
+		for(uint32_t i = 0, end = prevEnts->count; i < end; i++)
+		{
+			EntityData& ent = (*prevEnts)[i];
+			if(ent.uniqueId == uniqueId)
+			{
+				prevEnt = &ent;
+				break;
+			}
+		}
+		if(prevEnt != NULL)
+		{
+			memcpy(prevModelMatrix, prevEnt->modelMatrix, 16 * sizeof(float));
+		}
+		else
+		{
+			memcpy(prevModelMatrix, modelMatrix, 16 * sizeof(float));
+		}
+
+		EntityData* currEnt = NULL;
+		for(uint32_t i = 0, end = currEnts->count; i < end; i++)
+		{
+			EntityData& ent = (*currEnts)[i];
+			if(ent.uniqueId == uniqueId)
+			{
+				currEnt = &ent;
+				break;
+			}
+		}
+		if(currEnt != NULL)
+		{
+			memcpy(currEnt->modelMatrix, modelMatrix, 16 * sizeof(float));
+		}
+		else
+		{
+			EntityData ent;
+			memcpy(ent.modelMatrix, modelMatrix, 16 * sizeof(float));
+			ent.uniqueId = uniqueId;
+			currEnts->Add(ent);
+		}
+	}
+
+private:
+	typedef RHI::StaticUnorderedArray<EntityData, 16384> EntityArray;
+	EntityArray entities[2];
+	EntityArray* currEnts = &entities[0];
+	EntityArray* prevEnts = &entities[1];
+	bool enabled;
+	bool begun;
+};
+
+static EntityTracker et;
 
 
 void Prepass::Init()
 {
 	psoCache.Init(psoCacheEntries, ARRAY_LEN(psoCacheEntries));
+
+	{
+		GraphicsPipelineDesc desc("Skybox Motion Vectors");
+		desc.shortLifeTime = true;
+		desc.vertexShader.Set(g_fullscreen_vs);
+		desc.pixelShader.Set(g_skybox_motion_ps);
+		desc.depthStencil.DisableDepth();
+		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		desc.AddRenderTarget(0, TextureFormat::R16G16_Float);
+		skyboxMotionPipeline = CreateGraphicsPipeline(desc);
+	}
 }
 
 void Prepass::Draw(const drawSceneViewCommand_t& cmd)
@@ -57,6 +170,8 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 	backEnd.refdef = cmd.refdef;
 	backEnd.viewParms = cmd.viewParms;
 
+	et.BeginFrame();
+
 	CmdSetViewportAndScissor(backEnd.viewParms);
 	batchOldDepthHack = false;
 	batchDepthHack = false;
@@ -65,18 +180,44 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthWriteBit);
 	CmdTextureBarrier(crp.normalTexture, ResourceStates::RenderTargetBit);
 	CmdTextureBarrier(crp.motionVectorTexture, ResourceStates::RenderTargetBit);
+	CmdTextureBarrier(crp.motionVectorMBTexture, ResourceStates::RenderTargetBit);
 	CmdTextureBarrier(crp.shadingPositionTexture, ResourceStates::RenderTargetBit);
 	CmdEndBarrier();
 
 	CmdClearDepthStencilTarget(crp.depthTexture, true, 0.0f);
 	CmdClearColorTarget(crp.normalTexture, vec4_zero, NULL);
-	CmdClearColorTarget(crp.motionVectorTexture, vec4_zero, NULL);
 	CmdClearColorTarget(crp.shadingPositionTexture, vec4_zero, NULL);
+
+	// clear the motion vectors with skybox values
+	CmdBeginDebugLabel("Skybox Motion Vectors");
+	{
+		CmdBindRenderTargets(1, &crp.motionVectorTexture, NULL);
+		CmdBindPipeline(skyboxMotionPipeline);
+		CmdDraw(3, 0);
+
+		if(crp_mblur->integer & MotionBlurModes::CameraBit)
+		{
+			CmdBindRenderTargets(1, &crp.motionVectorMBTexture, NULL);
+			CmdBindPipeline(skyboxMotionPipeline);
+			CmdDraw(3, 0);
+		}
+		else
+		{
+			CmdClearColorTarget(crp.motionVectorMBTexture, vec4_zero, NULL);
+		}
+	}
+	CmdEndDebugLabel();
 
 	GeoBuffers& db = crp.dynBuffers[GetFrameIndex()];
 	db.BeginUpload();
 
-	const HTexture renderTargets[] = { crp.normalTexture, crp.motionVectorTexture, crp.shadingPositionTexture };
+	const HTexture renderTargets[] =
+	{
+		crp.normalTexture,
+		crp.motionVectorTexture,
+		crp.motionVectorMBTexture,
+		crp.shadingPositionTexture
+	};
 	CmdBindRenderTargets(ARRAY_LEN(renderTargets), renderTargets, &crp.depthTexture);
 	CmdBindVertexBuffers(ARRAY_LEN(db.vertexBuffers), db.vertexBuffers, db.vertexBufferStrides, NULL);
 	CmdBindIndexBuffer(db.indexBuffer.buffer, IndexType::UInt32, 0);
@@ -88,6 +229,7 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 	const shader_t* shader = NULL;
 	const shader_t* oldShader = NULL;
 	int oldEntityNum = -1;
+	batchEntityId = -1;
 	backEnd.currentEntity = &tr.worldEntity;
 
 	tess.numVertexes = 0;
@@ -109,13 +251,16 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 
 		const bool shaderChanged = shader != oldShader;
 		const bool entityChanged = entityNum != oldEntityNum;
-		if(shaderChanged || entityChanged)
+		const bool idChanged = drawSurf->uniqueEntityId != batchEntityId;
+		if(shaderChanged || entityChanged || idChanged)
 		{
 			oldShader = shader;
 			oldEntityNum = entityNum;
 			EndBatch();
 			BeginBatch(shader);
 			tess.greyscale = drawSurf->greyscale;
+			batchEntityId = drawSurf->uniqueEntityId;
+			batchMotionScale = drawSurf->motionBlurScale;
 		}
 
 		if(entityChanged)
@@ -136,6 +281,8 @@ void Prepass::Draw(const drawSceneViewCommand_t& cmd)
 	CmdSetViewportAndScissor(backEnd.viewParms);
 	batchOldDepthHack = false;
 	batchDepthHack = false;
+
+	et.EndFrame();
 }
 
 void Prepass::ProcessShader(shader_t& shader)
@@ -181,9 +328,10 @@ void Prepass::ProcessShader(shader_t& shader)
 	desc.rasterizer.cullMode = shader.cullType;
 	desc.rasterizer.polygonOffset = shader.polygonOffset != 0;
 	desc.rasterizer.clampDepth = clampDepth;
-	desc.AddRenderTarget(0, TextureFormat::RG32_SNorm);
-	desc.AddRenderTarget(0, TextureFormat::RG32_Float);
-	desc.AddRenderTarget(0, TextureFormat::RGBA128_Float);
+	desc.AddRenderTarget(0, TextureFormat::R16G16_SNorm);
+	desc.AddRenderTarget(0, TextureFormat::R16G16_Float);
+	desc.AddRenderTarget(0, TextureFormat::R16G16_Float);
+	desc.AddRenderTarget(0, TextureFormat::R32G32B32A32_Float);
 
 	pipeline_t& p = shader.prepassPipeline;
 	p.firstStage = 0;
@@ -219,6 +367,7 @@ void Prepass::EndBatch()
 {
 	PrepassRC rc = {};
 	float tempMatrix[16];
+	float normalMatrix[16];
 
 	const int vertexCount = tess.numVertexes;
 	const int indexCount = tess.numIndexes;
@@ -265,13 +414,26 @@ void Prepass::EndBatch()
 	const uint32_t alphaTest = AlphaTestShaderConstFromStateBits(stage->stateBits);
 	Q_assert(sampIdx < ARRAY_LEN(crp.samplers));
 
+	R_InvMatrix(backEnd.modelMatrix, tempMatrix);
+	R_TransposeMatrix(tempMatrix, normalMatrix);
+
 	memcpy(rc.modelViewMatrix, backEnd.orient.modelMatrix, sizeof(rc.modelViewMatrix));
 	memcpy(rc.modelMatrix, backEnd.modelMatrix, sizeof(rc.modelMatrix));
-	R_InvMatrix(backEnd.modelMatrix, tempMatrix);
-	R_TransposeMatrix(tempMatrix, rc.normalMatrix);
+	et.CompareEntity(rc.prevModelMatrix, batchEntityId, backEnd.modelMatrix);
+	rc.normalMatrix[0] = normalMatrix[ 0];
+	rc.normalMatrix[1] = normalMatrix[ 1];
+	rc.normalMatrix[2] = normalMatrix[ 2];
+	rc.normalMatrix[3] = normalMatrix[ 4];
+	rc.normalMatrix[4] = normalMatrix[ 5];
+	rc.normalMatrix[5] = normalMatrix[ 6];
+	rc.normalMatrix[6] = normalMatrix[ 8];
+	rc.normalMatrix[7] = normalMatrix[ 9];
+	rc.normalMatrix[8] = normalMatrix[10];
+	rc.motionBlurScale = batchMotionScale;
 	rc.textureIndex = texIdx;
 	rc.samplerIndex = sampIdx;
 	rc.alphaTest = alphaTest;
+	rc.motionBlurMode = crp_mblur->integer;
 	CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 
 	db.DrawStage(vertexCount, indexCount);

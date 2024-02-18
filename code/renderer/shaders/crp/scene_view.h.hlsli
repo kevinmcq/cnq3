@@ -45,6 +45,9 @@ struct SceneView
 	matrix invProjectionMatrix;
 	matrix viewMatrix;
 	matrix invViewMatrix;
+	matrix prevViewProjMatrix;
+	matrix prevViewMatrix;
+	matrix prevProjectionMatrix;
 	float4 clipPlane;
 	float4 debug;
 	uint sceneViewIndex;
@@ -52,11 +55,24 @@ struct SceneView
 	uint depthTextureIndex;
 	uint normalTextureIndex;
 	uint shadingPositionTextureIndex;
+	uint motionVectorTextureIndex;
+	uint motionVectorMBTextureIndex;
 	uint lightTextureIndex;
 	uint tlasBufferIndex;
 	uint tlasInstanceBufferIndex;
 	uint lightCount;
+	float linearDepthA;
+	float linearDepthB;
+	float zNear;
+	float zFar;
 	DynamicLight lights[SCENE_VIEW_MAX_LIGHTS];
+
+#if !defined(__cplusplus)
+	float LinearDepth(float zwDepth)
+	{
+		return linearDepthB / (zwDepth - linearDepthA);
+	}
+#endif
 };
 
 #if defined(__cplusplus)

@@ -138,10 +138,10 @@ struct DOFCombineRC
 
 void GatherDepthOfField::Init()
 {
-	const TextureFormat::Id renderTargetFormat = TextureFormat::RGBA64_Float;
+	const TextureFormat::Id renderTargetFormat = TextureFormat::R16G16B16A16_Float;
 
-	tileWidth = (uint32_t)(glConfig.vidWidth + 15) / 16;
-	tileHeight = (uint32_t)(glConfig.vidHeight + 15) / 16;
+	tileTextureWidth = (uint32_t)(glConfig.vidWidth + 15) / 16;
+	tileTextureHeight = (uint32_t)(glConfig.vidHeight + 15) / 16;
 
 	{
 		ComputePipelineDesc desc("DOF split");
@@ -223,8 +223,8 @@ void GatherDepthOfField::Init()
 		desc.name = "DOF far field CoC";
 		farCocTexture = CreateTexture(desc);
 
-		desc.width = tileWidth;
-		desc.height = tileHeight;
+		desc.width = tileTextureWidth;
+		desc.height = tileTextureHeight;
 		desc.name = "DOF near field CoC tile #1";
 		nearCocTileTexture = CreateTexture(desc);
 		desc.name = "DOF near field CoC tile #2";
@@ -334,7 +334,7 @@ void GatherDepthOfField::DrawNearCocTileGen()
 
 	CmdBindPipeline(nearCocTileGenPipeline);
 	CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-	CmdDispatch((tileWidth + 7) / 8, (tileHeight + 7) / 8, 1);
+	CmdDispatch((tileTextureWidth + 7) / 8, (tileTextureHeight + 7) / 8, 1);
 }
 
 void GatherDepthOfField::DrawNearCocTileMax()
@@ -353,7 +353,7 @@ void GatherDepthOfField::DrawNearCocTileMax()
 
 	CmdBindPipeline(nearCocTileMaxPipeline);
 	CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-	CmdDispatch((tileWidth + 7) / 8, (tileHeight + 7) / 8, 1);
+	CmdDispatch((tileTextureWidth + 7) / 8, (tileTextureHeight + 7) / 8, 1);
 }
 
 void GatherDepthOfField::DrawBlur()

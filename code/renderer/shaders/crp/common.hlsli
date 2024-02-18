@@ -290,8 +290,32 @@ bool IsValueInRange(T p, T min, T max)
 	return all(p >= min) && all(p <= max);
 }
 
+bool IsValue01(float2 p)
+{
+	return IsValueInRange(p, float2(0, 0), float2(1, 1));
+}
+
+bool IsValue01(float3 p)
+{
+	return IsValueInRange(p, float3(0, 0, 0), float3(1, 1, 1));
+}
+
+bool IsValue01(float4 p)
+{
+	return IsValueInRange(p, float4(0, 0, 0, 0), float4(1, 1, 1, 1));
+}
+
 template<typename T>
 uint2 GetTextureSize(Texture2D<T> texture0)
+{
+	uint2 size;
+	texture0.GetDimensions(size.x, size.y);
+
+	return size;
+}
+
+template<typename T>
+uint2 GetTextureSize(RWTexture2D<T> texture0)
 {
 	uint2 size;
 	texture0.GetDimensions(size.x, size.y);
@@ -315,4 +339,60 @@ bool isnan(float x)
 float AnimateBlueNoise(float blueNoise, uint frameIndex)
 {
 	return frac(blueNoise + float(frameIndex % 32) * 0.61803399);
+}
+
+float2 NDCToTC(float2 ndc)
+{
+	float2 tc = ndc * float2(0.5, -0.5) + 0.5;
+
+	return tc;
+}
+
+float2 TCToNDC(float2 tc)
+{
+	float2 ndc = (2.0 * tc - 1.0) * float2(1, -1);
+
+	return ndc;
+}
+
+// returns the longest vector
+float2 vmax(float2 a, float2 b)
+{
+	float2 result = dot(a, a) > dot(b, b) ? a : b;
+
+	return result;
+}
+
+uint PackHalf2(float2 input)
+{
+	uint2 d = f32tof16(input);
+	uint result = d.x | (d.y << 16u);
+
+	return result;
+}
+
+float2 UnpackHalf2(uint input)
+{
+	uint2 d = uint2(input & 0xFFFFu, input >> 16u);
+	float2 result = f16tof32(d);
+
+	return result;
+}
+
+float2 CartesianToPolar(float2 cartesian)
+{
+	float radius = length(cartesian);
+	float angle = atan2(cartesian.y, cartesian.x);
+	float2 polar = float2(radius, angle);
+
+	return polar;
+}
+
+float2 PolarToCartesian(float2 polar)
+{
+	float sinAngle, cosAngle;
+	sincos(polar.y, sinAngle, cosAngle);
+	float2 cartesian = polar.x * float2(cosAngle, sinAngle);
+
+	return cartesian;
 }

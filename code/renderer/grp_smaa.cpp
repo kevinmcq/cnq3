@@ -134,7 +134,7 @@ void SMAA::Update()
 			desc.initialState = ResourceStates::PixelShaderAccessBit;
 			desc.allowedState = ResourceStates::PixelShaderAccessBit;
 			desc.committedResource = true;
-			desc.format = TextureFormat::RG16_UNorm;
+			desc.format = TextureFormat::R8G8_UNorm;
 			areaTexture = CreateTexture(desc);
 
 			MappedTexture texture;
@@ -208,7 +208,7 @@ void SMAA::Update()
 			Vector4Clear(desc.clearColor);
 			desc.usePreferredClearValue = true;
 			desc.committedResource = true;
-			desc.format = TextureFormat::RG16_UNorm;
+			desc.format = TextureFormat::R8G8_UNorm;
 			edgeTexture = CreateTexture(desc);
 		}
 		{
@@ -218,7 +218,7 @@ void SMAA::Update()
 			Vector4Clear(desc.clearColor);
 			desc.usePreferredClearValue = true;
 			desc.committedResource = true;
-			desc.format = TextureFormat::RGBA32_UNorm;
+			desc.format = TextureFormat::R8G8B8A8_UNorm;
 			blendTexture = CreateTexture(desc);
 		}
 		{
@@ -226,7 +226,7 @@ void SMAA::Update()
 			desc.initialState = ResourceStates::RenderTargetBit;
 			desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit;
 			desc.committedResource = true;
-			desc.format = TextureFormat::RGBA32_UNorm;
+			desc.format = TextureFormat::R8G8B8A8_UNorm;
 			inputTexture = CreateTexture(desc);
 		}
 		{
@@ -234,7 +234,7 @@ void SMAA::Update()
 			desc.initialState = ResourceStates::RenderTargetBit;
 			desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit;
 			desc.committedResource = true;
-			desc.format = TextureFormat::RGBA32_UNorm;
+			desc.format = TextureFormat::R8G8B8A8_UNorm;
 			outputTexture = CreateTexture(desc);
 
 			grp.post.SetInverseToneMapInput(outputTexture);
@@ -281,7 +281,7 @@ void SMAA::Update()
 			desc.depthStencil.frontFace.passOp = StencilOp::Replace;
 			desc.depthStencil.backFace.passOp = StencilOp::Replace;
 			desc.rasterizer.cullMode = CT_TWO_SIDED;
-			desc.AddRenderTarget(0, TextureFormat::RG16_UNorm);
+			desc.AddRenderTarget(0, TextureFormat::R8G8_UNorm);
 			firstPassPipeline = CreateGraphicsPipeline(desc);
 		}
 		{
@@ -295,7 +295,7 @@ void SMAA::Update()
 			desc.depthStencil.frontFace.comparison = ComparisonFunction::Equal;
 			desc.depthStencil.backFace.comparison = ComparisonFunction::Equal;
 			desc.rasterizer.cullMode = CT_TWO_SIDED;
-			desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
+			desc.AddRenderTarget(0, TextureFormat::R8G8B8A8_UNorm);
 			secondPassPipeline = CreateGraphicsPipeline(desc);
 		}
 		{
@@ -304,7 +304,7 @@ void SMAA::Update()
 			desc.pixelShader = GetShaderByteCode(2, true);
 			desc.depthStencil.DisableDepth();
 			desc.rasterizer.cullMode = CT_TWO_SIDED;
-			desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
+			desc.AddRenderTarget(0, TextureFormat::R8G8B8A8_UNorm);
 			thirdPassPipeline = CreateGraphicsPipeline(desc);
 		}
 	}

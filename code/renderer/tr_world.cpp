@@ -183,7 +183,7 @@ static qbool R_LightCullSurface( const surfaceType_t* surface, const dlight_t* d
 }
 
 
-static void R_AddWorldSurface( msurface_t* surf )
+static void R_AddWorldSurface( msurface_t* surf, int uniqueId, float mblurScale )
 {
 	if ( surf->vcBSP == tr.viewCount )
 		return;		// already checked during this BSP walk
@@ -210,7 +210,7 @@ static void R_AddWorldSurface( msurface_t* surf )
 		radiusOverZ = triangles->radius / max( dist, 0.001f );
 	}
 
-	R_AddDrawSurf( surf->data, surf->shader, surf->staticGeoChunk, surf->zppFirstIndex, surf->zppIndexCount, radiusOverZ );
+	R_AddDrawSurf( surf->data, surf->shader, uniqueId, mblurScale, surf->staticGeoChunk, surf->zppFirstIndex, surf->zppIndexCount, radiusOverZ );
 }
 
 
@@ -319,7 +319,7 @@ static void R_RecursiveWorldNode( mnode_t *node, int planeBits )
 	while (c--) {
 		// the surface may have already been added if it spans multiple leafs
 		msurface_t* surf = *mark;
-		R_AddWorldSurface( surf );
+		R_AddWorldSurface( surf, 0, 1.0f );
 		mark++;
 	}
 
@@ -451,7 +451,7 @@ void R_AddBrushModelSurfaces( const trRefEntity_t* re )
 		return;
 
 	for ( int s = 0; s < bmodel->numSurfaces; ++s ) {
-		R_AddWorldSurface( bmodel->firstSurface + s );
+		R_AddWorldSurface( bmodel->firstSurface + s, re->e.uniqueId, re->e.motionBlurScale );
 	}
 
 	R_TransformDlights( tr.refdef.num_dlights, tr.refdef.dlights, &tr.orient );

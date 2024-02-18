@@ -885,7 +885,7 @@ static intptr_t CL_UISystemCalls( intptr_t* args )
 		return 0;
 
 	case UI_R_ADDREFENTITYTOSCENE:
-		re.AddRefEntityToScene( VMA(1), qfalse );
+		re.AddRefEntityToScene( VMA(1), REV_ORIGINAL );
 		return 0;
 
 	case UI_R_ADDPOLYTOSCENE:
@@ -1127,7 +1127,7 @@ static intptr_t CL_UISystemCalls( intptr_t* args )
 		return 0;
 
 	case UI_EXT_R_ADDREFENTITYTOSCENE2:
-		re.AddRefEntityToScene( VMA(1), qtrue );
+		re.AddRefEntityToScene( VMA(1), REV_INTSHADERTIME );
 		return 0;
 
 	case UI_EXT_CVAR_SETRANGE:

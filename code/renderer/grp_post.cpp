@@ -58,9 +58,9 @@ void PostProcess::Init()
 	}
 
 	TextureFormat::Id rtFormats[RTCF_COUNT] = {};
-	rtFormats[RTCF_R8G8B8A8] = TextureFormat::RGBA32_UNorm;
+	rtFormats[RTCF_R8G8B8A8] = TextureFormat::R8G8B8A8_UNorm;
 	rtFormats[RTCF_R10G10B10A2] = TextureFormat::R10G10B10A2_UNorm;
-	rtFormats[RTCF_R16G16B16A16] = TextureFormat::RGBA64_UNorm;
+	rtFormats[RTCF_R16G16B16A16] = TextureFormat::R16G16B16A16_UNorm;
 	for(int i = 0; i < RTCF_COUNT; ++i)
 	{
 		Q_assert((int)rtFormats[i] > 0 && (int)rtFormats[i] < TextureFormat::Count);
@@ -91,7 +91,7 @@ void PostProcess::Init()
 		desc.pixelShader = ShaderByteCode(g_post_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
-		desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
+		desc.AddRenderTarget(0, TextureFormat::R8G8B8A8_UNorm);
 		toneMapPipeline = CreateGraphicsPipeline(desc);
 	}
 

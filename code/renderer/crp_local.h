@@ -40,6 +40,8 @@ extern cvar_t* crp_accumDof_focusDist;
 extern cvar_t* crp_accumDof_radius;
 extern cvar_t* crp_accumDof_samples;
 extern cvar_t* crp_accumDof_preview;
+extern cvar_t* crp_mblur;
+extern cvar_t* crp_mblur_exposure;
 extern cvar_t* crp_drawNormals;
 extern cvar_t* crp_updateRTAS;
 extern cvar_t* crp_debug0;
@@ -55,6 +57,15 @@ struct DOFMethod
 		Gather,
 		Accumulation,
 		Count
+	};
+};
+
+struct MotionBlurModes
+{
+	enum Flags
+	{
+		CameraBit = 1 << 0,
+		ObjectBit = 1 << 1
 	};
 };
 
@@ -111,6 +122,10 @@ private:
 
 	bool batchOldDepthHack;
 	bool batchDepthHack;
+	int batchEntityId;
+	float batchMotionScale;
+
+	HPipeline skyboxMotionPipeline;
 };
 
 struct WorldOpaque
@@ -237,8 +252,30 @@ private:
 	HTexture nearCocTileTexture;
 	HTexture nearCocTileTexture2;
 	HTexture farCocTexture;
-	uint32_t tileWidth;
-	uint32_t tileHeight;
+	uint32_t tileTextureWidth;
+	uint32_t tileTextureHeight;
+};
+
+struct MotionBlur
+{
+	void Init();
+	void Draw();
+
+private:
+	void DrawPack();
+	void DrawTileGen();
+	void DrawTileMax();
+	void DrawBlur();
+
+	HPipeline packPipeline;
+	HPipeline tileGenPipeline;
+	HPipeline tileMaxPipeline;
+	HPipeline blurPipeline;
+	HTexture tileTexture;
+	HTexture tileTexture2;
+	HTexture packedTexture;
+	uint32_t tileTextureWidth;
+	uint32_t tileTextureHeight;
 };
 
 struct Magnifier
@@ -266,6 +303,8 @@ private:
 			Normal,
 			Light,
 			ShadingPositionDelta,
+			MotionVectorRaw,
+			MotionVectorMB,
 			Count
 		};
 	};
@@ -273,9 +312,11 @@ private:
 	HPipeline linearizeDepthPipeline;
 	HPipeline decodeNormalsPipeline;
 	HPipeline decodeShadingPositionPipeline;
+	HPipeline motionVectorPipeline;
 	bool windowActive = false;
 	int textureIndex = 0;
 	bool coloredPositionDelta = false;
+	bool fullResolution = false;
 };
 
 struct DynamicLights
@@ -405,6 +446,18 @@ struct GeoBuffers
 	uint32_t vertexBufferStrides[BaseBufferId::Count + StageBufferId::Count];
 };
 
+struct FreezeFrame
+{
+	enum Id
+	{
+		Inactive,
+		Pending,
+		Active,
+		PendingBeforeMB,
+		ActiveBeforeMB
+	};
+};
+
 struct CRP : IRenderPipeline
 {
 	void Init() override;
@@ -445,7 +498,8 @@ struct CRP : IRenderPipeline
 	HTexture readbackRenderTarget;
 	HTexture depthTexture;
 	HTexture normalTexture;
-	HTexture motionVectorTexture;
+	HTexture motionVectorTexture; // raw, for TAA/denoisers/etc
+	HTexture motionVectorMBTexture; // mangled, for motion blur only
 	HTexture noisyLightTexture;
 	HTexture lightTexture;
 	HTexture shadingPositionTexture;
@@ -456,6 +510,8 @@ struct CRP : IRenderPipeline
 	HSampler samplers[BASE_SAMPLER_COUNT]; // all base samplers
 	uint32_t samplerIndices[BASE_SAMPLER_COUNT]; // descriptor heap indices
 	HTexture blueNoise2D;
+	FreezeFrame::Id freezeFrame;
+	HTexture frozenTexture;
 
 	// blit
 	HPipeline blitPipelineLDR;
@@ -486,6 +542,7 @@ struct CRP : IRenderPipeline
 	ToneMap toneMap;
 	GatherDepthOfField gatherDof;
 	AccumDepthOfField accumDof;
+	MotionBlur motionBlur;
 	Fog fog;
 	Magnifier magnifier;
 	DynamicLights dynamicLights;

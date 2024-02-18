@@ -172,11 +172,11 @@ void GRP::Init()
 				renderTargetFormat = TextureFormat::R10G10B10A2_UNorm;
 				break;
 			case RTCF_R16G16B16A16:
-				renderTargetFormat = TextureFormat::RGBA64_UNorm;
+				renderTargetFormat = TextureFormat::R16G16B16A16_UNorm;
 				break;
 			case RTCF_R8G8B8A8:
 			default:
-				renderTargetFormat = TextureFormat::RGBA32_UNorm;
+				renderTargetFormat = TextureFormat::R8G8B8A8_UNorm;
 				break;
 		}
 
@@ -198,7 +198,7 @@ void GRP::Init()
 		Vector4Clear(desc.clearColor);
 		desc.usePreferredClearValue = true;
 		desc.committedResource = true;
-		desc.format = TextureFormat::RGBA32_UNorm;
+		desc.format = TextureFormat::R8G8B8A8_UNorm;
 		desc.shortLifeTime = true;
 		readbackRenderTarget = RHI::CreateTexture(desc);
 	}

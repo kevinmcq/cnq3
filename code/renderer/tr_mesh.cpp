@@ -287,7 +287,7 @@ void R_AddMD3Surfaces( trRefEntity_t* ent )
 		// don't add third_person objects if not viewing through a portal
 		if ( !personalModel ) {
 			if( !culled )
-				R_AddDrawSurf( (const surfaceType_t*)surface, shader );
+				R_AddDrawSurf( (const surfaceType_t*)surface, shader, ent->e.uniqueId, ent->e.motionBlurScale );
 			R_AddRTSurf( (const surfaceType_t*)surface, shader );
 		}
 

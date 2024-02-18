@@ -222,6 +222,24 @@ void R_AddDrawSurfCmd( drawSurf_t* drawSurfs, int numDrawSurfs, int numTranspSur
 	cmd->shouldClearColor = shouldClearColor;
 	cmd->shouldDrawScene = shouldDrawScene;
 	Vector4Copy( clearColor, cmd->clearColor );
+
+	// full-screen non-portal view?
+	if(!tr.viewParms.isPortal &&
+		tr.viewParms.viewportX == 0 &&
+		tr.viewParms.viewportY == 0 &&
+		tr.viewParms.viewportWidth == glConfig.vidWidth &&
+		tr.viewParms.viewportHeight == glConfig.vidHeight)
+	{
+		// combined view-projection matrices
+		memcpy(tr.prevViewProjMatrix, tr.currViewProjMatrix, sizeof(tr.prevViewProjMatrix));
+		R_MultMatrix(tr.viewParms.world.modelMatrix, tr.viewParms.projectionMatrix, tr.currViewProjMatrix);
+
+		// separate view and projection matrices
+		memcpy(tr.prevViewMatrix, tr.currViewMatrix, sizeof(tr.prevViewMatrix));
+		memcpy(tr.prevProjMatrix, tr.currProjMatrix, sizeof(tr.prevProjMatrix));
+		memcpy(tr.currViewMatrix, tr.viewParms.world.modelMatrix, sizeof(tr.currViewMatrix));
+		memcpy(tr.currProjMatrix, tr.viewParms.projectionMatrix, sizeof(tr.currProjMatrix));
+	}
 }
 
 

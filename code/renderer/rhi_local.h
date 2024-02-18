@@ -162,18 +162,20 @@ namespace RHI
 		enum Id
 		{
 			Invalid,
-			RGBA32_UNorm,
-			RGBA64_UNorm,
-			RGBA64_Float,
-			RGBA128_Float,
+			R8G8B8A8_UNorm,
+			R16G16B16A16_UNorm,
+			R32G32_Float,
+			R16G16B16A16_Float,
+			R32G32B32A32_Float,
 			Depth32_Float,
-			RG16_UNorm,
+			R8G8_UNorm,
 			R8_UNorm,
 			Depth24_Stencil8,
 			R10G10B10A2_UNorm,
 			R32_UInt,
-			RG32_SNorm,
-			RG32_Float,
+			R32G32_UInt,
+			R16G16_SNorm,
+			R16G16_Float,
 			Count
 		};
 	};
@@ -430,7 +432,7 @@ namespace RHI
 		struct RenderTarget
 		{
 			uint32_t q3BlendMode = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
-			TextureFormat::Id format = TextureFormat::RGBA32_UNorm;
+			TextureFormat::Id format = TextureFormat::R8G8B8A8_UNorm;
 		}
 		renderTargets[MaxRenderTargets];
 		uint32_t renderTargetCount = 0;
@@ -501,7 +503,7 @@ namespace RHI
 			sampleCount = 1;
 			initialState = ResourceStates::PixelShaderAccessBit;
 			allowedState = ResourceStates::PixelShaderAccessBit;
-			format = TextureFormat::RGBA32_UNorm;
+			format = TextureFormat::R8G8B8A8_UNorm;
 			committedResource = false;
 			usePreferredClearValue = false;
 		}
@@ -514,7 +516,7 @@ namespace RHI
 		uint32_t sampleCount = 1;
 		ResourceStates::Flags initialState = ResourceStates::PixelShaderAccessBit;
 		ResourceStates::Flags allowedState = ResourceStates::PixelShaderAccessBit;
-		TextureFormat::Id format = TextureFormat::RGBA32_UNorm;
+		TextureFormat::Id format = TextureFormat::R8G8B8A8_UNorm;
 		bool committedResource = false;
 		bool usePreferredClearValue = false; // for render targets and depth/stencil buffers
 		float clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };

@@ -83,7 +83,7 @@ void R_AddPolygonSurfaces()
 
 	const srfPoly_t* poly = tr.refdef.polys;
 	for (int i = 0; i < tr.refdef.numPolys; ++i, ++poly) {
-		R_AddDrawSurf( (const surfaceType_t*)poly, R_GetShaderByHandle( poly->hShader ) );
+		R_AddDrawSurf( (const surfaceType_t*)poly, R_GetShaderByHandle( poly->hShader ), 0, 1.0f );
 		// @TODO: polygons are sometimes used to replace sprites (e.g. CPMA rocket smoke),
 		// they should be procedural geometry
 		R_AddRTSurf( (const surfaceType_t*)poly, R_GetShaderByHandle( poly->hShader ) );
@@ -154,7 +154,7 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t* verts
 ///////////////////////////////////////////////////////////////
 
 
-void RE_AddRefEntityToScene( const refEntity_t* ent, qbool intShaderTime )
+void RE_AddRefEntityToScene( const refEntity_t* ent, refEntityVersion_t version )
 {
 	if ( !tr.registered ) {
 		return;
@@ -169,9 +169,15 @@ void RE_AddRefEntityToScene( const refEntity_t* ent, qbool intShaderTime )
 	}
 
 	trRefEntity_t* const trEnt = &backEndData->entities[r_numentities];
-	trEnt->e = *ent;
+	if ( version == REV_LATEST ) {
+		trEnt->e = *ent;
+	} else {
+		memcpy( &trEnt->e, ent, sizeof( refEntityBase_t ) );
+		trEnt->e.uniqueId = 0;
+		trEnt->e.motionBlurScale = 1.0f;
+	}
 	trEnt->lightingCalculated = qfalse;
-	trEnt->intShaderTime = intShaderTime;
+	trEnt->intShaderTime = version >= REV_INTSHADERTIME;
 	r_numentities++;
 }
 

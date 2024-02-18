@@ -27,6 +27,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/crp/gbufferviz_depth.h"
 #include "compshaders/crp/gbufferviz_normal.h"
 #include "compshaders/crp/gbufferviz_position.h"
+#include "compshaders/crp/gbufferviz_motion.h"
 
 
 #pragma pack(push, 4)
@@ -48,6 +49,11 @@ struct DecodePositionRC
 {
 	uint32_t textureIndex;
 	uint32_t coloredDelta;
+};
+
+struct MotionVectorRC
+{
+	uint32_t textureIndex;
 };
 
 #pragma pack(pop)
@@ -86,6 +92,17 @@ void GBufferViz::Init()
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		decodeShadingPositionPipeline = CreateGraphicsPipeline(desc);
+	}
+
+	{
+		GraphicsPipelineDesc desc("G-Buffer Motion");
+		desc.shortLifeTime = true;
+		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+		desc.pixelShader = ShaderByteCode(g_gbufferviz_motion_ps);
+		desc.depthStencil.DisableDepth();
+		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		desc.AddRenderTarget(0, crp.renderTargetFormat);
+		motionVectorPipeline = CreateGraphicsPipeline(desc);
 	}
 }
 
@@ -166,14 +183,47 @@ void GBufferViz::DrawGUI()
 		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 		CmdDraw(3, 0);
 	}
+	else if(textureIndex == GBufferTexture::MotionVectorRaw ||
+		textureIndex == GBufferTexture::MotionVectorMB)
+	{
+		srp.renderMode = RenderMode::None;
+
+		const HTexture texture =
+			textureIndex == GBufferTexture::MotionVectorRaw ?
+			crp.motionVectorTexture :
+			crp.motionVectorMBTexture;
+
+		SCOPED_RENDER_PASS("Debug Motion", 1.0f, 1.0f, 1.0f);
+
+		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
+
+		CmdBeginBarrier();
+		CmdTextureBarrier(texture, ResourceStates::PixelShaderAccessBit);
+		CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+		CmdEndBarrier();
+
+		MotionVectorRC rc = {};
+		rc.textureIndex = GetTextureIndexSRV(texture);
+
+		CmdBindRenderTargets(1, &renderTarget, NULL);
+		CmdBindPipeline(motionVectorPipeline);
+		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
+		CmdDraw(3, 0);
+	}
 
 	if(ImGui::Begin("G-Buffer", &windowActive, ImGuiWindowFlags_AlwaysAutoResize))
 	{
+		ImGui::Checkbox("Full-res", &fullResolution);
+		ImGui::SameLine();
 		ImGui::RadioButton("Depth", &textureIndex, GBufferTexture::Depth);
 		ImGui::SameLine();
 		ImGui::RadioButton("Normal", &textureIndex, GBufferTexture::Normal);
 		ImGui::SameLine();
 		ImGui::RadioButton("Light", &textureIndex, GBufferTexture::Light);
+
+		ImGui::RadioButton("Motion Raw", &textureIndex, GBufferTexture::MotionVectorRaw);
+		ImGui::SameLine();
+		ImGui::RadioButton("Motion MB", &textureIndex, GBufferTexture::MotionVectorMB);
 		ImGui::SameLine();
 		ImGui::RadioButton("Shading Position Delta", &textureIndex, GBufferTexture::ShadingPositionDelta);
 		if(textureIndex == GBufferTexture::ShadingPositionDelta)
@@ -182,7 +232,13 @@ void GBufferViz::DrawGUI()
 			ImGui::Checkbox("Per-axis delta", &coloredPositionDelta);
 		}
 
-		const ImVec2 resolution = ImVec2(glConfig.vidWidth / 2, glConfig.vidHeight / 2);
+		ImVec2 resolution = ImVec2(glConfig.vidWidth, glConfig.vidHeight);
+		if(!fullResolution)
+		{
+			resolution.x /= 2;
+			resolution.y /= 2;
+		}
+
 		HTexture texture;
 		switch(textureIndex)
 		{
@@ -190,6 +246,8 @@ void GBufferViz::DrawGUI()
 			case GBufferTexture::Normal: texture = renderTarget; break;
 			case GBufferTexture::Light: texture = crp.lightTexture; break;
 			case GBufferTexture::ShadingPositionDelta: texture = renderTarget; break;
+			case GBufferTexture::MotionVectorRaw: texture = renderTarget; break;
+			case GBufferTexture::MotionVectorMB: texture = renderTarget; break;
 			default: Q_assert(!"Invalid G-Buffer texture index"); texture = crp.lightTexture; break;
 		}
 		ImGui::Image((ImTextureID)GetTextureIndexSRV(texture), resolution);

@@ -361,6 +361,7 @@ static qbool CL_CG_GetValue( char* value, int valueSize, const char* key )
 		{ "trap_CNQ3_NK_Upload", CG_EXT_NK_UPLOAD },
 		{ "trap_CNQ3_NK_Draw", CG_EXT_NK_DRAW },
 		{ "trap_CNQ3_SetCharEvents", CG_EXT_SETCHAREVENTS },
+		{ "trap_CNQ3_R_AddRefEntityToScene", CG_EXT_CNQ3_R_ADDREFENTITYTOSCENE },
 		// commands
 		{ "screenshotnc", 1 },
 		{ "screenshotncJPEG", 1 },
@@ -525,7 +526,7 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 		re.ClearScene();
 		return 0;
 	case CG_R_ADDREFENTITYTOSCENE:
-		re.AddRefEntityToScene( VMA(1), qfalse );
+		re.AddRefEntityToScene( VMA(1), REV_ORIGINAL );
 		return 0;
 	case CG_R_ADDPOLYTOSCENE:
 		re.AddPolyToScene( args[1], args[2], VMA(3), 1 );
@@ -648,7 +649,7 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 		return 0;
 
 	case CG_EXT_R_ADDREFENTITYTOSCENE2:
-		re.AddRefEntityToScene( VMA(1), qtrue );
+		re.AddRefEntityToScene( VMA(1), REV_INTSHADERTIME );
 		return 0;
 
 	case CG_EXT_R_FORCEFIXEDDLIGHTS:
@@ -726,6 +727,10 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 
 	case CG_EXT_SETCHAREVENTS:
 		cls.cgameCharEvents = (qbool)args[1];
+		return 0;
+
+	case CG_EXT_CNQ3_R_ADDREFENTITYTOSCENE:
+		re.AddRefEntityToScene( VMA(1), REV_MOTIONBLUR );
 		return 0;
 
 	default:

@@ -30,10 +30,21 @@ cbuffer RootConstants
 {
 	matrix modelViewMatrix;
 	matrix modelMatrix;
-	matrix normalMatrix;
+	matrix prevModelMatrix;
+	float normalMatrix0;
+	float normalMatrix1;
+	float normalMatrix2;
+	float normalMatrix3;
+	float normalMatrix4;
+	float normalMatrix5;
+	float normalMatrix6;
+	float normalMatrix7;
+	float normalMatrix8;
+	float motionBlurScale;
 	uint textureIndex;
 	uint samplerIndex;
 	uint alphaTest;
+	uint motionBlurMode;
 };
 
 struct VIn
@@ -47,8 +58,11 @@ struct VIn
 struct VOut
 {
 	float4 position : SV_Position;
-	nointerpolation float3 normalWS : NORMAL;
-	nointerpolation float3 positionWS : POSITION;
+	float4 currPosition : CURRPOSITION;
+	float4 prevPosition : PREVPOSITION;
+	float4 prevPositionMB : PREVPOSITIONMB;
+	nointerpolation float3 normalWS : NORMALWS;
+	nointerpolation float3 positionWS : POSITIONWS;
 	float2 texCoords : TEXCOORD0;
 	float4 color : COLOR0;
 	float clipDist : SV_ClipDistance0;
@@ -57,13 +71,40 @@ struct VOut
 VOut vs(VIn input)
 {
 	SceneView scene = GetSceneView();
-	matrix projectionMatrix = scene.projectionMatrix;
-	float4 positionVS = mul(modelViewMatrix, float4(input.position.xyz, 1));
+	float4 positionOS = float4(input.position, 1);
+	float4 positionWS = mul(modelMatrix, positionOS);
+	float4 positionVS = mul(modelViewMatrix, float4(input.position, 1));
+	float4 prevPositionWS = mul(prevModelMatrix, positionOS);
+	float3x3 normalMatrix = float3x3(
+		normalMatrix0, normalMatrix3, normalMatrix6,
+		normalMatrix1, normalMatrix4, normalMatrix7,
+		normalMatrix2, normalMatrix5, normalMatrix8);
+	float4 currPosition = mul(scene.projectionMatrix, positionVS);
+	float4 prevPosition = mul(scene.prevViewProjMatrix, prevPositionWS);
+	float4 prevPositionMB;
+	if(motionBlurMode == 1)
+	{
+		// camera only, ignore previous model matrix
+		prevPositionMB = mul(scene.prevViewProjMatrix, positionWS);
+	}
+	else if(motionBlurMode == 2)
+	{
+		// object only, ignore previous view & projection matrices
+		prevPositionMB = mul(scene.projectionMatrix, mul(scene.viewMatrix, prevPositionWS));
+	}
+	else
+	{
+		// both combined
+		prevPositionMB = prevPosition;
+	}
 
 	VOut output;
-	output.position = mul(projectionMatrix, positionVS);
-	output.normalWS = mul(normalMatrix, float4(input.normal, 0)).xyz;
-	output.positionWS = mul(modelMatrix, float4(input.position, 1)).xyz;
+	output.position = currPosition;
+	output.currPosition = currPosition;
+	output.prevPosition = prevPosition;
+	output.prevPositionMB = prevPositionMB;
+	output.normalWS = mul(normalMatrix, input.normal);
+	output.positionWS = positionWS.xyz;
 	output.texCoords = input.texCoords;
 	output.color = input.color;
 	output.clipDist = dot(positionVS, scene.clipPlane);
@@ -75,23 +116,9 @@ struct POut
 {
 	float2 normal : SV_Target0;
 	float2 motionVector : SV_Target1;
-	float4 shadingPosition : SV_Target2;
+	float2 motionVectorMB : SV_Target2;
+	float4 shadingPosition : SV_Target3;
 };
-
-float3 FixNormal(float3 vertexNormal, float3 faceNormal)
-{
-	if(length(vertexNormal) < 0.5)
-	{
-		return faceNormal;
-	}
-
-	if(dot(vertexNormal, faceNormal) < 0.0)
-	{
-		return -vertexNormal;
-	}
-
-	return vertexNormal;
-}
 
 POut ps(VOut input, float3 barycentrics : SV_Barycentrics)
 {
@@ -125,9 +152,14 @@ POut ps(VOut input, float3 barycentrics : SV_Barycentrics)
 	float dist = saturate(distance(shadingPosition, position));
 	float positionDelta = asfloat(PackColor(float4(dist3, dist)));
 
+	float2 currPosTC = NDCToTC(input.currPosition.xy / input.currPosition.w);
+	float2 prevPosTC = NDCToTC(input.prevPosition.xy / input.prevPosition.w);
+	float2 prevPosMBTC = NDCToTC(input.prevPositionMB.xy / input.prevPositionMB.w);
+
 	POut output;
 	output.normal = OctEncode(normalize(normal));
-	output.motionVector = float2(0, 0); // @TODO:
+	output.motionVector = currPosTC - prevPosTC;
+	output.motionVectorMB = (currPosTC - prevPosMBTC) * motionBlurScale;
 	output.shadingPosition = float4(shadingPosition, positionDelta);
 
 	return output;

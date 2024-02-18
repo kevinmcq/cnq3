@@ -413,7 +413,13 @@ void ProcessCRP()
 	CompilePixelShader("gbufferviz_depth.h", "gbufferviz_depth.hlsl", "gbufferviz_depth");
 	CompilePixelShader("gbufferviz_normal.h", "gbufferviz_normal.hlsl", "gbufferviz_normal");
 	CompilePixelShader("gbufferviz_position.h", "gbufferviz_position.hlsl", "gbufferviz_position");
+	CompilePixelShader("gbufferviz_motion.h", "gbufferviz_motion.hlsl", "gbufferviz_motion");
 	CompileGraphics("wireframe_normals.h", "wireframe_normals.hlsl", "wireframe_normals");
+	CompilePixelShader("skybox_motion.h", "skybox_motion.hlsl", "skybox_motion");
+	CompileCompute("mblur_tile_gen.h", "mblur_tile_gen.hlsl", "tile_gen");
+	CompileCompute("mblur_tile_max.h", "mblur_tile_max.hlsl", "tile_max");
+	CompilePixelShader("mblur_blur.h", "mblur_blur.hlsl", "blur");
+	CompilePixelShader("mblur_pack.h", "mblur_pack.hlsl", "pack");
 }
 
 int main(int /*argc*/, const char** argv)

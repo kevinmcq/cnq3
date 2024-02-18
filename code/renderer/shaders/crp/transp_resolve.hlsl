@@ -76,11 +76,6 @@ float GetBitAsFloat(uint bits, uint bitIndex)
 	return (bits & (1u << bitIndex)) ? 1.0 : 0.0;
 }
 
-float2 UnpackHalf2(uint data)
-{
-	return float2(f16tof32(data), f16tof32(data >> 16));
-}
-
 float4 DepthFadeFragmentColor(float4 color, OIT_Fragment fragment, float storedDepthZW)
 {
 	if(((fragment.depthFadeScaleBias >> 8) & 1) == 0)

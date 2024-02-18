@@ -64,6 +64,8 @@ cvar_t* crp_accumDof_focusDist;
 cvar_t* crp_accumDof_radius;
 cvar_t* crp_accumDof_samples;
 cvar_t* crp_accumDof_preview;
+cvar_t* crp_mblur;
+cvar_t* crp_mblur_exposure;
 cvar_t* crp_drawNormals;
 cvar_t* crp_updateRTAS;
 cvar_t* crp_debug0;
@@ -151,6 +153,25 @@ static const cvarTableItem_t crp_cvars[] =
 		"Gather DoF bokeh brightness", CVARCAT_GRAPHICS, "Blur brightness weight", ""
 	},
 	{
+		&crp_mblur, "crp_mblur", "0", CVAR_ARCHIVE, CVART_INTEGER, "0", "3",
+			"motion blur mode\n"
+			S_COLOR_VAL "    0 " S_COLOR_HELP "= Disabled\n"
+			S_COLOR_VAL "    1 " S_COLOR_HELP "= Camera only\n"
+			S_COLOR_VAL "    2 " S_COLOR_HELP "= Object only\n"
+			S_COLOR_VAL "    3 " S_COLOR_HELP "= Camera + Object",
+		"Motion blur mode", CVARCAT_GRAPHICS, "", "",
+		CVAR_GUI_VALUE("0", "Disabled", "")
+		CVAR_GUI_VALUE("1", "Camera only", "")
+		CVAR_GUI_VALUE("2", "Object only", "")
+		CVAR_GUI_VALUE("3", "Camera + Object", "")
+	},
+	{
+		&crp_mblur_exposure, "crp_mblur_exposure", "0.5", CVAR_ARCHIVE, CVART_FLOAT, "0", "1",
+			"motion blur scale\n"
+			"This is the exposure time in percentage of frame time.",
+		"Motion blur exposure", CVARCAT_GRAPHICS, "Exposure time in percentage of frame time", ""
+	},
+	{
 		&crp_drawNormals, "crp_drawNormals", "0", CVAR_TEMP, CVART_BOOL, NULL, NULL, "draws vertex normals",
 		"Draw vertex normals", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
 	},
@@ -178,6 +199,52 @@ static const cvarTableItem_t crp_cvars[] =
 	}
 #endif
 };
+
+static void FreezeFrame_f();
+static void FreezeFrameMB_f();
+
+static const cmdTableItem_t crp_cmds[] =
+{
+	{ "cin_freezeFrame", FreezeFrame_f, NULL, "toggles freeze frame mode" },
+	{ "cin_freezeFrameMB", FreezeFrameMB_f, NULL, "toggles freeze frame mode for MB" }
+};
+
+static void FreezeFrame_f()
+{
+	if(crp.freezeFrame == FreezeFrame::Active ||
+		crp.freezeFrame == FreezeFrame::ActiveBeforeMB)
+	{
+		crp.freezeFrame = FreezeFrame::Inactive;
+	}
+	else
+	{
+		crp.freezeFrame = FreezeFrame::Pending;
+	}
+}
+
+static void FreezeFrameMB_f()
+{
+	if(crp.freezeFrame == FreezeFrame::Active ||
+		crp.freezeFrame == FreezeFrame::ActiveBeforeMB)
+	{
+		crp.freezeFrame = FreezeFrame::Inactive;
+	}
+	else
+	{
+		crp.freezeFrame = FreezeFrame::PendingBeforeMB;
+	}
+}
+
+static HTexture LoadTexture(const char* name, int flags, textureWrap_t glWrapClampMode, const image_t* onFail = tr.defaultImage)
+{
+	image_t* const image = R_FindImageFile(name, flags, glWrapClampMode);
+	if(image == NULL)
+	{
+		return onFail->texture;
+	}
+
+	return image->texture;
+}
 
 
 void PSOCache::Init(Entry* entries_, uint32_t maxEntryCount_)
@@ -215,12 +282,8 @@ int PSOCache::AddPipeline(const GraphicsPipelineDesc& desc, const char* name)
 
 void CRP::Init()
 {
-	static bool veryFirstInit = true;
-	if(veryFirstInit)
-	{
-		ri.Cvar_RegisterTable(crp_cvars, ARRAY_LEN(crp_cvars));
-		veryFirstInit = false;
-	}
+	ri.Cvar_RegisterTable(crp_cvars, ARRAY_LEN(crp_cvars));
+	ri.Cmd_RegisterTable(crp_cmds, ARRAY_LEN(crp_cmds));
 
 	InitDesc initDesc;
 	initDesc.directDescriptorHeapIndexing = true;
@@ -262,13 +325,12 @@ void CRP::Init()
 	}
 
 	{
-		renderTargetFormat = TextureFormat::RGBA64_Float;
+		renderTargetFormat = TextureFormat::R16G16B16A16_Float;
 
 		TextureDesc desc("render target #1", glConfig.vidWidth, glConfig.vidHeight);
 		desc.initialState = ResourceStates::RenderTargetBit;
-		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit;
-		Vector4Clear(desc.clearColor);
-		desc.usePreferredClearValue = true;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.SetClearColor(vec4_zero);
 		desc.committedResource = true;
 		desc.format = renderTargetFormat;
 		desc.shortLifeTime = true;
@@ -280,13 +342,24 @@ void CRP::Init()
 	}
 
 	{
+		TextureDesc desc("frozen frame", glConfig.vidWidth, glConfig.vidHeight);
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = renderTargetFormat;
+		desc.shortLifeTime = true;
+		frozenTexture = RHI::CreateTexture(desc);
+
+		freezeFrame = FreezeFrame::Inactive;
+	}
+
+	{
 		TextureDesc desc("readback render target", glConfig.vidWidth, glConfig.vidHeight);
 		desc.initialState = ResourceStates::RenderTargetBit;
 		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit;
 		Vector4Clear(desc.clearColor);
 		desc.usePreferredClearValue = true;
 		desc.committedResource = true;
-		desc.format = TextureFormat::RGBA32_UNorm;
+		desc.format = TextureFormat::R8G8B8A8_UNorm;
 		desc.shortLifeTime = true;
 		readbackRenderTarget = RHI::CreateTexture(desc);
 	}
@@ -360,20 +433,31 @@ void CRP::Init()
 		desc.shortLifeTime = true;
 		desc.initialState = ResourceStates::RenderTargetBit;
 		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
-		desc.format = TextureFormat::RG32_SNorm;
+		desc.format = TextureFormat::R16G16_SNorm;
 		desc.SetClearColor(vec4_zero);
 		normalTexture = RHI::CreateTexture(desc);
 	}
 
 	{
-		TextureDesc desc("GBuffer motion vectors", glConfig.vidWidth, glConfig.vidHeight);
+		TextureDesc desc("GBuffer raw motion vectors", glConfig.vidWidth, glConfig.vidHeight);
 		desc.committedResource = true;
 		desc.shortLifeTime = true;
 		desc.initialState = ResourceStates::RenderTargetBit;
 		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
-		desc.format = TextureFormat::RG32_Float;
+		desc.format = TextureFormat::R16G16_Float;
 		desc.SetClearColor(vec4_zero);
 		motionVectorTexture = RHI::CreateTexture(desc);
+	}
+
+	{
+		TextureDesc desc("GBuffer MB motion vectors", glConfig.vidWidth, glConfig.vidHeight);
+		desc.committedResource = true;
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::RenderTargetBit;
+		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::R16G16_Float;
+		desc.SetClearColor(vec4_zero);
+		motionVectorMBTexture = RHI::CreateTexture(desc);
 	}
 
 	{
@@ -382,7 +466,7 @@ void CRP::Init()
 		desc.shortLifeTime = true;
 		desc.initialState = ResourceStates::RenderTargetBit;
 		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
-		desc.format = TextureFormat::RGBA64_Float;
+		desc.format = TextureFormat::R16G16B16A16_Float;
 		desc.SetClearColor(colorBlack);
 		lightTexture = RHI::CreateTexture(desc);
 		desc.name = "GBuffer raw direct light";
@@ -395,7 +479,7 @@ void CRP::Init()
 		desc.shortLifeTime = true;
 		desc.initialState = ResourceStates::RenderTargetBit;
 		desc.allowedState = ResourceStates::RenderTargetBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
-		desc.format = TextureFormat::RGBA128_Float;
+		desc.format = TextureFormat::R32G32B32A32_Float;
 		desc.SetClearColor(vec4_zero);
 		shadingPositionTexture = RHI::CreateTexture(desc);
 	}
@@ -407,10 +491,10 @@ void CRP::Init()
 		desc.pixelShader = ShaderByteCode(g_blit_ps);
 		desc.depthStencil.DisableDepth();
 		desc.rasterizer.cullMode = CT_TWO_SIDED;
-		desc.AddRenderTarget(0, TextureFormat::RGBA32_UNorm);
+		desc.AddRenderTarget(0, TextureFormat::R8G8B8A8_UNorm);
 		blitPipelineLDR = CreateGraphicsPipeline(desc);
 		desc.name = "blit HDR";
-		desc.renderTargets[0].format = TextureFormat::RGBA64_Float;
+		desc.renderTargets[0].format = TextureFormat::R16G16B16A16_Float;
 		blitPipelineHDR = CreateGraphicsPipeline(desc);
 	}
 
@@ -443,6 +527,7 @@ void CRP::Init()
 	toneMap.Init();
 	gatherDof.Init();
 	accumDof.Init();
+	motionBlur.Init();
 	fog.Init();
 	magnifier.Init();
 	dynamicLights.Init();
@@ -455,7 +540,7 @@ void CRP::Init()
 void CRP::LoadResources()
 {
 	const int flags = IMG_NOPICMIP | IMG_NOMIPMAP | IMG_NOIMANIP | IMG_NOAF;
-	blueNoise2D = R_FindImageFile("textures/stbn_2d.tga", flags, TW_REPEAT)->texture;
+	blueNoise2D = LoadTexture("textures/stbn_2d.tga", flags, TW_REPEAT);
 }
 
 void CRP::ShutDown(bool fullShutDown)
@@ -495,6 +580,22 @@ void CRP::BeginFrame()
 
 void CRP::EndFrame()
 {
+	if(freezeFrame == FreezeFrame::Pending)
+	{
+		crp.SwapRenderTargets();
+		CmdBeginBarrier();
+		CmdTextureBarrier(GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+		CmdTextureBarrier(frozenTexture, ResourceStates::RenderTargetBit);
+		CmdEndBarrier();
+		Blit(frozenTexture, GetReadRenderTarget(), "Blit Frozen Frame", true, vec2_one, vec2_zero);
+		CmdBeginBarrier();
+		CmdTextureBarrier(frozenTexture, ResourceStates::PixelShaderAccessBit);
+		CmdEndBarrier();
+		srp.EndFrame();
+		freezeFrame = FreezeFrame::Active;
+		return;
+	}
+
 	srp.DrawGUI();
 	gbufferViz.DrawGUI();
 	magnifier.DrawGUI();
@@ -605,7 +706,21 @@ void CRP::ProcessShader(shader_t& shader)
 
 void CRP::ExecuteRenderCommands(const byte* data, bool /*readbackRequested*/)
 {
-	// @NOTE: the CRP always blits the final result to the readback texture
+	// @NOTE: readbackRequested is unused because
+	// the CRP always blits the final result to the readback texture
+
+	if(freezeFrame == FreezeFrame::Active ||
+		freezeFrame == FreezeFrame::ActiveBeforeMB)
+	{
+		BeginFrame();
+		Blit(GetWriteRenderTarget(), frozenTexture, "Blit Frozen Frame", true, vec2_one, vec2_zero);
+		if(freezeFrame == FreezeFrame::ActiveBeforeMB)
+		{
+			motionBlur.Draw();
+		}
+		EndFrame();
+		return;
+	}
 
 	for(;;)
 	{
@@ -768,6 +883,21 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 		transpResolve.Draw(cmd);
 		CmdSetViewportAndScissor(vp.viewportX, vp.viewportY, vp.viewportWidth, vp.viewportHeight);
 		gatherDof.Draw();
+		if(freezeFrame == FreezeFrame::PendingBeforeMB &&
+			IsViewportFullscreen(backEnd.viewParms))
+		{
+			crp.SwapRenderTargets();
+			CmdBeginBarrier();
+			CmdTextureBarrier(GetReadRenderTarget(), ResourceStates::PixelShaderAccessBit);
+			CmdTextureBarrier(frozenTexture, ResourceStates::RenderTargetBit);
+			CmdEndBarrier();
+			Blit(frozenTexture, GetReadRenderTarget(), "Blit Frozen Frame", true, vec2_one, vec2_zero);
+			CmdBeginBarrier();
+			CmdTextureBarrier(frozenTexture, ResourceStates::PixelShaderAccessBit);
+			CmdEndBarrier();
+			freezeFrame = FreezeFrame::ActiveBeforeMB;
+		}
+		motionBlur.Draw();
 	}
 }
 
@@ -796,6 +926,11 @@ void CRP::UploadSceneViewData()
 	R_InvMatrix(dest.projectionMatrix, dest.invProjectionMatrix);
 	memcpy(dest.viewMatrix, vp.world.modelMatrix, sizeof(dest.viewMatrix));
 	R_InvMatrix(dest.viewMatrix, dest.invViewMatrix);
+
+	memcpy(dest.prevViewProjMatrix, tr.prevViewProjMatrix, sizeof(dest.prevViewProjMatrix));
+	memcpy(dest.prevViewMatrix, tr.prevViewMatrix, sizeof(dest.prevViewMatrix));
+	memcpy(dest.prevProjectionMatrix, tr.prevProjMatrix, sizeof(dest.prevProjectionMatrix));
+
 	RB_CreateClipPlane(dest.clipPlane);
 #if defined(_DEBUG)
 	dest.debug[0] = crp_debug0->value;
@@ -814,10 +949,15 @@ void CRP::UploadSceneViewData()
 	dest.depthTextureIndex = GetTextureIndexSRV(depthTexture);
 	dest.normalTextureIndex = GetTextureIndexSRV(normalTexture);
 	dest.shadingPositionTextureIndex = GetTextureIndexSRV(shadingPositionTexture);
+	dest.motionVectorTextureIndex = GetTextureIndexSRV(motionVectorTexture);
+	dest.motionVectorMBTextureIndex = GetTextureIndexSRV(motionVectorMBTexture);
 	dest.lightTextureIndex = GetTextureIndexSRV(lightTexture);
 	dest.tlasBufferIndex = IsNullHandle(tlasBuffer) ? 0 : GetBufferIndexSRV(tlasBuffer);
 	dest.tlasInstanceBufferIndex = IsNullHandle(tlasInstanceBuffer) ? 0 : GetBufferIndexSRV(tlasInstanceBuffer);
 	dest.lightCount = refdef.num_dlights;
+	RB_LinearDepthConstants(&dest.linearDepthA, &dest.linearDepthB);
+	dest.zNear = vp.zNear;
+	dest.zFar = vp.zFar;
 
 	for(int i = 0; i < refdef.num_dlights; i++)
 	{

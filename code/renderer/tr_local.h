@@ -534,6 +534,8 @@ struct drawSurf_t {
 	int						zppFirstIndex;
 	int						zppIndexCount;
 	float					radiusOverZ;
+	int						uniqueEntityId;
+	float					motionBlurScale;
 };
 
 void R_TessellateSurface( const surfaceType_t* surfType );
@@ -1007,10 +1009,20 @@ typedef struct {
 	qbool					shaderParseFailed;
 	int						shaderParseNumWarnings;
 
+	// raytracing support
 	rtSurf_t	rtSurfs[MAX_DRAWSURFS];
 	int			numRTSurfs;
 	int			sceneCounterRT;
 	trRefdef_t	rtRefdef;
+
+	// from current and last frame's non-portal full-screen scene view
+	// needed for motion vectors
+	float		currViewProjMatrix[16];
+	float		prevViewProjMatrix[16];
+	float		currViewMatrix[16];
+	float		prevViewMatrix[16];
+	float		currProjMatrix[16];
+	float		prevProjMatrix[16];
 
 } trGlobals_t;
 
@@ -1141,7 +1153,7 @@ void R_AddMD3Surfaces( trRefEntity_t *e );
 
 void R_AddPolygonSurfaces();
 
-void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk = 0, int zppFirstIndex = 0, int zppIndexCount = 0, float radiusOverZ = 666.0f );
+void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int uniqueEntityId, float mblurScale, int staticGeoChunk = 0, int zppFirstIndex = 0, int zppIndexCount = 0, float radiusOverZ = 666.0f );
 void R_AddLitSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk );
 void R_AddRTSurf( const surfaceType_t* surface, const shader_t* shader );
 uint64_t R_ComposeSort( int entityNum, const shader_t* shader, int staticGeoChunk );
@@ -1411,7 +1423,7 @@ SCENE GENERATION
 void R_ClearFrame();
 
 void RE_ClearScene();
-void RE_AddRefEntityToScene( const refEntity_t *ent, qbool intShaderTime );
+void RE_AddRefEntityToScene( const refEntity_t *ent, refEntityVersion_t version );
 void RE_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *verts, int num );
 void RE_AddLightToScene( const vec3_t org, float radius, float r, float g, float b );
 void RE_RenderScene( const refdef_t *fd, int us );
