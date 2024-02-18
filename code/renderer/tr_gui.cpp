@@ -1903,7 +1903,15 @@ void RE_DrawMainMenuBarInfo()
 	static uint32_t frameCount = 0;
 	static int displayedFPS = 0;
 
-	frameTimes[frameCount++] = rhie.presentToPresentUS;
+	// frame times can be 0 in some cases
+	if(rhie.presentToPresentUS > 0)
+	{
+		frameTimes[frameCount++] = rhie.presentToPresentUS;
+	}
+	else
+	{
+		frameCount = 0;
+	}
 	if(frameCount == ARRAY_LEN(frameTimes))
 	{
 		uint32_t sum = 0;
