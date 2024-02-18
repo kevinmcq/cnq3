@@ -1338,7 +1338,7 @@ void R_AddRTSurf( const surfaceType_t* surface, const shader_t* shader )
 		return;
 
 	if (*surface == SF_ENTITY) {
-		const refEntity_t* const ent = &backEnd.refdef.entities[tr.currentEntityNum].e;
+		const refEntity_t* const ent = &tr.refdef.entities[tr.currentEntityNum].e;
 		if (ent->reType == RT_SPRITE ||
 			ent->reType == RT_LIGHTNING ||
 			ent->reType == RT_POLY ||

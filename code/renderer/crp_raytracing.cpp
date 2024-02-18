@@ -171,11 +171,6 @@ void Raytracing::Init()
 	desc.shortLifeTime = true;
 	desc.structureByteCount = structByteCount;
 	tlasInstanceBuffer = CreateBuffer(desc);
-}
-
-void Raytracing::ProcessWorld(world_t& world)
-{
-	TagMapSurfacesRecursively(world.nodes);
 
 	// make sure we're not trying to use deleted buffers after a video restart
 	for(uint32_t i = 0; i < BLASBucket::Count; i++)
@@ -185,6 +180,11 @@ void Raytracing::ProcessWorld(world_t& world)
 		dynamicBLASBuffers[i] = {};
 	}
 	tlasBuffer = RHI_MAKE_NULL_HANDLE();
+}
+
+void Raytracing::ProcessWorld(world_t& world)
+{
+	TagMapSurfacesRecursively(world.nodes);
 
 	BLASBuilder staticBLASes[BLASBucket::Count];
 	WorldSurfaceList surfaceList;
