@@ -246,14 +246,15 @@ void Raytracing::ProcessWorld(world_t& world)
 	}
 }
 
-void Raytracing::BeginFrame()
+void Raytracing::BeginFrame(bool wantUpdate)
 {
 	if(tr.world == NULL || tr.sceneCounterRT == 0)
 	{
 		return;
 	}
 
-	if(crp_updateRTAS->integer == 0 && !IsNullHandle(tlasBuffer))
+	if((crp_updateRTAS->integer == 0 || !wantUpdate) &&
+		!IsNullHandle(tlasBuffer))
 	{
 		return;
 	}

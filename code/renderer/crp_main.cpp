@@ -560,7 +560,8 @@ void CRP::BeginFrame()
 	imgui.BeginFrame();
 
 	// must be run outside of the RHI::BeginFrame/RHI::EndFrame pair
-	raytracing.BeginFrame();
+	const bool rtasUpdate = dynamicLights.WantRTASUpdate(tr.rtRefdef);
+	raytracing.BeginFrame(rtasUpdate);
 
 	RHI::BeginFrame();
 	ui.BeginFrame();

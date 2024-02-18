@@ -323,6 +323,7 @@ struct DynamicLights
 {
 	void Init();
 	void Draw();
+	bool WantRTASUpdate(const trRefdef_t& scene);
 
 private:
 	HPipeline pipeline;
@@ -333,7 +334,7 @@ struct Raytracing
 {
 	void Init();
 	void ProcessWorld(world_t& world);
-	void BeginFrame();
+	void BeginFrame(bool wantUpdate);
 	HBuffer GetTLAS() { return tlasBuffer; }
 	HBuffer GetInstanceBuffer() { return tlasInstanceBuffer; }
 

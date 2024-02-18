@@ -128,3 +128,8 @@ void DynamicLights::Draw()
 		CmdDraw(3, 0);
 	}
 }
+
+bool DynamicLights::WantRTASUpdate(const trRefdef_t& scene)
+{
+	return scene.num_dlights > 0;
+}
