@@ -227,10 +227,12 @@ void R_SelectRenderPipeline()
 	if(r_pipeline->integer == 0)
 	{
 		renderPipeline = grpp;
+		FS_EnableCNQ3Folder(qfalse);
 	}
 	else
 	{
 		renderPipeline = crpp;
+		FS_EnableCNQ3Folder(qtrue);
 	}
 }
 

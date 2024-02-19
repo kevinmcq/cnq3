@@ -795,6 +795,9 @@ void FS_FilenameCompletion( const char *dir, const char *ext, qbool stripExt,
 
 qbool FS_GetPakPath( char *name, int nameSize, int pakChecksum );
 
+void FS_EnableCNQ3Folder( qbool enable );
+void FS_EnableCNQ3FolderWrites( qbool enable );
+
 
 /*
 ==============================================================
