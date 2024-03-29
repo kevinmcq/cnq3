@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -36,6 +36,12 @@ void TableRow2(const char* item0, int item1);
 void TableRow2(const char* item0, float item1, const char* format = "%g");
 bool IsShortcutPressed(ImGuiKey key);
 void ToggleBooleanWithShortcut(bool& value, ImGuiKey key);
+void OpenSaveFileDialog(const char* folder, const char* extension);
+bool SaveFileDialog(); // true when the user clicked the save button
+const char* GetSaveFileDialogPath();
+void OpenOpenFileDialog(const char* folder, const char* extension);
+bool OpenFileDialog(); // true when the user clicked the open button
+const char* GetOpenFileDialogPath();
 
 #define MAIN_MENU_LIST(M) \
 	M(Tools, "Tools") \
