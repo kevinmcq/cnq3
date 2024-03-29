@@ -18,26 +18,38 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// fog volume (AABB) seen from outside
+// volumetric lighting: update indirect dispatch buffer for particle injection
 
 
 #include "common.hlsli"
-#include "fog.hlsli"
 
 
-float4 ps(VOut input) : SV_Target
+cbuffer RootConstants
 {
-	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
-	float depthZW = depthTexture.Load(int3(input.position.xy, 0));
-	float depthBuff = LinearDepth(depthZW, linearDepthA, linearDepthB);
-	float depthFrag = input.depthVS;
-	if(depthFrag > depthBuff)
+	uint3 tileResolution;
+	uint tileBufferIndex;
+	uint dispatchBufferIndex;
+	uint particleTileBufferIndex;
+}
+
+[numthreads(4, 4, 4)]
+void cs(uint3 id : SV_DispatchThreadID)
+{
+	if(any(id >= tileResolution))
 	{
-		discard;
+		return;
 	}
 
-	float fogOpacity = saturate((depthBuff - depthFrag) / depth);
-	float4 result = float4(color.rgb, fogOpacity);
+	RWByteAddressBuffer dispatchBuffer = ResourceDescriptorHeap[dispatchBufferIndex];
+	RWByteAddressBuffer tileHitBuffer = ResourceDescriptorHeap[tileBufferIndex];
+	RWStructuredBuffer<uint3> tileWorkBuffer = ResourceDescriptorHeap[particleTileBufferIndex];
 
-	return result;
+	uint tileIndex = FlattenIndex(id, tileResolution);
+	uint hasParticle = tileHitBuffer.Load(tileIndex * 4);
+	if(hasParticle != 0)
+	{
+		uint workIndex;
+		dispatchBuffer.InterlockedAdd(0, 1, workIndex);
+		tileWorkBuffer[workIndex] = id;
+	}
 }

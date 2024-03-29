@@ -22,6 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include "crp_local.h"
+#include "shaders/crp/scene_view.h.hlsli"
 #include "compshaders/crp/fullscreen.h"
 #include "compshaders/crp/dl_draw.h"
 #include "compshaders/crp/dl_denoising.h"
@@ -31,13 +32,18 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 struct DynamicLightsRC
 {
+	DynamicLight light;
 	uint32_t blueNoiseTextureIndex;
 };
 
 
 struct DenoiseRC
 {
+	vec3_t lightPosition;
 	uint32_t textureIndex;
+	uint32_t vshadowTextureIndex;
+	uint32_t vshadowSamplerIndex;
+	float vshadowWorldScale;
 };
 
 #pragma pack(pop)
@@ -60,27 +66,27 @@ void DynamicLights::Init()
 	{
 		GraphicsPipelineDesc desc("Dynamic Lights Denoising");
 		MakeFullScreenPipeline(desc, ShaderByteCode(g_dl_denoising_ps));
-		desc.AddRenderTarget(0, crp.renderTargetFormat);
+		desc.AddRenderTarget(GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, crp.renderTargetFormat);
 		denoisingPipeline = CreateGraphicsPipeline(desc);
 	}
 }
 
-void DynamicLights::Draw()
+void DynamicLights::DrawBegin()
+{
+	CmdBeginBarrier();
+	CmdTextureBarrier(crp.lightTexture, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
+	CmdClearColorTarget(crp.lightTexture, colorBlack);
+}
+
+void DynamicLights::DrawPointLight(const dlight_t& light)
 {
 	if(r_dynamiclight->integer == 0 ||
 		(backEnd.refdef.rdflags & RDF_NOWORLDMODEL) != 0 ||
-		!IsViewportFullscreen(backEnd.viewParms))
-	{
-		return;
-	}
-
-	if(!crp.raytracing.CanRaytrace() ||
+		!IsViewportFullscreen(backEnd.viewParms) ||
+		!crp.raytracing.CanRaytrace() ||
 		backEnd.refdef.num_dlights <= 0)
 	{
-		CmdBeginBarrier();
-		CmdTextureBarrier(crp.lightTexture, ResourceStates::RenderTargetBit);
-		CmdEndBarrier();
-		CmdClearColorTarget(crp.lightTexture, colorBlack);
 		return;
 	}
 
@@ -94,12 +100,15 @@ void DynamicLights::Draw()
 		CmdBeginBarrier();
 		CmdTextureBarrier(crp.shadingPositionTexture, ResourceStates::PixelShaderAccessBit);
 		CmdTextureBarrier(crp.normalTexture, ResourceStates::PixelShaderAccessBit);
-		CmdTextureBarrier(crp.noisyLightTexture, ResourceStates::RenderTargetBit);
+		CmdTextureBarrier(crp.sunlightTexture, ResourceStates::RenderTargetBit);
 		CmdEndBarrier();
 
 		DynamicLightsRC rc = {};
+		VectorCopy(light.origin, rc.light.position);
+		VectorCopy(light.color, rc.light.color);
+		rc.light.radius = light.radius;
 		rc.blueNoiseTextureIndex = GetTextureIndexSRV(crp.blueNoise2D);
-		CmdBindRenderTargets(1, &crp.noisyLightTexture, NULL);
+		CmdBindRenderTargets(1, &crp.sunlightTexture, NULL);
 		CmdBindPipeline(pipeline);
 		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 		CmdDraw(3, 0);
@@ -112,12 +121,17 @@ void DynamicLights::Draw()
 
 		CmdBeginBarrier();
 		CmdTextureBarrier(crp.shadingPositionTexture, ResourceStates::PixelShaderAccessBit);
-		CmdTextureBarrier(crp.noisyLightTexture, ResourceStates::PixelShaderAccessBit);
+		CmdTextureBarrier(crp.sunlightTexture, ResourceStates::PixelShaderAccessBit);
+		CmdTextureBarrier(crp.volumetricLight.pointShadowTexture, ResourceStates::PixelShaderAccessBit);
 		CmdTextureBarrier(crp.lightTexture, ResourceStates::RenderTargetBit);
 		CmdEndBarrier();
 
 		DenoiseRC rc = {};
-		rc.textureIndex = GetTextureIndexSRV(crp.noisyLightTexture);
+		VectorCopy(light.origin, rc.lightPosition);
+		rc.textureIndex = GetTextureIndexSRV(crp.sunlightTexture);
+		rc.vshadowTextureIndex = GetTextureIndexSRV(crp.volumetricLight.pointShadowTexture);
+		rc.vshadowSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
+		rc.vshadowWorldScale = crp.volumetricLight.pointShadowVolumeScale;
 		CmdBindRenderTargets(1, &crp.lightTexture, NULL);
 		CmdBindPipeline(denoisingPipeline);
 		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);

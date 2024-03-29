@@ -42,6 +42,8 @@ extern cvar_t* crp_accumDof_samples;
 extern cvar_t* crp_accumDof_preview;
 extern cvar_t* crp_mblur;
 extern cvar_t* crp_mblur_exposure;
+extern cvar_t* crp_sunlight;
+extern cvar_t* crp_volLight;
 extern cvar_t* crp_drawNormals;
 extern cvar_t* crp_updateRTAS;
 extern cvar_t* crp_debug0;
@@ -169,25 +171,14 @@ private:
 	bool batchDepthHack;
 };
 
-struct Fog
-{
-	void Init();
-	void Draw();
-
-private:
-	HBuffer boxIndexBuffer;
-	HBuffer boxVertexBuffer;
-	HPipeline fogInsidePipeline;
-	HPipeline fogOutsidePipeline;
-};
-
 struct TranspResolve
 {
 	void Init();
 	void Draw(const drawSceneViewCommand_t& cmd);
 
 private:
-	HPipeline pipeline;
+	HPipeline noVolPipeline;
+	HPipeline volPipeline;
 };
 
 struct ToneMap
@@ -305,6 +296,9 @@ private:
 			ShadingPositionDelta,
 			MotionVectorRaw,
 			MotionVectorMB,
+			SunlightVisibility,
+			SunlightPenumbra,
+			Sunlight,
 			Count
 		};
 	};
@@ -322,7 +316,8 @@ private:
 struct DynamicLights
 {
 	void Init();
-	void Draw();
+	void DrawBegin();
+	void DrawPointLight(const dlight_t& light);
 	bool WantRTASUpdate(const trRefdef_t& scene);
 
 private:
@@ -416,6 +411,150 @@ private:
 	uint32_t staticTLASInstanceCount = 0;
 };
 
+struct SunlightEditor
+{
+	void Init();
+	void ProcessWorld(world_t& world);
+	void DrawOverlay();
+	void DrawGUI();
+
+private:
+	HPipeline pipeline;
+	bool windowActive = false;
+	bool drawOverlay = false;
+	const shader_t* skyShader = NULL;
+};
+
+struct Sunlight
+{
+	void Init();
+	void Draw();
+	bool WantRTASUpdate(const trRefdef_t& scene);
+
+//private:
+	HPipeline visibilityPipeline;
+	HPipeline blurPipeline;
+	HTexture visibilityTexture;
+	HTexture penumbraTexture;
+};
+
+struct VolumetricLight
+{
+	void Init();
+	void ProcessWorld(world_t& world);
+	void DrawBegin();
+	void DrawPointLight(const dlight_t& light);
+	void DrawSunlight();
+	void DrawEnd();
+	void DrawDebug();
+	void DrawGUI();
+	bool WantRTASUpdate(const trRefdef_t& scene);
+	bool ShouldDraw();
+	bool ShouldDrawDebug();
+	bool LoadFogFile(const char* filePath);
+	void SaveFogFile(const char* filePath);
+
+	// GUI/user-friendly data layout
+	struct Fog
+	{
+		vec3_t scatterColor;
+		vec3_t emissiveColor;
+		vec3_t boxMin;
+		vec3_t boxMax;
+		float extinction;
+		float albedo; // scatter / extinction
+		float emissive;
+		float anisotropy;
+		float noiseStrength;
+		float noiseSpatialPeriod;
+		float noiseTimePeriod;
+		bool isGlobalFog;
+		bool isHeightFog;
+	};
+
+#if defined(VL_CPU_PARTICLES)
+	HPipeline particleDispatchPipeline;
+	HPipeline particlePreProcessExtinctionPipeline;
+	HPipeline particlePreProcessFrustumPipeline;
+	HPipeline extinctionParticlePipeline;
+	HPipeline frustumParticlePipeline;
+	HBuffer particleBuffer; // should be double buffered...
+	HBuffer particleHitBuffer; // for each tile, is there at least 1 particle?
+	HBuffer particleTileBuffer; // array of tiles, each tile has a uint3 index
+	HBuffer particleDispatchBuffer; // indirect dispatch buffer
+	HBuffer particleDispatchClearBuffer; // indirect dispatch buffer with values (0, 1, 1)
+	uint32_t particleCount;
+#endif
+
+	Fog fogs[64];
+	uint32_t fogCount = 0;
+	HPipeline extinctionFogPipeline;
+	HPipeline frustumAmbientPipeline;
+	HPipeline frustumAnisotropyPipeline;
+	HPipeline frustumFogPipeline;
+	HPipeline frustumPointLightScatterPipeline;
+	HPipeline frustumRaymarchPipeline;
+	HPipeline frustumSunlightVisPipeline;
+	HPipeline frustumTemporalPipeline;
+	HPipeline pointLightShadowPipeline;
+	HPipeline sunlightScatterPipeline;
+	HPipeline sunlightShadowPipeline;
+	HPipeline ambientVizPipeline;
+	HPipeline extinctionVizPipeline;
+	HPipeline sunShadowVizPipeline;
+	HTexture materialTextureA; // frustum, RGB = scatter, A = absorption
+	HTexture materialTextureB; // frustum, RGB = emissive, A = anisotropy (g)
+	HTexture materialTextureC; // frustum, R = anisotropy (g) weight sum
+	HTexture sunlightVisTexture; // frustum, R = sunlight visibility
+	HTexture prevSunlightVisTexture; // frustum, R = sunlight visibility
+	HTexture scatterExtTexture; // frustum, RGB = in-scattering, A = extinction
+	HTexture scatterTransTexture; // frustum, RGB = in-scattering, A = transmittance
+	HTexture extinctionTextures[4]; // cube, R = extinction
+	HTexture pointShadowTexture; // cube, R = transmittance
+	HTexture sunShadowTextures[4]; // cube, R = transmittance
+	HTexture ambientLightTextureA; // box, can be NULL, RGB = ambient.rgb, A = directional.r
+	HTexture ambientLightTextureB; // box, can be NULL, RG = directional.gb, B = longitude, A = latitude
+	uvec3_t frustumSize; // frustum volume pixel counts
+	uvec3_t frustumTileScale; // by how much do we divide
+	uvec3_t frustumTileSize; // frustum volume tile pixel counts
+	uvec3_t extinctionSize; // extinction volume pixel counts
+	uvec3_t extinctionTileScale; // by how much do we divide
+	uvec3_t extinctionTileSize; // extinction volume tile pixel counts
+	uint32_t shadowPixelCount; // @TODO: transform into uvec3_t as well
+	uint32_t jitterCounter;
+	uint32_t depthMip; // has to match the X/Y scale of frustumSize
+	vec4_t extinctionVolumeScale; // how many world units per pixel
+	float pointShadowVolumeScale; // how many world units per pixel
+	vec4_t sunShadowVolumeScale; // how many world units per pixel
+	uvec3_t sunShadowSize; // sunlight shadow volume pixel counts
+	vec3_t ambientColor;
+	float ambientIntensity;
+	vec3_t debugCameraPosition;
+	float debugBoxScale = 1.0f;
+	float debugExtinctionScale = 50.0f;
+	int debugExtinctionCascadeIndex = 0;
+	int debugSunShadowCascadeIndex = 0;
+	bool drawExtinctionDebug = false;
+	bool drawSunShadowDebug = false;
+	bool drawAmbientDebug = false;
+	bool lockCameraPosition = false;
+	bool firstFrame = true;
+	bool windowActive = false;
+	vec3_t mapBoxMin;
+	vec3_t mapBoxMax;
+	vec3_t lightGridCenter;
+	float debugSphereScale = 0.5f;
+};
+
+#pragma pack(push, 1)
+struct SunlightData
+{
+	vec3_t direction;
+	vec3_t color;
+	float intensity;
+};
+#pragma pack(pop)
+
 struct BaseBufferId
 {
 	enum Id
@@ -498,6 +637,7 @@ struct CRP : IRenderPipeline
 	void Blit(HTexture destination, HTexture source, const char* passName, bool hdr, const vec2_t tcScale, const vec2_t tcBias);
 	void BlitRenderTarget(HTexture destination, const char* passName);
 	void DrawSceneView(const drawSceneViewCommand_t& cmd);
+	void DrawSceneView3D(const drawSceneViewCommand_t& cmd);
 	void UploadSceneViewData();
 	void BuildDepthPyramid();
 
@@ -513,7 +653,7 @@ struct CRP : IRenderPipeline
 	HTexture normalTexture;
 	HTexture motionVectorTexture; // raw, for TAA/denoisers/etc
 	HTexture motionVectorMBTexture; // mangled, for motion blur only
-	HTexture noisyLightTexture;
+	HTexture sunlightTexture;
 	HTexture lightTexture;
 	HTexture shadingPositionTexture;
 	HTexture renderTarget;
@@ -557,14 +697,19 @@ struct CRP : IRenderPipeline
 	GatherDepthOfField gatherDof;
 	AccumDepthOfField accumDof;
 	MotionBlur motionBlur;
-	Fog fog;
 	Magnifier magnifier;
 	DynamicLights dynamicLights;
+	Sunlight sunlight;
+	VolumetricLight volumetricLight;
 	Raytracing raytracing;
 	GBufferViz gbufferViz;
+	SunlightEditor sunlightEditor;
+	SunlightData sunlightData;
 };
 
 HPipeline CreateComputePipeline(const char* name, const ShaderByteCode& shader);
 void MakeFullScreenPipeline(GraphicsPipelineDesc& desc, const ShaderByteCode& pixelShader);
+void DirectionToAzimuthInclination(float* sc, const float* dir);
+void AzimuthInclinationToDirection(float* dir, const float* sc);
 
 extern CRP crp;

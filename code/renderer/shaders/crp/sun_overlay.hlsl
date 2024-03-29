@@ -18,22 +18,44 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// fog volume (AABB) seen from inside
+// draws the sun's position
 
 
 #include "common.hlsli"
-#include "fog.hlsli"
+#include "fullscreen.hlsli"
+#include "scene_view.h.hlsli"
 
+
+cbuffer RootConstants
+{
+	float3 direction;
+	float angle; // @TODO:
+	float3 color;
+	float padding;
+	float2 textureSize;
+};
 
 float4 ps(VOut input) : SV_Target
 {
-	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
-	float depthZW = depthTexture.Load(int3(input.position.xy, 0));
-	float depthBuff = LinearDepth(depthZW, linearDepthA, linearDepthB);
-	float depthFrag = input.depthVS;
-	float depthMin = min(depthBuff, depthFrag);
-	float fogOpacity = saturate(depthMin / depth);
-	float4 result = float4(color.rgb, fogOpacity);
+	SceneView scene = GetSceneView();
+	float3 positionWS = scene.cameraPosition + scene.zFar * direction;
+	float4 positionCS = mul(scene.projectionMatrix, mul(scene.viewMatrix, float4(positionWS, 1)));
+	float3 positionNDC = positionCS.xyz / positionCS.w;
+	if(positionNDC.z < 0.0)
+	{
+		return float4(0, 0, 0, 0);
+	}
+	
+	float2 positionPx = NDCToTC(positionNDC.xy) * textureSize;
+	float2 fragmentPx = input.texCoords * textureSize;
+	if(distance(positionPx, fragmentPx) < 12.0)
+	{
+		return float4(saturate(color), 1);
+	}
+	if(distance(positionPx, fragmentPx) < 14.0)
+	{
+		return float4(0, 0, 0, 1);
+	}
 
-	return result;
+	return float4(0, 0, 0, 0);
 }

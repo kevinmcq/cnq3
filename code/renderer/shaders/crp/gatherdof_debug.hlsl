@@ -25,6 +25,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "fullscreen.hlsli"
 #include "gatherdof.hlsli"
 #include "dof.hlsli"
+#include "scene_view.h.hlsli"
 
 
 cbuffer RootConstants : register(b0)
@@ -32,8 +33,6 @@ cbuffer RootConstants : register(b0)
 	uint colorTextureIndex;
 	uint depthTextureIndex;
 	uint debugMode;
-	float linearDepthA;
-	float linearDepthB;
 	float focusNearMin;
 	float focusNearMax;
 	float focusFarMin;
@@ -43,12 +42,13 @@ cbuffer RootConstants : register(b0)
 
 float4 ps(VOut input) : SV_Target
 {
+	SceneView scene = GetSceneView();
 	Texture2D colorTexture = ResourceDescriptorHeap[colorTextureIndex];
 	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
 	uint3 tc = uint3(input.position.x, input.position.y, 0);
 	float3 color = colorTexture.Load(tc).rgb;
 	float depthZW = depthTexture.Load(tc);
-	float depth = LinearDepth(depthZW, linearDepthA, linearDepthB);
+	float depth = scene.LinearDepth(depthZW);
 	float coc = CircleOfConfusion(depth, focusNearMin, focusNearMax, focusFarMin, focusFarMax);
 	float nearField = coc < 0.0;
 	float4 result;

@@ -18,36 +18,32 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// fog volume (AABB) rendering - shared code
+// volumetric lighting: normalize the Henyey-Greenstein anisotropy factor g
+
+
+#include "common.hlsli"
 
 
 cbuffer RootConstants
 {
-	matrix modelViewMatrix;
-	matrix projectionMatrix;
-	float4 boxMin;
-	float4 boxMax;
-	float4 color;
-	float depth;
-	float linearDepthA;
-	float linearDepthB;
-	uint depthTextureIndex;
-};
+	uint materialTextureBIndex;
+	uint materialTextureCIndex;
+}
 
-struct VOut
+[numthreads(4, 4, 4)]
+void cs(uint3 id : SV_DispatchThreadID)
 {
-	float4 position : SV_Position;
-	float depthVS : DEPTHVS;
-};
+	RWTexture3D<float4> materialTextureB = ResourceDescriptorHeap[materialTextureBIndex];
+	uint3 textureSize = GetTextureSize(materialTextureB);
+	if(any(id >= textureSize))
+	{
+		return;
+	}
 
-VOut vs(float3 positionOS : POSITION)
-{
-	float3 positionWS = boxMin.xyz + positionOS * (boxMax.xyz - boxMin.xyz);
-	float4 positionVS = mul(modelViewMatrix, float4(positionWS, 1));
-
-	VOut output;
-	output.position = mul(projectionMatrix, positionVS);
-	output.depthVS = -positionVS.z;
-
-	return output;
+	RWTexture3D<float> materialTextureC = ResourceDescriptorHeap[materialTextureCIndex];
+	float weightSum = materialTextureC[id];
+	if(weightSum > 0.0)
+	{
+		materialTextureB[id].a /= weightSum;
+	}
 }

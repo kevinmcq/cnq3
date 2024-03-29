@@ -30,6 +30,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #define ATEST_GE_HALF 3u
 
 #if !defined(__cplusplus)
+
 bool FailsAlphaTest(float alpha, uint alphaTest)
 {
 	if(alphaTest == ATEST_GT_0)
@@ -41,4 +42,10 @@ bool FailsAlphaTest(float alpha, uint alphaTest)
 	else // ATEST_NONE
 		return false;
 }
+
+bool PassesAlphaTest(float alpha, uint alphaTest)
+{
+	return !FailsAlphaTest(alpha, alphaTest);
+}
+
 #endif

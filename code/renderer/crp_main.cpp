@@ -76,6 +76,8 @@ cvar_t* crp_accumDof_samples;
 cvar_t* crp_accumDof_preview;
 cvar_t* crp_mblur;
 cvar_t* crp_mblur_exposure;
+cvar_t* crp_sunlight;
+cvar_t* crp_volLight;
 cvar_t* crp_drawNormals;
 cvar_t* crp_updateRTAS;
 cvar_t* crp_debug0;
@@ -182,6 +184,14 @@ static const cvarTableItem_t crp_cvars[] =
 		"Motion blur exposure", CVARCAT_GRAPHICS, "Exposure time in percentage of frame time", ""
 	},
 	{
+		&crp_sunlight, "crp_sunlight", "1", CVAR_ARCHIVE, CVART_BOOL, NULL, NULL, "sunlight",
+		"Sunlight", CVARCAT_GRAPHICS, "Sunlight on non-lightmapped surfaces", ""
+	},
+	{
+		&crp_volLight, "crp_volLight", "1", CVAR_ARCHIVE, CVART_BOOL, NULL, NULL, "volumetric light",
+		"Volumetric light", CVARCAT_GRAPHICS, "Sunlight scattering through the air", ""
+	},
+	{
 		&crp_drawNormals, "crp_drawNormals", "0", CVAR_TEMP, CVART_BOOL, NULL, NULL, "draws vertex normals",
 		"Draw vertex normals", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "", ""
 	},
@@ -254,6 +264,24 @@ static HTexture LoadTexture(const char* name, int flags, textureWrap_t glWrapCla
 	}
 
 	return image->texture;
+}
+
+static void SunToZMatrix(matrix3x3_t rot)
+{
+	float sc[2];
+	DirectionToAzimuthInclination(sc, crp.sunlightData.direction);
+	const float azi = -(sc[0] + M_PI / 2.0f);
+	const float ele = M_PI - sc[1];
+	const float rol = 0.0f;
+	rot[0] = cosf(rol) * cosf(azi) - sinf(rol) * cosf(ele) * sinf(azi);
+	rot[3] = sinf(rol) * cosf(azi) + cosf(rol) * cosf(ele) * sinf(azi);
+	rot[6] = sinf(ele) * sinf(azi);
+	rot[1] = -cosf(rol) * sinf(azi) - sinf(rol) * cosf(ele) * cosf(azi);
+	rot[4] = -sinf(rol) * sinf(azi) + cosf(rol) * cosf(ele) * cosf(azi);
+	rot[7] = sinf(ele) * cosf(azi);
+	rot[2] = sinf(rol) * sinf(ele);
+	rot[5] = -cosf(rol) * sinf(ele);
+	rot[8] = cosf(ele);
 }
 
 HPipeline CreateComputePipeline(const char* name, const ShaderByteCode& shader)
@@ -504,7 +532,7 @@ void CRP::Init()
 		desc.SetClearColor(colorBlack);
 		lightTexture = RHI::CreateTexture(desc);
 		desc.name = "GBuffer raw direct light";
-		noisyLightTexture = RHI::CreateTexture(desc);
+		sunlightTexture = RHI::CreateTexture(desc);
 	}
 
 	{
@@ -548,6 +576,7 @@ void CRP::Init()
 		sceneViewBuffer = CreateBuffer(desc);
 	}
 
+	raytracing.Init();
 	ui.Init(true, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	imgui.Init(true, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	nuklear.Init(true, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
@@ -560,11 +589,12 @@ void CRP::Init()
 	gatherDof.Init();
 	accumDof.Init();
 	motionBlur.Init();
-	fog.Init();
 	magnifier.Init();
 	dynamicLights.Init();
-	raytracing.Init();
+	sunlight.Init();
+	volumetricLight.Init();
 	gbufferViz.Init();
+	sunlightEditor.Init();
 
 	srp.firstInit = false;
 }
@@ -592,7 +622,10 @@ void CRP::BeginFrame()
 	imgui.BeginFrame();
 
 	// must be run outside of the RHI::BeginFrame/RHI::EndFrame pair
-	const bool rtasUpdate = dynamicLights.WantRTASUpdate(tr.rtRefdef);
+	const bool rtasUpdate =
+		dynamicLights.WantRTASUpdate(tr.rtRefdef) ||
+		sunlight.WantRTASUpdate(tr.rtRefdef) ||
+		volumetricLight.WantRTASUpdate(tr.rtRefdef);
 	raytracing.BeginFrame(rtasUpdate);
 
 	RHI::BeginFrame();
@@ -632,6 +665,8 @@ void CRP::EndFrame()
 	srp.DrawGUI();
 	gbufferViz.DrawGUI();
 	magnifier.DrawGUI();
+	sunlightEditor.DrawGUI();
+	volumetricLight.DrawGUI();
 	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
 	magnifier.Draw();
@@ -718,6 +753,8 @@ void CRP::EndTextureUpload()
 void CRP::ProcessWorld(world_t& world)
 {
 	raytracing.ProcessWorld(world);
+	sunlightEditor.ProcessWorld(world);
+	volumetricLight.ProcessWorld(world);
 }
 
 void CRP::ProcessModel(model_t&)
@@ -841,6 +878,45 @@ void CRP::TessellationOverflow()
 	tess.numVertexes = 0;
 }
 
+void CRP::DrawSceneView3D(const drawSceneViewCommand_t& cmd)
+{
+	const int lightCount = backEnd.refdef.num_dlights;
+
+	prepass.Draw(cmd);
+	BuildDepthPyramid();
+	dynamicLights.DrawBegin();
+	if(volumetricLight.ShouldDraw())
+	{
+		volumetricLight.DrawBegin();
+		if(raytracing.CanRaytrace())
+		{
+			{
+				SCOPED_RENDER_PASS("VL/DL Point Lights", 1.0f, 1.0f, 1.0f);
+				for(int i = 0; i < lightCount; i++)
+				{
+					volumetricLight.DrawPointLight(backEnd.refdef.dlights[i]);
+					dynamicLights.DrawPointLight(backEnd.refdef.dlights[i]);
+				}
+			}
+			volumetricLight.DrawSunlight();
+		}
+		volumetricLight.DrawEnd();
+	}
+	else
+	{
+		SCOPED_RENDER_PASS("DL Point Lights", 1.0f, 1.0f, 1.0f);
+		for(int i = 0; i < lightCount; i++)
+		{
+			dynamicLights.DrawPointLight(backEnd.refdef.dlights[i]);
+		}
+	}
+	sunlight.Draw();
+	opaque.Draw(cmd);
+	volumetricLight.DrawDebug();
+	transp.Draw(cmd);
+	transpResolve.Draw(cmd);
+}
+
 void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 {
 	const viewParms_t& vp = cmd.viewParms;
@@ -880,12 +956,7 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 				CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
 				CmdEndBarrier();
 				CmdClearColorTarget(renderTarget, cmd.clearColor, &rect);
-				prepass.Draw(newCmd);
-				dynamicLights.Draw();
-				opaque.Draw(newCmd);
-				fog.Draw();
-				transp.Draw(newCmd);
-				transpResolve.Draw(newCmd);
+				DrawSceneView3D(newCmd);
 				accumDof.Accumulate();
 
 				// geometry allocation is a linear allocation instead of a ring buffer
@@ -908,12 +979,7 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 		backEnd.viewParms = cmd.viewParms;
 		UploadSceneViewData();
 
-		prepass.Draw(cmd);
-		dynamicLights.Draw();
-		opaque.Draw(cmd);
-		fog.Draw();
-		transp.Draw(cmd);
-		transpResolve.Draw(cmd);
+		DrawSceneView3D(cmd);
 		CmdSetViewportAndScissor(vp.viewportX, vp.viewportY, vp.viewportWidth, vp.viewportHeight);
 		gatherDof.Draw();
 		if(freezeFrame == FreezeFrame::PendingBeforeMB &&
@@ -932,6 +998,8 @@ void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)
 		}
 		motionBlur.Draw();
 	}
+
+	sunlightEditor.DrawOverlay();
 }
 
 void CRP::UploadSceneViewData()
@@ -944,62 +1012,91 @@ void CRP::UploadSceneViewData()
 
 	SCOPED_DEBUG_LABEL("Scene View Upload", 1.0f, 1.0f, 1.0f);
 
-	const trRefdef_t& refdef = backEnd.refdef;
 	const viewParms_t& vp = backEnd.viewParms;
 	const HBuffer uploadBuffer = sceneViewUploadBuffers[GetFrameIndex()];
 	const uint32_t uploadByteOffset = sceneViewIndex * SceneViewConst::StructBytes;
 
-	SceneView& dest = *(SceneView*)(MapBuffer(uploadBuffer) + uploadByteOffset);
+	if(!vp.isPortal && IsViewportFullscreen(vp))
+	{
+		Q_assert(tr.currZFar == vp.zFar);
+		Q_assert(tr.currZNear == vp.zNear);
+	}
+
+	SceneView scene = {};
+
+#if defined(_DEBUG)
+	scene.debug[0] = crp_debug0->value;
+	scene.debug[1] = crp_debug1->value;
+	scene.debug[2] = crp_debug2->value;
+	scene.debug[3] = crp_debug3->value;
+#endif
+
+	scene.frameSeed = (float)rand() / (float)RAND_MAX;
 
 	// @NOTE: yes, world.modelMatrix is actually the view matrix
 	// it's the model-view matrix for the world entity, thus the view matrix
-	memcpy(dest.projectionMatrix, vp.projectionMatrix, sizeof(dest.projectionMatrix));
-	R_InvMatrix(dest.projectionMatrix, dest.invProjectionMatrix);
-	memcpy(dest.viewMatrix, vp.world.modelMatrix, sizeof(dest.viewMatrix));
-	R_InvMatrix(dest.viewMatrix, dest.invViewMatrix);
+	memcpy(scene.projectionMatrix, vp.projectionMatrix, sizeof(scene.projectionMatrix));
+	R_InvMatrix(scene.projectionMatrix, scene.invProjectionMatrix);
+	memcpy(scene.viewMatrix, vp.world.modelMatrix, sizeof(scene.viewMatrix));
+	R_InvMatrix(scene.viewMatrix, scene.invViewMatrix);
 
-	memcpy(dest.prevViewProjMatrix, tr.prevViewProjMatrix, sizeof(dest.prevViewProjMatrix));
-	memcpy(dest.prevViewMatrix, tr.prevViewMatrix, sizeof(dest.prevViewMatrix));
-	memcpy(dest.prevProjectionMatrix, tr.prevProjMatrix, sizeof(dest.prevProjectionMatrix));
+	memcpy(scene.prevViewProjMatrix, tr.prevViewProjMatrix, sizeof(scene.prevViewProjMatrix));
+	memcpy(scene.prevViewMatrix, tr.prevViewMatrix, sizeof(scene.prevViewMatrix));
+	memcpy(scene.prevProjectionMatrix, tr.prevProjMatrix, sizeof(scene.prevProjectionMatrix));
 
-	RB_CreateClipPlane(dest.clipPlane);
-#if defined(_DEBUG)
-	dest.debug[0] = crp_debug0->value;
-	dest.debug[1] = crp_debug1->value;
-	dest.debug[2] = crp_debug2->value;
-	dest.debug[3] = crp_debug3->value;
-#else
-	const uint32_t deadBeef = 0xDEADBEEF;
-	dest.debug[0] = *(const float*)&deadBeef;
-	dest.debug[1] = *(const float*)&deadBeef;
-	dest.debug[2] = *(const float*)&deadBeef;
-	dest.debug[3] = *(const float*)&deadBeef;
-#endif
-	dest.sceneViewIndex = sceneViewIndex;
-	dest.frameIndex = tr.frameCount;
-	dest.depthTextureIndex = GetTextureIndexSRV(depthTexture);
-	dest.normalTextureIndex = GetTextureIndexSRV(normalTexture);
-	dest.shadingPositionTextureIndex = GetTextureIndexSRV(shadingPositionTexture);
-	dest.motionVectorTextureIndex = GetTextureIndexSRV(motionVectorTexture);
-	dest.motionVectorMBTextureIndex = GetTextureIndexSRV(motionVectorMBTexture);
-	dest.lightTextureIndex = GetTextureIndexSRV(lightTexture);
-	dest.tlasBufferIndex = raytracing.GetTLASBufferIndex();
-	dest.tlasInstanceBufferIndex = raytracing.GetInstanceBufferIndex();
-	dest.lightCount = refdef.num_dlights;
-	RB_LinearDepthConstants(&dest.linearDepthA, &dest.linearDepthB);
-	dest.zNear = vp.zNear;
-	dest.zFar = vp.zFar;
+	// we want the first Z slice to be closest to the sun to simplify ray marching
+	vec3_t zDown;
+	VectorSet(zDown, 0, 0, -1);
+	SunToZMatrix(scene.sunToZMatrix);
+	R_InvMatrix3x3(scene.sunToZMatrix, scene.zToSunMatrix);
 
-	for(int i = 0; i < refdef.num_dlights; i++)
+	RB_CreateClipPlane(scene.clipPlane);
+	VectorCopy(vp.world.viewOrigin, scene.cameraPosition);
+	VectorCopy(tr.prevCameraPosition, scene.prevCameraPosition);
+	VectorCopy(vp.orient.axis[0], scene.cameraForward);
+	VectorCopy(vp.orient.axis[1], scene.cameraLeft);
+	VectorCopy(vp.orient.axis[2], scene.cameraUp);
+	scene.sceneViewIndex = sceneViewIndex;
+	scene.frameIndex = tr.frameCount;
+	scene.depthTextureIndex = GetTextureIndexSRV(depthTexture);
+	scene.depthMinMaxTextureIndex = GetTextureIndexSRV(depthMinMaxTexture);
+	scene.normalTextureIndex = GetTextureIndexSRV(normalTexture);
+	scene.shadingPositionTextureIndex = GetTextureIndexSRV(shadingPositionTexture);
+	scene.motionVectorTextureIndex = GetTextureIndexSRV(motionVectorTexture);
+	scene.motionVectorMBTextureIndex = GetTextureIndexSRV(motionVectorMBTexture);
+	scene.lightTextureIndex = GetTextureIndexSRV(lightTexture);
+	scene.sunlightTextureIndex = GetTextureIndexSRV(sunlightTexture);
+	scene.tlasBufferIndex = raytracing.GetTLASBufferIndex();
+	scene.tlasInstanceBufferIndex = raytracing.GetInstanceBufferIndex();
+	RB_LinearDepthConstants(scene.linearDepthConstants);
+	scene.zNear = vp.zNear;
+	scene.zFar = vp.zFar;
+	scene.prevZNear = tr.prevZNear;
+	scene.prevZFar = tr.prevZFar;
+
+	VectorCopy(sunlightData.direction, scene.sunDirection);
+	VectorCopy(sunlightData.color, scene.sunColor);
+	scene.sunIntensity = sunlightData.intensity;
+
+	VectorCopy(volumetricLight.ambientColor, scene.ambientColor);
+	scene.ambientIntensity = volumetricLight.ambientIntensity;
+
+	Vector4Copy(volumetricLight.extinctionVolumeScale, scene.extinctionWorldScale);
+	for(int c = 0; c < 4; c++)
 	{
-		const dlight_t& srcLight = refdef.dlights[i];
-		DynamicLight& destLight = dest.lights[i];
-		VectorCopy(srcLight.origin, destLight.position);
-		VectorCopy(srcLight.color, destLight.color);
-		destLight.radius = srcLight.radius;
-		destLight.padding = 0.0f;
+		scene.extinctionTextureIndices[c] = GetTextureIndexSRV(volumetricLight.extinctionTextures[c]);
 	}
 
+	Vector4Copy(volumetricLight.sunShadowVolumeScale, scene.sunVShadowWorldScale);
+	for(int c = 0; c < 4; c++)
+	{
+		scene.sunVShadowTextureIndices[c] = GetTextureIndexSRV(volumetricLight.sunShadowTextures[c]);
+	}
+
+	scene.linearClampSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
+
+	SceneView* const mappedScene = (SceneView*)(MapBuffer(uploadBuffer) + uploadByteOffset);
+	memcpy(mappedScene, &scene, sizeof(scene));
 	UnmapBuffer(uploadBuffer);
 
 	CmdBeginBarrier();

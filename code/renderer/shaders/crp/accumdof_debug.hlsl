@@ -24,6 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "common.hlsli"
 #include "fullscreen.hlsli"
 #include "dof.hlsli"
+#include "scene_view.h.hlsli"
 
 
 cbuffer RootConstants
@@ -35,14 +36,13 @@ cbuffer RootConstants
 	uint debugMode; // 1: colorized coc, 2: constant intensity far field
 	int tcScale;
 	float focusDist;
-	float linearDepthA; // main view, to unproject to WS
-	float linearDepthB;
 	float maxNearCocCS;
 	float maxFarCocCS;
 };
 
 float4 ps(VOut input) : SV_Target
 {
+	SceneView scene = GetSceneView();
 	Texture2D colorTexture = ResourceDescriptorHeap[colorTextureIndex];
 	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
 
@@ -50,7 +50,7 @@ float4 ps(VOut input) : SV_Target
 	int3 tcDepth = int3(input.position.xy / tcScale, 0);
 	float3 color = colorTexture.Load(tcColor).rgb;
 	float depthZW = depthTexture.Load(tcDepth);
-	float depth = LinearDepth(depthZW, linearDepthA, linearDepthB);
+	float depth = scene.LinearDepth(depthZW);
 	bool nearField = depth < focusDist;
 	float4 result;
 	if(debugMode == 1)

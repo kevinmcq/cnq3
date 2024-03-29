@@ -23,23 +23,17 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "common.hlsli"
 #include "fullscreen.hlsli"
+#include "scene_view.h.hlsli"
 
-
-cbuffer RootConstants
-{
-	uint depthTextureIndex;
-	float linearDepthA;
-	float linearDepthB;
-	float zFarInv;
-};
 
 float4 ps(VOut input) : SV_Target
 {
-	Texture2D<float> depthTexture = ResourceDescriptorHeap[depthTextureIndex];
+	SceneView scene = GetSceneView();
+	Texture2D<float> depthTexture = ResourceDescriptorHeap[scene.depthTextureIndex];
 	uint3 tc = uint3(input.position.xy, 0);
 	float depthZW = depthTexture.Load(tc);
-	float depth = LinearDepth(depthZW, linearDepthA, linearDepthB);
-	float depth01 = depth * zFarInv;
+	float depth = scene.LinearDepth(depthZW);
+	float depth01 = depth / scene.zFar;
 	float4 result = float4(depth01.xxx, 1);
 
 	return result;

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -47,8 +47,8 @@ struct OIT_Fragment
 	uint next;
 	uint shaderTrace; // shader index: 14 - enable: 1
 	uint depthFadeDistOffset; // offset: fp16 - distance: fp16
-	uint depthFadeScaleBias; // enable: 1 - color bias: 4 - color scale: 4
-	// @TODO: move the 9 bits from depthFadeScaleBias into shaderTrace
+	uint depthFadeScaleBiasPO; // polygon offset: 1 - enable: 1 - color bias: 4 - color scale: 4
+	// @TODO: move the 10 bits from depthFadeScaleBiasPO into shaderTrace
 };
 
 #if defined(__cplusplus)

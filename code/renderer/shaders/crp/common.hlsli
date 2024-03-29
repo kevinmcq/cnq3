@@ -33,6 +33,24 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #define PI_D4 (PI / 4.0)
 #define PI_M2 (PI * 2.0)
 
+#define INT8_MIN  0x80
+#define INT16_MIN 0x8000
+#define INT32_MIN 0x80000000
+#define INT64_MIN 0x8000000000000000
+
+#define INT8_MAX  0x7F
+#define INT16_MAX 0x7FFF
+#define INT32_MAX 0x7FFFFFFF
+#define INT64_MAX 0x7FFFFFFFFFFFFFFF
+
+#define UINT8_MAX  0xFF
+#define UINT16_MAX 0xFFFF
+#define UINT32_MAX 0xFFFFFFFF
+#define UINT64_MAX 0xFFFFFFFFFFFFFFFF
+
+
+typedef RaytracingAccelerationStructure RTAS;
+
 
 float DegToRad(float deg)
 {
@@ -59,22 +77,29 @@ float4 MakeGreyscale(float4 input, float amount)
 	return result;
 }
 
-/*
-f   = far  clip plane distance
-n   = near clip plane distance
-exp = exponential depth value (as stored in the Z-buffer)
-
-					 2 * f * n             B
-linear(exp) = ----------------------- = -------
-			  (f + n) - exp * (f - n)   exp - A
-
-			f + n               -2 * f * n
-with    A = -----    and    B = ----------
-			f - n                  f - n
-*/
-float LinearDepth(float zwDepth, float A, float B)
+float LinearDepth(float zwDepth, float zNear, float zFar)
 {
-	return B / (zwDepth - A);
+	float n = zNear;
+	float f = zFar;
+	float zw = zwDepth;
+	float zl = (f * n) / (n + zw * (f - n));
+
+	return zl;
+}
+
+float LinearDepth(float zwDepth, float3 constants)
+{
+	return constants.x / (constants.y + zwDepth * constants.z);
+}
+
+float PostProjectionDepth(float viewDepth, float zNear, float zFar)
+{
+	float n = zNear;
+	float f = zFar;
+	float zv = viewDepth;
+	float zw = (n * (f - zv)) / ((f - n) * zv);
+
+	return zw;
 }
 
 float4 FSTrianglePosFromVertexId(uint id)
@@ -136,6 +161,16 @@ float EaseInOutCubic(float x)
 float EaseInQuad(float x)
 {
 	return x * x;
+}
+
+float EaseInExp(float x)
+{
+	return x == 0.0 ? 0.0 : pow(2.0, 10.0 * x - 10.0);
+}
+
+float EaseOutExp(float x)
+{
+	return x == 1.0 ? 1.0 : 1.0 - pow(2.0, -10.0 * x);
 }
 
 float smoothstep01(float x)
@@ -285,24 +320,34 @@ float InterleavedGradientNoise(float2 uv)
 }
 
 template<typename T>
-bool IsValueInRange(T p, T min, T max)
+bool IsInRange(T p, T min, T max)
 {
 	return all(p >= min) && all(p <= max);
 }
 
-bool IsValue01(float2 p)
+bool Is01(float2 p)
 {
-	return IsValueInRange(p, float2(0, 0), float2(1, 1));
+	return IsInRange(p, float2(0, 0), float2(1, 1));
 }
 
-bool IsValue01(float3 p)
+bool Is01(float3 p)
 {
-	return IsValueInRange(p, float3(0, 0, 0), float3(1, 1, 1));
+	return IsInRange(p, float3(0, 0, 0), float3(1, 1, 1));
 }
 
-bool IsValue01(float4 p)
+bool Is01(float4 p)
 {
-	return IsValueInRange(p, float4(0, 0, 0, 0), float4(1, 1, 1, 1));
+	return IsInRange(p, float4(0, 0, 0, 0), float4(1, 1, 1, 1));
+}
+
+bool IsInTexture(int2 tc, int2 textureSize)
+{
+	return all(tc >= int2(0, 0)) && all(tc < textureSize);
+}
+
+bool IsInTexture(int3 tc, int3 textureSize)
+{
+	return all(tc >= int3(0, 0, 0)) && all(tc < textureSize);
 }
 
 template<typename T>
@@ -319,6 +364,24 @@ uint2 GetTextureSize(RWTexture2D<T> texture0)
 {
 	uint2 size;
 	texture0.GetDimensions(size.x, size.y);
+
+	return size;
+}
+
+template<typename T>
+uint3 GetTextureSize(Texture3D<T> texture0)
+{
+	uint3 size;
+	texture0.GetDimensions(size.x, size.y, size.z);
+
+	return size;
+}
+
+template<typename T>
+uint3 GetTextureSize(RWTexture3D<T> texture0)
+{
+	uint3 size;
+	texture0.GetDimensions(size.x, size.y, size.z);
 
 	return size;
 }
@@ -343,7 +406,14 @@ float AnimateBlueNoise(float blueNoise, uint frameIndex)
 
 float2 NDCToTC(float2 ndc)
 {
-	float2 tc = ndc * float2(0.5, -0.5) + 0.5;
+	float2 tc = ndc * float2(0.5, -0.5) + float2(0.5, 0.5);
+
+	return tc;
+}
+
+float3 NDCToTC(float3 ndc)
+{
+	float3 tc = ndc * float3(0.5, -0.5, 0.5) + float3(0.5, 0.5, 0.5);
 
 	return tc;
 }
@@ -351,6 +421,13 @@ float2 NDCToTC(float2 ndc)
 float2 TCToNDC(float2 tc)
 {
 	float2 ndc = (2.0 * tc - 1.0) * float2(1, -1);
+
+	return ndc;
+}
+
+float3 TCToNDC(float3 tc)
+{
+	float3 ndc = (2.0 * tc - 1.0) * float3(1, -1, 1);
 
 	return ndc;
 }
@@ -397,6 +474,176 @@ float2 PolarToCartesian(float2 polar)
 	return cartesian;
 }
 
+// Beer-Lambert law
+float Transmittance(float distance, float extinction)
+{
+	float transmittance = exp(-distance * extinction);
+
+	return transmittance;
+}
+
+// phase function for Mie scattering
+// g is in the range [-1;1]
+// -1: backward scattering
+//  0: isotropic
+//  1: forward scattering
+float HenyeyGreenstein(float cosTheta, float g)
+{
+	float g2 = g * g;
+	float num = 1.0 - g2;
+	float denom = 4.0 * PI * pow(1.0 + g2 - 2.0 * g * cosTheta, 1.5);
+	float result = num / denom;
+
+	return result;
+}
+
+uint FlattenIndex(uint3 tileIndex, uint3 tileResolution)
+{
+	return
+		tileIndex.x +
+		tileIndex.y * tileResolution.x +
+		tileIndex.z * tileResolution.x * tileResolution.y;
+}
+
+int FlattenIndex(int3 tileIndex, int3 tileResolution)
+{
+	return
+		tileIndex.x +
+		tileIndex.y * tileResolution.x +
+		tileIndex.z * tileResolution.x * tileResolution.y;
+}
+
+uint3 UnflattenIndex(uint flatIndex, uint3 tileResolution)
+{
+	uint h = tileResolution.y;
+	uint wh = tileResolution.x * h;
+	uint z = flatIndex / wh;
+	flatIndex -= z * wh;
+	uint y = flatIndex / h;
+	uint x = flatIndex - y * h;
+	uint3 result = uint3(x, y, z);
+
+	return result;
+}
+
+int3 UnflattenIndex(int flatIndex, int3 tileResolution)
+{
+	int h = tileResolution.y;
+	int wh = tileResolution.x * h;
+	int z = flatIndex / wh;
+	flatIndex -= z * wh;
+	int y = flatIndex / h;
+	int x = flatIndex - y * h;
+	int3 result = int3(x, y, z);
+
+	return result;
+}
+
+void ClearBoundingBox(out int3 boxMin, out int3 boxMax)
+{
+	boxMin = int3(INT32_MAX, INT32_MAX, INT32_MAX);
+	boxMax = int3(INT32_MIN, INT32_MIN, INT32_MIN);
+}
+
+template<typename T>
+void ExpandBoundingBox(inout T boxMin, inout T boxMax, T newPoint)
+{
+	boxMin = min(boxMin, newPoint);
+	boxMax = max(boxMax, newPoint);
+}
+
+// Credit: Riku Salminen
+// dispatch the draw call with 36 indices
+float3 CubeFromVertexID(uint vertexId)
+{
+	int tri = int(vertexId) / 3;
+	int idx = int(vertexId) % 3;
+	int face = tri / 2;
+	int top = tri % 2;
+
+	int dir = face % 3;
+	int pos = face / 3;
+
+	int nz = dir >> 1;
+	int ny = dir & 1;
+	int nx = 1 ^ (ny | nz);
+
+	float3 d = float3(nx, ny, nz);
+	float flip = 1 - 2 * pos;
+
+	float3 n = flip * d;
+	float3 u = -d.yzx;
+	float3 v = flip * d.zxy;
+
+	float mirror = -1 + 2 * top;
+	float3 xyz = n + mirror * (1 - 2 * (idx & 1)) * u + mirror * (1 - 2 * (idx >> 1)) * v;
+
+	return xyz;
+}
+
+// dispatch the draw call with 6 indices
+float2 QuadFromVertexID(uint vertexId)
+{
+	float2 position;
+	position.x = (vertexId >= 1 && vertexId <= 3) ? 1.0 : -1.0;
+	position.y = (vertexId >= 2 && vertexId <= 4) ? -1.0 : 1.0;
+
+	return position;
+}
+
+float3 AABoxIndexToWorldSpace(int3 index, float3 centerPosition, float3 textureSize, float3 worldScale)
+{
+	float3 position = centerPosition + worldScale * (float3(index)+float3(0.5, 0.5, 0.5) - 0.5 * textureSize);
+
+	return position;
+}
+
+float3 AABoxTCToWorldSpace(float3 tc, float3 centerPosition, float3 textureSize, float3 worldScale)
+{
+	float3 position = centerPosition + worldScale * textureSize * (tc - float3(0.5, 0.5, 0.5));
+
+	return position;
+}
+
+float3 AABoxWorldSpaceToTC(float3 position, float3 centerPosition, float3 textureSize, float3 worldScale)
+{
+	float3 boxSize = worldScale * textureSize;
+	float3 boxMin = centerPosition - 0.5 * boxSize;
+	float3 tc = (position - boxMin) / boxSize;
+
+	return tc;
+}
+
+int3 AABoxWorldSpaceToIndex(float3 position, float3 centerPosition, float3 textureSize, float3 worldScale)
+{
+	float3 boxSize = worldScale * textureSize;
+	float3 boxMin = centerPosition - 0.5 * boxSize;
+	float3 indexF = (position - boxMin) / worldScale;
+	int3 index = int3(indexF);
+
+	return index;
+}
+
+float3 AABoxIndexToWorldSpace(int3 index, float3 centerPosition, float3 textureSize, float worldScale)
+{
+	return AABoxIndexToWorldSpace(index, centerPosition, textureSize, worldScale.xxx);
+}
+
+float3 AABoxTCToWorldSpace(float3 tc, float3 centerPosition, float3 textureSize, float worldScale)
+{
+	return AABoxTCToWorldSpace(tc, centerPosition, textureSize, worldScale.xxx);
+}
+
+float3 AABoxWorldSpaceToTC(float3 position, float3 centerPosition, float3 textureSize, float worldScale)
+{
+	return AABoxWorldSpaceToTC(position, centerPosition, textureSize, worldScale.xxx);
+}
+
+int3 AABoxWorldSpaceToIndex(float3 position, float3 centerPosition, float3 textureSize, float worldScale)
+{
+	return AABoxWorldSpaceToIndex(position, centerPosition, textureSize, worldScale.xxx);
+}
+
 template<typename T>
 T min3(T v0, T v1, T v2)
 {
@@ -419,4 +666,50 @@ template<typename T>
 T max4(T v0, T v1, T v2, T v3)
 {
 	return max(max(v0, v1), max(v2, v3));
+}
+
+// credit: Inigo Quilez
+// returns t == -1 when nothing was hit
+float RaytraceSphere(float3 rayOrigin, float3 rayDir, float3 spherePos, float sphereRadius)
+{
+	float3 oc = rayOrigin - spherePos;
+	float b = dot(oc, rayDir);
+	float c = dot(oc, oc) - sphereRadius * sphereRadius;
+	float h = b * b - c;
+	if(h < 0.0)
+	{
+		return -1.0;
+	}
+	h = sqrt(h);
+	float t = -b - h;
+
+	return t;
+}
+
+float3 DirectionFromLongLat(float longitude01, float latitude01)
+{
+	float lon = longitude01 * PI_M2;
+	float lat = latitude01 * PI_M2;
+	float sinLat, cosLat;
+	sincos(lat, sinLat, cosLat);
+	float sinLon, cosLon;
+	sincos(lon, sinLon, cosLon);
+	float3 direction = float3(cosLat * sinLon, sinLat * sinLon, cosLon);
+
+	return direction;
+}
+
+float3 AmbientColor(float4 payloadA, float4 payloadB, float3 normal, float3 fallbackColor)
+{
+	float3 ambColor = payloadA.rgb;
+	float3 localColor = float3(payloadA.a, payloadB.rg);
+	float3 localDir = DirectionFromLongLat(payloadB.b, payloadB.a);
+	float localScale = dot(localDir, normal) * 0.5 + 0.5; // wraps around
+	float3 interpColor = ambColor + localColor * localScale;
+	float brightNew = Brightness(interpColor);
+	float brightFall = Brightness(fallbackColor);
+	float t = saturate(brightNew / max(brightFall, 0.001));
+	float3 color = lerp(fallbackColor, interpColor, t);
+
+	return color;
 }

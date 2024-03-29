@@ -171,7 +171,7 @@ float4 ps(VOut input) : SV_Target
 		float2 TC1 = input.texCoords + i1 * tcStep;
 
 		[branch]
-		if(!IsValue01(TC0) || !IsValue01(TC1))
+		if(!Is01(TC0) || !Is01(TC1))
 		{
 			continue;
 		}
@@ -307,7 +307,7 @@ float4 ps(VOut input) : SV_Target
 			dirn = Vcn;
 		}
 
-		if(!IsValue01(tc))
+		if(!Is01(tc))
 		{
 			continue;
 		}

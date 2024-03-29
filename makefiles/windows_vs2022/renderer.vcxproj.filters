@@ -34,7 +34,6 @@
     <ClCompile Include="..\..\code\renderer\crp_dof_accum.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dof_gather.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_dynamic_lights.cpp" />
-    <ClCompile Include="..\..\code\renderer\crp_fog.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_gbuffer_viz.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
@@ -43,9 +42,12 @@
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_raytracing.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_sun_editor.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_sunlight.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_tone_map.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_volumetric_light.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_post.cpp" />
@@ -104,12 +106,6 @@
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\dl_draw.hlsl">
-      <Filter>shaders\crp</Filter>
-    </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\fog_inside.hlsl">
-      <Filter>shaders\crp</Filter>
-    </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\fog_outside.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\fullscreen.hlsl">
@@ -187,6 +183,15 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\skybox_motion.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\sun_blur.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\sun_overlay.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\sun_visibility.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\tone_map.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
@@ -200,6 +205,63 @@
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\ui.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_debug_ambient.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_debug_extinction.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_debug_shadow_sun.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_fog.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_particles.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_anisotropy_average.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_fog.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_particles.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_inscatter_ambient.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_inscatter_point_light.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_inscatter_sunlight.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_raymarch.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_sunlight_visibility.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_temporal.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_dispatch.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_extinction.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_frustum.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_shadow_point_light.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_shadow_sun.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\wireframe_normals.hlsl">
@@ -273,9 +335,6 @@
     <None Include="..\..\code\renderer\shaders\crp\dof.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
-    <None Include="..\..\code\renderer\shaders\crp\fog.hlsli">
-      <Filter>shaders\crp</Filter>
-    </None>
     <None Include="..\..\code\renderer\shaders\crp\fullscreen.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
@@ -291,7 +350,13 @@
     <None Include="..\..\code\renderer\shaders\crp\scene_view.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
+    <None Include="..\..\code\renderer\shaders\crp\simplex_noise.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
     <None Include="..\..\code\renderer\shaders\crp\typedefs.h.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
+    <None Include="..\..\code\renderer\shaders\crp\vl_common.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\grp\fog.hlsli">

@@ -100,6 +100,7 @@ void WorldOpaque::Draw(const drawSceneViewCommand_t& cmd)
 	CmdBeginBarrier();
 	CmdTextureBarrier(crp.depthTexture, ResourceStates::DepthReadBit);
 	CmdTextureBarrier(crp.lightTexture, ResourceStates::PixelShaderAccessBit);
+	CmdTextureBarrier(crp.sunlightTexture, ResourceStates::PixelShaderAccessBit);
 	CmdBufferBarrier(srp.traceRenderBuffer, ResourceStates::UnorderedAccessBit);
 	CmdEndBarrier();
 

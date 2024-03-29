@@ -58,9 +58,10 @@ float4 ps(VOut input) : SV_Target
 {
 	SceneView scene = GetSceneView();
 	Texture2D lightTexture = ResourceDescriptorHeap[scene.lightTextureIndex];
+	Texture2D sunlightTexture = ResourceDescriptorHeap[scene.sunlightTextureIndex];
 	
 	uint3 tc = uint3(input.position.xy, 0);
-	float3 color = lightTexture.Load(tc).rgb;
+	float3 color = lightTexture.Load(tc).rgb + sunlightTexture.Load(tc).rgb;
 	float4 result = float4(color, 0);
 
 	return result;

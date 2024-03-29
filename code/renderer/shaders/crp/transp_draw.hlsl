@@ -43,7 +43,7 @@ cbuffer RootConstants
 	uint stateBits;
 	uint shaderTrace;
 	uint depthFadeDistOffset; // offset: fp16 - distance: fp16
-	uint depthFadeScaleBias; // enable: 1 - color bias: 4 - color scale: 4
+	uint depthFadeScaleBiasPO; // polygon offset: 1 - enable: 1 - color bias: 4 - color scale: 4
 };
 
 struct VIn
@@ -83,6 +83,29 @@ VOut vs(VIn input)
 	return output;
 }
 
+bool IsFragmentUseless(uint blendBits, float4 color)
+{
+	const float epsilon = 1.0 / 255.0;
+
+	if(blendBits == GLS_BLEND_ADDITIVE &&
+		all(color.rgb < epsilon.xxx))
+	{
+		return true;
+	}
+	if((blendBits == GLS_BLEND_STD_ALPHA || blendBits == GLS_BLEND_PMUL_ALPHA) &&
+		color.a < epsilon)
+	{
+		return true;
+	}
+	if((blendBits == GLS_BLEND_FILTER || blendBits == GLS_BLEND_FILTER_V2) &&
+		all(color.rgb > (1.0 - epsilon).xxx) && all(color.rgb < (1.0 + epsilon).xxx))
+	{
+		return true;
+	}
+
+	return false;
+}
+
 [earlydepthstencil]
 void ps(VOut input)
 {
@@ -95,6 +118,11 @@ void ps(VOut input)
 	}
 
 	dst = MakeGreyscale(dst, greyscale);
+	uint blendBits = stateBits & GLS_BLEND_BITS;
+	if(IsFragmentUseless(blendBits, dst))
+	{
+		return;
+	}
 
 	RWStructuredBuffer<OIT_Counter> counter = ResourceDescriptorHeap[counterBuffer];
 	uint fragmentIndex;
@@ -112,7 +140,7 @@ void ps(VOut input)
 		fragment.next = prevFragmentIndex;
 		fragment.shaderTrace = shaderTrace;
 		fragment.depthFadeDistOffset = depthFadeDistOffset;
-		fragment.depthFadeScaleBias = depthFadeScaleBias;
+		fragment.depthFadeScaleBiasPO = depthFadeScaleBiasPO;
 		fragments[fragmentIndex] = fragment;
 	}
 	else

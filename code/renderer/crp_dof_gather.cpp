@@ -39,8 +39,6 @@ struct DOFDebugRC
 	uint32_t colorTextureIndex;
 	uint32_t depthTextureIndex;
 	uint32_t debugMode;
-	float linearDepthA;
-	float linearDepthB;
 	float focusNearMin;
 	float focusNearMax;
 	float focusFarMin;
@@ -56,8 +54,6 @@ struct DOFSplitRC
 	uint32_t farColorTextureIndex;
 	uint32_t nearCocTextureIndex;
 	uint32_t farCocTextureIndex;
-	float linearDepthA;
-	float linearDepthB;
 	float focusNearMin;
 	float focusNearMax;
 	float focusFarMin;
@@ -239,7 +235,6 @@ void GatherDepthOfField::DrawDebug()
 	rc.colorTextureIndex = GetTextureIndexSRV(crp.GetReadRenderTarget());
 	rc.depthTextureIndex = GetTextureIndexSRV(crp.depthTexture);
 	rc.debugMode = crp_dof_overlay->integer;
-	RB_LinearDepthConstants(&rc.linearDepthA, &rc.linearDepthB);
 	rc.focusNearMin = crp_gatherDof_focusNearDist->value - 0.5f * crp_gatherDof_focusNearRange->value;
 	rc.focusNearMax = crp_gatherDof_focusNearDist->value + 0.5f * crp_gatherDof_focusNearRange->value;
 	rc.focusFarMin = crp_gatherDof_focusFarDist->value - 0.5f * crp_gatherDof_focusFarRange->value;
@@ -272,7 +267,6 @@ void GatherDepthOfField::DrawSplit()
 	rc.farColorTextureIndex = GetTextureIndexUAV(farColorTexture, 0);
 	rc.nearCocTextureIndex = GetTextureIndexUAV(nearCocTexture, 0);
 	rc.farCocTextureIndex = GetTextureIndexUAV(farCocTexture, 0);
-	RB_LinearDepthConstants(&rc.linearDepthA, &rc.linearDepthB);
 	rc.focusNearMin = crp_gatherDof_focusNearDist->value - 0.5f * crp_gatherDof_focusNearRange->value;
 	rc.focusNearMax = crp_gatherDof_focusNearDist->value + 0.5f * crp_gatherDof_focusNearRange->value;
 	rc.focusFarMin = crp_gatherDof_focusFarDist->value - 0.5f * crp_gatherDof_focusFarRange->value;

@@ -241,20 +241,31 @@ void CompileVertexShader(const char* headerPath, const char* shaderPath, const c
 	CompileShader(args, _countof(extras), extras);
 }
 
-void CompilePixelShader(const char* headerPath, const char* shaderPath, const char* varName)
+void CompilePixelShader(const char* headerPath, const char* shaderPath, const char* varName, int psOptionCount = 0, ...)
 {
-	const char* extras[] =
+	int psExtraCount = 4;
+	const char* psExtras[64] =
 	{
 		"-D", "PIXEL_SHADER=1",
 		"-Vn", HeaderVariable(va("g_%s_ps", varName))
 	};
+
+	assert(psExtraCount + psOptionCount <= _countof(psExtras));
+
+	va_list argPtr;
+	va_start(argPtr, psOptionCount);
+	for(int i = 0; i < psOptionCount; i++)
+	{
+		psExtras[psExtraCount++] = va_arg(argPtr, const char*);
+	}
+	va_end(argPtr);
 
 	ShaderArgs args;
 	args.entryPoint = "ps";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
 	args.targetProfile = targetPS;
-	CompileShader(args, _countof(extras), extras);
+	CompileShader(args, psExtraCount, psExtras);
 }
 
 void CompileCompute(const char* headerPath, const char* shaderPath, const char* varName)
@@ -412,6 +423,7 @@ void ProcessCRP()
 	CompileGraphics("opaque.h", "opaque.hlsl", "opaque");
 	CompileGraphics("transp_draw.h", "transp_draw.hlsl", "transp_draw");
 	CompilePixelShader("transp_resolve.h", "transp_resolve.hlsl", "transp_resolve");
+	CompilePixelShader("transp_resolve_vol.h", "transp_resolve.hlsl", "transp_resolve_vol", 1, "-D VOLUMETRIC_LIGHT=1");
 	CompilePixelShader("tone_map.h", "tone_map.hlsl", "tone_map");
 	CompilePixelShader("tone_map_inverse.h", "tone_map_inverse.hlsl", "tone_map_inverse");
 	CompilePixelShader("accumdof_accum.h", "accumdof_accum.hlsl", "accum");
@@ -424,8 +436,6 @@ void ProcessCRP()
 	CompileCompute("gatherdof_fill.h", "gatherdof_fill.hlsl", "fill");
 	CompilePixelShader("gatherdof_combine.h", "gatherdof_combine.hlsl", "combine");
 	CompilePixelShader("gatherdof_debug.h", "gatherdof_debug.hlsl", "debug");
-	CompileGraphics("fog_inside.h", "fog_inside.hlsl", "inside");
-	CompileGraphics("fog_outside.h", "fog_outside.hlsl", "outside");
 	CompilePixelShader("magnifier.h", "magnifier.hlsl", "magnifier");
 	CompilePixelShader("dl_draw.h", "dl_draw.hlsl", "dl_draw");
 	CompilePixelShader("dl_denoising.h", "dl_denoising.hlsl", "dl_denoising");
@@ -440,6 +450,38 @@ void ProcessCRP()
 	CompileCompute("mblur_tile_max.h", "mblur_tile_max.hlsl", "tile_max");
 	CompilePixelShader("mblur_blur.h", "mblur_blur.hlsl", "blur");
 	CompilePixelShader("mblur_pack.h", "mblur_pack.hlsl", "pack");
+	CompilePixelShader("sun_overlay.h", "sun_overlay.hlsl", "sun_overlay");
+	CompilePixelShader("sun_visibility.h", "sun_visibility.hlsl", "sun_visibility");
+	CompilePixelShader("sun_blur.h", "sun_blur.hlsl", "sun_blur");
+	const char* vlComputeShaders[] =
+	{
+#if 0
+		"vl_particles_dispatch",
+		"vl_particles_preprocess_extinction",
+		"vl_particles_preprocess_frustum",
+		"vl_extinction_injection_particles",
+		"vl_frustum_injection_particles",
+#endif
+		"vl_extinction_injection_fog",
+		"vl_frustum_anisotropy_average",
+		"vl_frustum_injection_fog",
+		"vl_frustum_inscatter_ambient",
+		"vl_frustum_inscatter_point_light",
+		"vl_frustum_inscatter_sunlight",
+		"vl_frustum_raymarch",
+		"vl_frustum_sunlight_visibility",
+		"vl_frustum_temporal",
+		"vl_shadow_point_light",
+		"vl_shadow_sun"
+	};
+	for(int i = 0; i < _countof(vlComputeShaders); i++)
+	{
+		const char* const s = vlComputeShaders[i];
+		CompileCompute(va("%s.h", s), va("%s.hlsl", s), s);
+	}
+	CompileGraphics("vl_debug_ambient.h", "vl_debug_ambient.hlsl", "vl_debug_ambient");
+	CompileGraphics("vl_debug_extinction.h", "vl_debug_extinction.hlsl", "vl_debug_extinction");
+	CompileGraphics("vl_debug_shadow_sun.h", "vl_debug_shadow_sun.hlsl", "vl_debug_shadow_sun");
 	CompileCompute("depth_pyramid.h", "depth_pyramid.hlsl", "depth_pyramid");
 }
 

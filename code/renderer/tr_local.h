@@ -68,7 +68,7 @@ struct trRefEntity_t {
 
 struct orientationr_t {
 	vec3_t		origin;			// in world coordinates
-	vec3_t		axis[3];		// orientation in world
+	vec3_t		axis[3];		// orientation in world, order: forward, left, up
 	vec3_t		viewOrigin;		// viewParms->or.origin in local coordinates
 	float		modelMatrix[16];
 };
@@ -1024,13 +1024,19 @@ typedef struct {
 	trRefdef_t	rtRefdef;
 
 	// from current and last frame's non-portal full-screen scene view
-	// needed for motion vectors
+	// needed for motion vectors and temporal reprojection in general
 	float		currViewProjMatrix[16];
 	float		prevViewProjMatrix[16];
 	float		currViewMatrix[16];
 	float		prevViewMatrix[16];
 	float		currProjMatrix[16];
 	float		prevProjMatrix[16];
+	vec3_t		currCameraPosition;
+	vec3_t		prevCameraPosition;
+	float		currZNear;
+	float		currZFar;
+	float		prevZNear;
+	float		prevZFar;
 
 } trGlobals_t;
 
@@ -1663,10 +1669,9 @@ void R_CameraAxisVectorsFromMatrix( const matrix4x4_t modelView, vec3_t axisX, v
 void R_MakeIdentityMatrix( matrix4x4_t m );
 void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h );
 
-// LinearDepth(depthZW, A, B) -> B / (depthZW - A)
-void R_LinearDepthConstantsFromProjectionMatrix( const float* projMatrix, float* A, float* B );
-void R_LinearDepthConstantsFromClipPlanes( float zNear, float zFar, float* A, float* B );
-void RB_LinearDepthConstants( float* A, float* B );
+// LinearDepth(depthZW, A, B, C) -> A / (B + depthZW * C)
+void R_LinearDepthConstantsFromClipPlanes( float zNear, float zFar, vec3_t constants );
+void RB_LinearDepthConstants( vec3_t constants );
 
 
 ///////////////////////////////////////////////////////////////

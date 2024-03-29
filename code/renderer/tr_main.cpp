@@ -483,23 +483,17 @@ void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h )
 }
 
 
-void R_LinearDepthConstantsFromProjectionMatrix( const float* projMatrix, float* A, float* B )
+void R_LinearDepthConstantsFromClipPlanes( float n, float f, vec3_t constants )
 {
-	*A = -projMatrix[2 * 4 + 2];
-	*B =  projMatrix[3 * 4 + 2];
+	constants[0] = f * n;
+	constants[1] = n;
+	constants[2] = f - n;
 }
 
 
-void R_LinearDepthConstantsFromClipPlanes( float n, float f, float* A, float* B )
+void RB_LinearDepthConstants( vec3_t constants )
 {
-	*A = -n / (f - n);
-	*B = f * (n / (f - n));
-}
-
-
-void RB_LinearDepthConstants( float* A, float* B )
-{
-	R_LinearDepthConstantsFromProjectionMatrix( backEnd.viewParms.projectionMatrix, A, B );
+	R_LinearDepthConstantsFromClipPlanes( backEnd.viewParms.zNear, backEnd.viewParms.zFar, constants );
 }
 
 

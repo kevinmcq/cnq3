@@ -44,7 +44,7 @@ struct TranspDrawPixelRC
 	uint32_t shaderTrace;
 	uint16_t hFadeDistance;
 	uint16_t hFadeOffset;
-	uint32_t depthFadeScaleBias; // color bias: 4 - color scale: 4
+	uint32_t depthFadeScaleBiasPO; // polygon offset: 1 - enable: 1 - color bias: 4 - color scale: 4
 };
 
 #pragma pack(pop)
@@ -136,6 +136,11 @@ void WorldTransp::Draw(const drawSceneViewCommand_t& cmd)
 		R_DecomposeSort(drawSurf->sort, &entityNum, &shader);
 		Q_assert(shader != NULL);
 		Q_assert(!shader->isOpaque);
+
+		if(shader->isFog)
+		{
+			continue;
+		}
 
 		const bool shaderChanged = shader != oldShader;
 		const bool entityChanged = entityNum != oldEntityNum;
@@ -290,6 +295,7 @@ void WorldTransp::EndBatch()
 		const uint32_t alphaTest = AlphaTestShaderConstFromStateBits(stage->stateBits);
 		const uint32_t enableShaderTrace = tr.traceWorldShader && s == 0 ? 1 : 0;
 		const uint32_t enableDepthFade = shader->dfType != DFT_NONE ? 1 : 0;
+		const uint32_t polygonOffset = shader->polygonOffset ? 1 : 0;
 		Q_assert(sampIdx < ARRAY_LEN(crp.samplers));
 
 		TranspDrawPixelRC pixelRC = {};
@@ -304,7 +310,7 @@ void WorldTransp::EndBatch()
 		pixelRC.shaderTrace = ((uint32_t)shader->index << 1) | enableShaderTrace;
 		pixelRC.hFadeDistance = f32tof16(shader->dfInvDist);
 		pixelRC.hFadeOffset = f32tof16(shader->dfBias);
-		pixelRC.depthFadeScaleBias = (enableDepthFade << 8) | (uint32_t)r_depthFadeScaleAndBias[shader->dfType];
+		pixelRC.depthFadeScaleBiasPO = (polygonOffset << 9) | (enableDepthFade << 8) | (uint32_t)r_depthFadeScaleAndBias[shader->dfType];
 		CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);
 
 		db.DrawStage(vertexCount, indexCount);

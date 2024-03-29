@@ -111,6 +111,9 @@ add: Cinematic Rendering Pipeline CVars
       3 - camera and object blur
     crp_mblur_exposure <0.0 to 1.0> (default: 0.5) is the exposure time in percentage of frame time
   miscellaneous:
+    crp_sunlight <0|1> enables sunlight on non-lightmapped surfaces
+    crp_volLight <0|1> enables volumetric lighting
+      fog volumes are lit by ambient light, dynamic lights and sunlight
     crp_drawNormals <0|1> (default: 0) draws vertex normals as colorized wireframe lines
     crp_updateRTAS <0|1> (default: 1) enables raytracing acceleration structure builds every frame
 
@@ -133,15 +136,17 @@ chg: reworked renderer with 2 new rendering pipelines
   - removed all the Direct3D 11 and OpenGL code, now using Direct3D 12
   - much improved input latency when V-Sync is enabled
   - improved frame-time consistency ("frame pacing")
-  - fog handling has been completely overhauled (faster, simpler, decoupled from surfaces)
   - MSAA and alpha-to-coverage have been removed
   - Gameplay Rendering Pipeline (GRP)
     - improved performance and better worst case input latency
     - added SMAA for anti-aliasing (gamma-corrected and not applied to UI for best results)
     - added VRS (Variable Rate Shading) support
+    - overhauled fog handling (faster, simpler, decoupled from surfaces)
   - Cinematic Rendering Pipeline (CRP)
     - order-independent transparency
     - depth of field (scatter-as-gather or accumulation)
+    - shadowed point lights and sunlight
+    - volumetric lighting
     - all corresponding CVars have the "crp_" prefix
 
 chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCoverage, r_alphaToCoverageMipBoost

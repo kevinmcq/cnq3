@@ -49,8 +49,6 @@ struct DOFDebugRC
 	uint32_t debugMode; // 1: colorized coc, 2: constant intensity far field
 	uint32_t tcScale;
 	float focusDist;
-	float linearDepthA; // main view, to unproject to WS
-	float linearDepthB;
 	float maxNearCocCS;
 	float maxFarCocCS;
 };
@@ -325,7 +323,6 @@ void AccumDepthOfField::DrawDebug()
 	rc.maxFarCocCS = maxFarCocCS;
 	rc.tcScale = GetResolutionScale();
 	R_MultMatrix(modelViewMatrix, projMatrix, rc.mvp);
-	RB_LinearDepthConstants(&rc.linearDepthA, &rc.linearDepthB);
 	R_MultMatrix(backEnd.viewParms.world.modelMatrix, backEnd.viewParms.projectionMatrix, mvp);
 	R_InvMatrix(mvp, rc.invMvp);
 

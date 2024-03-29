@@ -32,14 +32,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #pragma pack(push, 4)
 
-struct LinearizeDepthRC
-{
-	uint32_t depthTextureIndex;
-	float linearDepthA;
-	float linearDepthB;
-	float zFarInv;
-};
-
 struct DecodeNormalsRC
 {
 	uint32_t normalTextureIndex;
@@ -114,14 +106,8 @@ void GBufferViz::DrawGUI()
 		CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
 		CmdEndBarrier();
 
-		LinearizeDepthRC rc = {};
-		rc.depthTextureIndex = GetTextureIndexSRV(crp.depthTexture);
-		RB_LinearDepthConstants(&rc.linearDepthA, &rc.linearDepthB);
-		rc.zFarInv = 1.0f / backEnd.viewParms.zFar;
-
 		CmdBindRenderTargets(1, &renderTarget, NULL);
 		CmdBindPipeline(linearizeDepthPipeline);
-		CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 		CmdDraw(3, 0);
 	}
 	else if(textureIndex == GBufferTexture::Normal)
@@ -205,6 +191,12 @@ void GBufferViz::DrawGUI()
 		ImGui::SameLine();
 		ImGui::RadioButton("Light", &textureIndex, GBufferTexture::Light);
 
+		ImGui::RadioButton("Sunlight", &textureIndex, GBufferTexture::Sunlight);
+		ImGui::SameLine();
+		ImGui::RadioButton("Sunlight Visibility", &textureIndex, GBufferTexture::SunlightVisibility);
+		ImGui::SameLine();
+		ImGui::RadioButton("Sunlight Penumbra", &textureIndex, GBufferTexture::SunlightPenumbra);
+
 		ImGui::RadioButton("Motion Raw", &textureIndex, GBufferTexture::MotionVectorRaw);
 		ImGui::SameLine();
 		ImGui::RadioButton("Motion MB", &textureIndex, GBufferTexture::MotionVectorMB);
@@ -232,6 +224,9 @@ void GBufferViz::DrawGUI()
 			case GBufferTexture::ShadingPositionDelta: texture = renderTarget; break;
 			case GBufferTexture::MotionVectorRaw: texture = renderTarget; break;
 			case GBufferTexture::MotionVectorMB: texture = renderTarget; break;
+			case GBufferTexture::SunlightVisibility: texture = crp.sunlight.visibilityTexture; break;
+			case GBufferTexture::SunlightPenumbra: texture = crp.sunlight.penumbraTexture; break;
+			case GBufferTexture::Sunlight: texture = crp.sunlightTexture; break;
 			default: Q_assert(!"Invalid G-Buffer texture index"); texture = crp.lightTexture; break;
 		}
 		ImGui::Image((ImTextureID)GetTextureIndexSRV(texture), resolution);

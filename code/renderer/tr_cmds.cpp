@@ -239,6 +239,16 @@ void R_AddDrawSurfCmd( drawSurf_t* drawSurfs, int numDrawSurfs, int numTranspSur
 		memcpy(tr.prevProjMatrix, tr.currProjMatrix, sizeof(tr.prevProjMatrix));
 		memcpy(tr.currViewMatrix, tr.viewParms.world.modelMatrix, sizeof(tr.currViewMatrix));
 		memcpy(tr.currProjMatrix, tr.viewParms.projectionMatrix, sizeof(tr.currProjMatrix));
+
+		// camera positions
+		VectorCopy(tr.currCameraPosition, tr.prevCameraPosition);
+		VectorCopy(tr.viewParms.world.viewOrigin, tr.currCameraPosition);
+
+		// clip plane distances
+		tr.prevZNear = tr.currZNear;
+		tr.prevZFar = tr.currZFar;
+		tr.currZNear = tr.viewParms.zNear;
+		tr.currZFar = tr.viewParms.zFar;
 	}
 }
 
