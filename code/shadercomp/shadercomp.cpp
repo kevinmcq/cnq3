@@ -440,6 +440,7 @@ void ProcessCRP()
 	CompileCompute("mblur_tile_max.h", "mblur_tile_max.hlsl", "tile_max");
 	CompilePixelShader("mblur_blur.h", "mblur_blur.hlsl", "blur");
 	CompilePixelShader("mblur_pack.h", "mblur_pack.hlsl", "pack");
+	CompileCompute("depth_pyramid.h", "depth_pyramid.hlsl", "depth_pyramid");
 }
 
 int main(int /*argc*/, const char** argv)

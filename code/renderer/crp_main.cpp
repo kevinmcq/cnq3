@@ -33,6 +33,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/crp/mip_1.h"
 #include "compshaders/crp/mip_2.h"
 #include "compshaders/crp/mip_3.h"
+#include "compshaders/crp/depth_pyramid.h"
 
 
 struct SceneViewConst
@@ -46,6 +47,15 @@ struct SceneViewConst
 		BufferBytes = MaxViews * StructBytes
 	};
 };
+
+#pragma pack(push, 4)
+struct DepthPyramidRC
+{
+	uint32_t destTextureIndices[7];
+	uint32_t depthTextureIndex;
+	uint32_t depthSamplerIndex;
+};
+#pragma pack(pop)
 
 
 CRP crp;
@@ -436,10 +446,19 @@ void CRP::Init()
 		desc.committedResource = true;
 		desc.shortLifeTime = true;
 		desc.initialState = ResourceStates::DepthWriteBit;
-		desc.allowedState = ResourceStates::DepthAccessBits | ResourceStates::PixelShaderAccessBit;
+		desc.allowedState = ResourceStates::DepthAccessBits | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
 		desc.format = TextureFormat::Depth32_Float;
 		desc.SetClearDepthStencil(0.0f, 0);
 		depthTexture = RHI::CreateTexture(desc);
+	}
+
+	{
+		TextureDesc desc("depth pyramid", glConfig.vidWidth, glConfig.vidHeight, 7);
+		desc.shortLifeTime = true;
+		desc.initialState = ResourceStates::UnorderedAccessBit;
+		desc.allowedState = ResourceStates::UnorderedAccessBit | ResourceStates::PixelShaderAccessBit | ResourceStates::ComputeShaderAccessBit;
+		desc.format = TextureFormat::R32G32_Float;
+		depthMinMaxTexture = RHI::CreateTexture(desc);
 	}
 
 	{
@@ -508,6 +527,8 @@ void CRP::Init()
 		desc.renderTargets[0].format = TextureFormat::R16G16B16A16_Float;
 		blitPipelineHDR = CreateGraphicsPipeline(desc);
 	}
+
+	depthPyramidPipeline = CreateComputePipeline("Depth Pyramid", ShaderByteCode(g_depth_pyramid_cs));
 
 	{
 		BufferDesc desc("scene view upload #1", SceneViewConst::BufferBytes, ResourceStates::ShaderAccessBits);
@@ -991,6 +1012,30 @@ void CRP::UploadSceneViewData()
 	CmdEndBarrier();
 
 	sceneViewIndex++;
+}
+
+void CRP::BuildDepthPyramid()
+{
+	SCOPED_RENDER_PASS("Depth Pyramid", 1.0f, 1.0f, 1.0f);
+
+	CmdBeginBarrier();
+	CmdTextureBarrier(depthTexture, ResourceStates::ComputeShaderAccessBit);
+	CmdTextureBarrier(depthMinMaxTexture, ResourceStates::UnorderedAccessBit);
+	CmdEndBarrier();
+
+	DepthPyramidRC rc = {};
+	for(uint32_t i = 0; i < ARRAY_LEN(rc.destTextureIndices); i++)
+	{
+		rc.destTextureIndices[i] = GetTextureIndexUAV(depthMinMaxTexture, i);
+	}
+	rc.depthTextureIndex = GetTextureIndexSRV(depthTexture);
+	rc.depthSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Point);
+
+	const int w = glConfig.vidWidth / 2;
+	const int h = glConfig.vidHeight / 2;
+	CmdBindPipeline(depthPyramidPipeline);
+	CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+	CmdDispatch((w + 7) / 8, (h + 7) / 8, 1);
 }
 
 void CRP::ReadPixels(int w, int h, int alignment, colorSpace_t colorSpace, void* outPixels)

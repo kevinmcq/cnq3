@@ -396,3 +396,27 @@ float2 PolarToCartesian(float2 polar)
 
 	return cartesian;
 }
+
+template<typename T>
+T min3(T v0, T v1, T v2)
+{
+	return min(v0, min(v1, v2));
+}
+
+template<typename T>
+T max3(T v0, T v1, T v2)
+{
+	return max(v0, max(v1, v2));
+}
+
+template<typename T>
+T min4(T v0, T v1, T v2, T v3)
+{
+	return min(min(v0, v1), min(v2, v3));
+}
+
+template<typename T>
+T max4(T v0, T v1, T v2, T v3)
+{
+	return max(max(v0, v1), max(v2, v3));
+}

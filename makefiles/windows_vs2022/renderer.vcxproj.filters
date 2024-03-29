@@ -97,6 +97,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\blit.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\depth_pyramid.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\dl_denoising.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>

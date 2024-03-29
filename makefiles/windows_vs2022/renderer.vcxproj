@@ -195,6 +195,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\blit.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\depth_pyramid.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\dl_denoising.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>

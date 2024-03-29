@@ -499,6 +499,7 @@ struct CRP : IRenderPipeline
 	void BlitRenderTarget(HTexture destination, const char* passName);
 	void DrawSceneView(const drawSceneViewCommand_t& cmd);
 	void UploadSceneViewData();
+	void BuildDepthPyramid();
 
 	HTexture GetReadRenderTarget();
 	HTexture GetWriteRenderTarget();
@@ -508,6 +509,7 @@ struct CRP : IRenderPipeline
 	float frameSeed;
 	HTexture readbackRenderTarget;
 	HTexture depthTexture;
+	HTexture depthMinMaxTexture;
 	HTexture normalTexture;
 	HTexture motionVectorTexture; // raw, for TAA/denoisers/etc
 	HTexture motionVectorMBTexture; // mangled, for motion blur only
@@ -523,6 +525,7 @@ struct CRP : IRenderPipeline
 	HTexture blueNoise2D;
 	FreezeFrame::Id freezeFrame;
 	HTexture frozenTexture;
+	HPipeline depthPyramidPipeline;
 
 	// blit
 	HPipeline blitPipelineLDR;
