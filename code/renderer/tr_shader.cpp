@@ -1314,6 +1314,37 @@ static void ParseSurfaceParm( const char** text )
 }
 
 
+static qbool ParseFloat( float* out, const char** text, const char* commandName, int argIndex )
+{
+	const char* const token = COM_ParseExt( text, qfalse );
+	if ( token[0] == '\0' || sscanf( token, "%f", out ) != 1 ) {
+		ParserWarning( "invalid/missing %s argument #%d", commandName, argIndex );
+		return qfalse;
+	}
+
+	return qtrue;
+}
+
+
+// q3map_sun R G B intensity azimuth elevation
+// q3map_sunExt R G B intensity azimuth elevation shadow_degrees samples
+
+static void ParseSun( const char** text )
+{
+	float v[6];
+	for ( int i = 0; i < ARRAY_LEN( v ); i++ ) {
+		if ( !ParseFloat( &v[i], text, "q3map_sun", i + 1 ) ) {
+			return;
+		}
+	}
+
+	shader.isSunDataValid = qtrue;
+	VectorSet( shader.sunColor, v[0], v[1], v[2] );
+	shader.sunAzimuth = v[4];
+	shader.sunInclination = 90.0f - v[5];
+}
+
+
 // q3map_cnq3_depthFade <scale> <bias>
 
 static void ParseDepthFade( const char** text )
@@ -1406,6 +1437,10 @@ static qbool ParseShader( const char** text )
 		else if ( !Q_stricmp( token, "q3map_cnq3_depthFade" ) ) {
 			ParseDepthFade( text );
 			continue;
+		}
+		else if ( !Q_stricmp( token, "q3map_sun" ) || !Q_stricmp( token, "q3map_sunExt" ) ) {
+			ParseSun( text );
+			SkipRestOfLine( text );
 		}
 		// skip stuff that only the q3map needs
 		else if ( !Q_stricmpn( token, "q3map", 5 ) ) {

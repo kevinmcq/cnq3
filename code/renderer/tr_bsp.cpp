@@ -1499,6 +1499,7 @@ static void R_LoadFogs( const lump_t* l, const lump_t* brushesLump, const lump_t
 
 		// get information from the shader for fog parameters
 		shader_t* shader = R_FindShader( fogs->shader, LIGHTMAP_NONE, FINDSHADER_MIPRAWIMAGE_BIT );
+		shader->isFog = qtrue;
 
 		out->parms = shader->fogParms;
 

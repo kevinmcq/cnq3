@@ -415,6 +415,12 @@ struct shader_t {
 	float dfInvDist;
 	float dfBias;
 
+	// Radiant sun information from the sky shader
+	qbool isSunDataValid;
+	vec3_t sunColor;
+	float sunAzimuth;
+	float sunInclination;
+
 	qbool greyscaleCTF;
 
 	// extra info for /shaderinfo
@@ -429,6 +435,7 @@ struct shader_t {
 	qbool isAlphaTestedOpaque;		// no alpha blending, first stage is alpha tested
 	qbool isDynamic;				// at least one vertex attribute must be generated on the fly
 	qbool hasLightmapStage;
+	qbool isFog;
 
 	pipeline_t pipelines[MAX_SHADER_STAGES];
 	int numPipelines;
