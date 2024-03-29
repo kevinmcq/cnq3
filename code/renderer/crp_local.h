@@ -397,14 +397,23 @@ private:
 	void EnsureBuffersAreLargeEnough(BLASBuildBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount);
 	void EnsureBuffersAreLargeEnough(BLASBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount, uint32_t maxMeshCount);
 	void BuildBLASes(BLASBuffers* blasBuffers, struct BLASBuilder* blasBuilders, ISurfaceList* surfaceList);
-	
-	BLASBuildBuffers blasBuildBuffers[BLASBucket::Count] = {};
+
+	struct FrameData
+	{
+		BLASBuildBuffers blasBuildBuffers[BLASBucket::Count] = {};
+		BLASBuffers dynamicBLASBuffers[BLASBucket::Count] = {};
+		HBuffer tlasBuffer = RHI_MAKE_NULL_HANDLE();
+		HBuffer tlasInstanceBuffer = RHI_MAKE_NULL_HANDLE();
+	};
+
+	enum Constants { RTFrameCount = RHI::FrameCount + 1 };
+
+	uint32_t GetRTFrameIndex() { return tr.frameCount % RTFrameCount; }
+
+	FrameData frameData[RTFrameCount];
 	BLASBuffers staticBLASBuffers[BLASBucket::Count] = {};
-	BLASBuffers dynamicBLASBuffers[BLASBucket::Count] = {};
 	StaticUnorderedArray<TLASInstanceDesc, 2 * BLASBucket::Count> tlasInstanceDescs;
 	uint32_t staticTLASInstanceCount = 0;
-	HBuffer tlasBuffer = RHI_MAKE_NULL_HANDLE();
-	HBuffer tlasInstanceBuffer = RHI_MAKE_NULL_HANDLE();
 };
 
 struct BaseBufferId
