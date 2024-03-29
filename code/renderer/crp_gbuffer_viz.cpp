@@ -63,44 +63,28 @@ void GBufferViz::Init()
 {
 	{
 		GraphicsPipelineDesc desc("G-Buffer Depth");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_gbufferviz_depth_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_gbufferviz_depth_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		linearizeDepthPipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("G-Buffer Normal");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_gbufferviz_normal_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_gbufferviz_normal_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		decodeNormalsPipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("G-Buffer Position");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_gbufferviz_position_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_gbufferviz_position_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		decodeShadingPositionPipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("G-Buffer Motion");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_gbufferviz_motion_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_gbufferviz_motion_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		motionVectorPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -121,7 +105,7 @@ void GBufferViz::DrawGUI()
 	{
 		srp.renderMode = RenderMode::None;
 
-		SCOPED_RENDER_PASS("Debug Depth", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Debug Depth", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
@@ -144,7 +128,7 @@ void GBufferViz::DrawGUI()
 	{
 		srp.renderMode = RenderMode::None;
 
-		SCOPED_RENDER_PASS("Debug Normal", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Debug Normal", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
@@ -165,7 +149,7 @@ void GBufferViz::DrawGUI()
 	{
 		srp.renderMode = RenderMode::None;
 
-		SCOPED_RENDER_PASS("Debug Position", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Debug Position", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
@@ -193,7 +177,7 @@ void GBufferViz::DrawGUI()
 			crp.motionVectorTexture :
 			crp.motionVectorMBTexture;
 
-		SCOPED_RENDER_PASS("Debug Motion", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Debug Motion", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 

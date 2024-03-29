@@ -52,22 +52,14 @@ void DynamicLights::Init()
 
 	{
 		GraphicsPipelineDesc desc("Dynamic Lights");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_dl_draw_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_dl_draw_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("Dynamic Lights Denoising");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_dl_denoising_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_dl_denoising_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		denoisingPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -95,7 +87,7 @@ void DynamicLights::Draw()
 	srp.renderMode = RenderMode::None;
 
 	{
-		SCOPED_RENDER_PASS("Dynamic Lights", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("DL Draw", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
@@ -114,7 +106,7 @@ void DynamicLights::Draw()
 	}
 
 	{
-		SCOPED_RENDER_PASS("DL Denoising", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("DL Denoise", 1.0f, 1.0f, 1.0f);
 
 		CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 

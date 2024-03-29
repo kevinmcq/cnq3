@@ -402,7 +402,21 @@ struct ScopedRenderPass
 	uint32_t index;
 };
 
+struct ScopedDebugLabel
+{
+	ScopedDebugLabel(const char* name, float r, float g, float b)
+	{
+		CmdBeginDebugLabel(name, r, g, b);
+	}
+
+	~ScopedDebugLabel()
+	{
+		CmdEndDebugLabel();
+	}
+};
+
 #define SCOPED_RENDER_PASS(Name, R, G, B) ScopedRenderPass CONCAT(rp_, __LINE__)(Name, R, G, B)
+#define SCOPED_DEBUG_LABEL(Name, R, G, B) ScopedDebugLabel CONCAT(rp_, __LINE__)(Name, R, G, B)
 
 #define BASE_SAMPLER_COUNT ((int)(TW_COUNT * TextureFilter::Count * MaxTextureMips))
 

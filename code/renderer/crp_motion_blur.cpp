@@ -70,36 +70,17 @@ void MotionBlur::Init()
 
 	{
 		GraphicsPipelineDesc desc("MBlur velocity/depth packing");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_pack_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_pack_ps));
 		desc.AddRenderTarget(0, TextureFormat::R32G32_UInt);
 		packPipeline = CreateGraphicsPipeline(desc);
 	}
 
-	{
-		ComputePipelineDesc desc("MBlur tile generation");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_tile_gen_cs);
-		tileGenPipeline = CreateComputePipeline(desc);
-	}
-
-	{
-		ComputePipelineDesc desc("MBlur tile dilation");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_tile_max_cs);
-		tileMaxPipeline = CreateComputePipeline(desc);
-	}
+	tileGenPipeline = CreateComputePipeline("MBlur tile generation", ShaderByteCode(g_tile_gen_cs));
+	tileMaxPipeline = CreateComputePipeline("MBlur tile dilation", ShaderByteCode(g_tile_max_cs));
 
 	{
 		GraphicsPipelineDesc desc("MBlur reconstruction filter");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_blur_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_blur_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		blurPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -136,6 +117,8 @@ void MotionBlur::Draw()
 		return;
 	}
 
+	SCOPED_RENDER_PASS("Motion Blur", 0.125f, 0.125f, 0.25f);
+
 	DrawPack();
 	DrawTileGen();
 	DrawTileMax();
@@ -144,7 +127,7 @@ void MotionBlur::Draw()
 
 void MotionBlur::DrawPack()
 {
-	SCOPED_RENDER_PASS("MBlur Pack", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("MBlur Pack", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(crp.motionVectorMBTexture, ResourceStates::PixelShaderAccessBit);
@@ -164,7 +147,7 @@ void MotionBlur::DrawPack()
 
 void MotionBlur::DrawTileGen()
 {
-	SCOPED_RENDER_PASS("MBlur Tile Gen", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("MBlur Tile Gen", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(packedTexture, ResourceStates::ComputeShaderAccessBit);
@@ -182,7 +165,7 @@ void MotionBlur::DrawTileGen()
 
 void MotionBlur::DrawTileMax()
 {
-	SCOPED_RENDER_PASS("MBlur Tile Max", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("MBlur Tile Max", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(tileTexture, ResourceStates::ComputeShaderAccessBit);
@@ -201,7 +184,7 @@ void MotionBlur::DrawTileMax()
 
 void MotionBlur::DrawBlur()
 {
-	SCOPED_RENDER_PASS("MBlur Blur", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("MBlur Blur", 0.125f, 0.125f, 0.25f);
 
 	crp.SwapRenderTargets();
 

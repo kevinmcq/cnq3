@@ -53,22 +53,14 @@ void ToneMap::Init()
 {
 	{
 		GraphicsPipelineDesc desc("Tone Map");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_tone_map_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_tone_map_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("Inverse Tone Map");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_tone_map_inverse_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_tone_map_inverse_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		pipeline = CreateGraphicsPipeline(desc);
 	}
@@ -78,7 +70,7 @@ void ToneMap::DrawToneMap()
 {
 	srp.renderMode = RenderMode::None;
 
-	SCOPED_RENDER_PASS("Tone Map", 1.0f, 1.0f, 1.0f);
+	SCOPED_DEBUG_LABEL("Tone Map", 1.0f, 1.0f, 1.0f);
 
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 
@@ -106,7 +98,7 @@ void ToneMap::DrawInverseToneMap()
 {
 	srp.renderMode = RenderMode::None;
 
-	SCOPED_RENDER_PASS("Inverse Tone Map", 1.0f, 1.0f, 1.0f);
+	SCOPED_DEBUG_LABEL("Inverse Tone Map", 1.0f, 1.0f, 1.0f);
 
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 

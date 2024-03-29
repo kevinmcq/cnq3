@@ -147,11 +147,7 @@ void Prepass::Init()
 
 	{
 		GraphicsPipelineDesc desc("Skybox Motion Vectors");
-		desc.shortLifeTime = true;
-		desc.vertexShader.Set(g_fullscreen_vs);
-		desc.pixelShader.Set(g_skybox_motion_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_skybox_motion_ps));
 		desc.AddRenderTarget(0, TextureFormat::R16G16_Float);
 		skyboxMotionPipeline = CreateGraphicsPipeline(desc);
 	}

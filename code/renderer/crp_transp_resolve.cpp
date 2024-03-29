@@ -49,11 +49,7 @@ struct TranspResolveRC
 void TranspResolve::Init()
 {
 	GraphicsPipelineDesc desc("OIT Resolve");
-	desc.shortLifeTime = true;
-	desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-	desc.pixelShader = ShaderByteCode(g_transp_resolve_ps);
-	desc.depthStencil.DisableDepth();
-	desc.rasterizer.cullMode = CT_TWO_SIDED;
+	MakeFullScreenPipeline(desc, ShaderByteCode(g_transp_resolve_ps));
 	desc.AddRenderTarget(0, crp.renderTargetFormat);
 	pipeline = CreateGraphicsPipeline(desc);
 }

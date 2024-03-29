@@ -143,59 +143,22 @@ void GatherDepthOfField::Init()
 	tileTextureWidth = (uint32_t)(glConfig.vidWidth + 15) / 16;
 	tileTextureHeight = (uint32_t)(glConfig.vidHeight + 15) / 16;
 
-	{
-		ComputePipelineDesc desc("DOF split");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_split_cs);
-		splitPipeline = CreateComputePipeline(desc);
-	}
-
-	{
-		ComputePipelineDesc desc("DOF near CoC tile generation");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_coc_tile_gen_cs);
-		nearCocTileGenPipeline = CreateComputePipeline(desc);
-	}
-
-	{
-		ComputePipelineDesc desc("DOF near CoC tile dilation");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_coc_tile_max_cs);
-		nearCocTileMaxPipeline = CreateComputePipeline(desc);
-	}
-
-	{
-		ComputePipelineDesc desc("DOF blur");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_blur_cs);
-		blurPipeline = CreateComputePipeline(desc);
-	}
-
-	{
-		ComputePipelineDesc desc("DOF fill");
-		desc.shortLifeTime = true;
-		desc.shader = ShaderByteCode(g_fill_cs);
-		fillPipeline = CreateComputePipeline(desc);
-	}
+	splitPipeline = CreateComputePipeline("DOF split", ShaderByteCode(g_split_cs));
+	nearCocTileGenPipeline = CreateComputePipeline("DOF near CoC tile generation", ShaderByteCode(g_coc_tile_gen_cs));
+	nearCocTileMaxPipeline = CreateComputePipeline("DOF near CoC tile dilation", ShaderByteCode(g_coc_tile_max_cs));
+	blurPipeline = CreateComputePipeline("DOF blur", ShaderByteCode(g_blur_cs));
+	fillPipeline = CreateComputePipeline("DOF fill", ShaderByteCode(g_fill_cs));
 
 	{
 		GraphicsPipelineDesc desc("DOF combine");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_combine_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_combine_ps));
 		desc.AddRenderTarget(0, renderTargetFormat);
 		combinePipeline = CreateGraphicsPipeline(desc);
 	}
 
 	{
 		GraphicsPipelineDesc desc("DOF viz");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_debug_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_debug_ps));
 		desc.AddRenderTarget(0, renderTargetFormat);
 		debugPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -244,6 +207,8 @@ void GatherDepthOfField::Draw()
 		return;
 	}
 
+	SCOPED_RENDER_PASS("Gather DOF", 0.125f, 0.125f, 0.25f);
+
 	DrawSplit();
 	DrawNearCocTileGen();
 	DrawNearCocTileMax();
@@ -260,7 +225,7 @@ void GatherDepthOfField::DrawDebug()
 		return;
 	}
 
-	SCOPED_RENDER_PASS("DOF Debug", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Debug", 0.125f, 0.125f, 0.25f);
 
 	crp.SwapRenderTargets();
 
@@ -289,7 +254,7 @@ void GatherDepthOfField::DrawDebug()
 
 void GatherDepthOfField::DrawSplit()
 {
-	SCOPED_RENDER_PASS("DOF Split", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Split", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(crp.depthTexture, ResourceStates::ComputeShaderAccessBit);
@@ -321,7 +286,7 @@ void GatherDepthOfField::DrawSplit()
 
 void GatherDepthOfField::DrawNearCocTileGen()
 {
-	SCOPED_RENDER_PASS("DOF Tile Gen", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Tile Gen", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(nearCocTexture, ResourceStates::ComputeShaderAccessBit);
@@ -339,7 +304,7 @@ void GatherDepthOfField::DrawNearCocTileGen()
 
 void GatherDepthOfField::DrawNearCocTileMax()
 {
-	SCOPED_RENDER_PASS("DOF Tile Max", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Tile Max", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(nearCocTileTexture, ResourceStates::ComputeShaderAccessBit);
@@ -358,7 +323,7 @@ void GatherDepthOfField::DrawNearCocTileMax()
 
 void GatherDepthOfField::DrawBlur()
 {
-	SCOPED_RENDER_PASS("DOF Blur", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Blur", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(crp.renderTarget, ResourceStates::ComputeShaderAccessBit);
@@ -392,7 +357,7 @@ void GatherDepthOfField::DrawBlur()
 
 void GatherDepthOfField::DrawFill()
 {
-	SCOPED_RENDER_PASS("DOF Fill", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Fill", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(nearBlurTexture, ResourceStates::ComputeShaderAccessBit);
@@ -415,7 +380,7 @@ void GatherDepthOfField::DrawFill()
 
 void GatherDepthOfField::DrawCombine()
 {
-	SCOPED_RENDER_PASS("DOF Combine", 0.125f, 0.125f, 0.25f);
+	SCOPED_DEBUG_LABEL("DOF Combine", 0.125f, 0.125f, 0.25f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(nearColorTexture, ResourceStates::PixelShaderAccessBit);

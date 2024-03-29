@@ -167,7 +167,7 @@ void ImGUI::Draw(HTexture renderTarget)
 		return;
 	}
 
-	SCOPED_RENDER_PASS("Dear ImGUI", 0.5f, 0.5f, 1.0f);
+	SCOPED_DEBUG_LABEL("Dear ImGUI", 0.5f, 0.5f, 1.0f);
 
 	FrameResources* fr = &frameResources[GetFrameIndex()];
 

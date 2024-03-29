@@ -44,11 +44,7 @@ struct MagnifierRC
 void Magnifier::Init()
 {
 	GraphicsPipelineDesc desc("Magnifier");
-	desc.shortLifeTime = true;
-	desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-	desc.pixelShader = ShaderByteCode(g_magnifier_ps);
-	desc.depthStencil.DisableDepth();
-	desc.rasterizer.cullMode = CT_TWO_SIDED;
+	MakeFullScreenPipeline(desc, ShaderByteCode(g_magnifier_ps));
 	desc.AddRenderTarget(0, crp.renderTargetFormat);
 	pipeline = CreateGraphicsPipeline(desc);
 }

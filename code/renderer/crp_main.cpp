@@ -246,6 +246,22 @@ static HTexture LoadTexture(const char* name, int flags, textureWrap_t glWrapCla
 	return image->texture;
 }
 
+HPipeline CreateComputePipeline(const char* name, const ShaderByteCode& shader)
+{
+	ComputePipelineDesc desc(name);
+	desc.shortLifeTime = true;
+	desc.shader = shader;
+
+	return CreateComputePipeline(desc);
+}
+
+void MakeFullScreenPipeline(GraphicsPipelineDesc& desc, const ShaderByteCode& pixelShader)
+{
+	desc.shortLifeTime = true;
+	desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
+	desc.pixelShader = pixelShader;
+	desc.SetPostProcessState();
+}
 
 void PSOCache::Init(Entry* entries_, uint32_t maxEntryCount_)
 {
@@ -485,11 +501,7 @@ void CRP::Init()
 
 	{
 		GraphicsPipelineDesc desc("blit LDR");
-		desc.shortLifeTime = true;
-		desc.vertexShader = ShaderByteCode(g_fullscreen_vs);
-		desc.pixelShader = ShaderByteCode(g_blit_ps);
-		desc.depthStencil.DisableDepth();
-		desc.rasterizer.cullMode = CT_TWO_SIDED;
+		MakeFullScreenPipeline(desc, ShaderByteCode(g_blit_ps));
 		desc.AddRenderTarget(0, TextureFormat::R8G8B8A8_UNorm);
 		blitPipelineLDR = CreateGraphicsPipeline(desc);
 		desc.name = "blit HDR";
@@ -609,7 +621,7 @@ void CRP::EndFrame()
 
 void CRP::Blit(HTexture destination, HTexture source, const char* passName, bool hdr, const vec2_t tcScale, const vec2_t tcBias)
 {
-	SCOPED_RENDER_PASS(passName, 0.125f, 0.125f, 0.5f);
+	SCOPED_DEBUG_LABEL(passName, 0.125f, 0.125f, 0.5f);
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(source, ResourceStates::PixelShaderAccessBit);
@@ -909,7 +921,7 @@ void CRP::UploadSceneViewData()
 		return;	
 	}
 
-	SCOPED_RENDER_PASS("Scene View Upload", 1.0f, 1.0f, 1.0f);
+	SCOPED_DEBUG_LABEL("Scene View Upload", 1.0f, 1.0f, 1.0f);
 
 	const trRefdef_t& refdef = backEnd.refdef;
 	const viewParms_t& vp = backEnd.viewParms;

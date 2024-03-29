@@ -561,4 +561,7 @@ struct CRP : IRenderPipeline
 	GBufferViz gbufferViz;
 };
 
+HPipeline CreateComputePipeline(const char* name, const ShaderByteCode& shader);
+void MakeFullScreenPipeline(GraphicsPipelineDesc& desc, const ShaderByteCode& pixelShader);
+
 extern CRP crp;
