@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2023 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -48,6 +48,7 @@ namespace RHI
 		uint8_t* mappedData;
 		uint32_t rowCount;
 		uint32_t columnCount;
+		uint32_t sliceCount;
 		uint32_t srcRowByteCount;
 		uint32_t dstRowByteCount;
 	};

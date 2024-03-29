@@ -468,7 +468,7 @@ local function ApplyExeProjectSettings(exeName, server)
 	filter "system:windows"
 		links { "Winmm", "ws2_32", "Version", "Shlwapi" }
 		if (server == 0) then
-			links { "D3D12", "DXGI", "Dwmapi", "nvapi64" }
+			links { "D3D12", "DXGI", "Dwmapi" }
 		end
 
 	filter "system:not windows"
@@ -654,6 +654,8 @@ solution "cnq3"
 				includedirs { "/usr/local/include" }
 			end
 			if os.istarget("windows") then
+				includedirs { string.format("%s/../cnq3tools/aftermath", path_root) }
+				includedirs { string.format("%s/../cnq3tools/nvapi", path_root) }
 				files { string.format("%s/renderer/shaders/**.hlsl", path_src) }
 				files { string.format("%s/renderer/shaders/**.hlsli", path_src) }
 				--[[ remap file paths to not have a top-level "shaders" filter
@@ -683,7 +685,8 @@ solution "cnq3"
 			language "C++"
 			if os.istarget("windows") then
 				includedirs { path_src.."/imgui" }
-				libdirs { path_src.."/nvapi" }
+				libdirs { string.format("%s/../cnq3tools/aftermath", path_root) }
+				libdirs { string.format("%s/../cnq3tools/nvapi", path_root) }
 				files { string.format("premake5.lua", path_make) }
 				vpaths { ["*"] = "../code/" } -- don't allow "code" to be the parent filter
 			end

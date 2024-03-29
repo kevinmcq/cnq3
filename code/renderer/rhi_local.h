@@ -92,6 +92,7 @@ namespace RHI
 			UnorderedAccessBit = RHI_BIT(11),
 			PresentBit = RHI_BIT(12),
 			RaytracingASBit = RHI_BIT(13),
+			IndirectDispatchBit = RHI_BIT(14),
 			ShaderAccessBits = VertexShaderAccessBit | PixelShaderAccessBit | ComputeShaderAccessBit,
 			DepthAccessBits = DepthReadBit | DepthWriteBit
 		};
@@ -172,10 +173,12 @@ namespace RHI
 			R8_UNorm,
 			Depth24_Stencil8,
 			R10G10B10A2_UNorm,
+			R16_UInt,
 			R32_UInt,
 			R32G32_UInt,
 			R16G16_SNorm,
 			R16G16_Float,
+			R16_Float,
 			Count
 		};
 	};
@@ -444,6 +447,12 @@ namespace RHI
 			rt.q3BlendMode = q3BlendMode;
 			rt.format = format;
 		}
+
+		void SetPostProcessState()
+		{
+			depthStencil.DisableDepth();
+			rasterizer.cullMode = CT_TWO_SIDED;
+		}
 	};
 
 	struct ComputePipelineDesc
@@ -499,6 +508,7 @@ namespace RHI
 			name = name_;
 			width = width_;
 			height = height_;
+			depth = 1;
 			mipCount = mipCount_;
 			sampleCount = 1;
 			initialState = ResourceStates::PixelShaderAccessBit;
@@ -512,6 +522,7 @@ namespace RHI
 		bool shortLifeTime = false;
 		uint32_t width = 0;
 		uint32_t height = 0;
+		uint32_t depth = 1;
 		uint32_t mipCount = 1;
 		uint32_t sampleCount = 1;
 		ResourceStates::Flags initialState = ResourceStates::PixelShaderAccessBit;
@@ -530,11 +541,11 @@ namespace RHI
 			Vector4Copy(rgba, clearColor);
 		}
 
-		void SetClearDepthStencil(float depth, byte stencil = 0)
+		void SetClearDepthStencil(float depthValue, byte stencilValue = 0)
 		{
 			usePreferredClearValue = true;
-			clearDepth = depth;
-			clearStencil = stencil;
+			clearDepth = depthValue;
+			clearStencil = stencilValue;
 		}
 	};
 
@@ -772,6 +783,7 @@ namespace RHI
 	void CmdDraw(uint32_t vertexCount, uint32_t firstVertex);
 	void CmdDrawIndexed(uint32_t indexCount, uint32_t firstIndex, uint32_t firstVertex);
 	void CmdDispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ);
+	void CmdDispatchIndirect(HBuffer buffer, uint32_t byteOffset);
 	uint32_t CmdBeginDurationQuery();
 	void CmdEndDurationQuery(uint32_t index);
 	void CmdBeginBarrier();
@@ -781,12 +793,14 @@ namespace RHI
 	void CmdClearColorTarget(HTexture texture, const vec4_t clearColor, const Rect* rect = NULL);
 	void CmdClearDepthStencilTarget(HTexture texture, bool clearDepth, float depth, bool clearStencil = false, uint8_t stencil = 0, const Rect* rect = NULL);
 	void CmdClearTextureUAV(HTexture texture, uint32_t mipIndex, const uint32_t* values);
+	void CmdClearBufferUAV(HBuffer buffer, uint32_t value);
 	void CmdInsertDebugLabel(const char* name, float r = 1.0f, float g = 1.0f, float b = 1.0f);
 	void CmdBeginDebugLabel(const char* name, float r = 1.0f, float g = 1.0f, float b = 1.0f);
 	void CmdEndDebugLabel();
 	void CmdSetStencilReference(uint8_t stencilRef);
 	void CmdCopyBuffer(HBuffer dest, HBuffer source);
 	void CmdCopyBuffer(HBuffer dest, uint32_t destOffset, HBuffer source, uint32_t sourceOffset, uint32_t byteCount);
+	void CmdCopyTexture(HTexture dest, HTexture source);
 	void CmdSetShadingRate(ShadingRate::Id shadingRate);
 	void CmdCreateBLAS(HBuffer* blasBuffer, const BLASDesc& desc);
 	void CmdCreateTLAS(HBuffer* tlasBuffer, const TLASDesc& desc);

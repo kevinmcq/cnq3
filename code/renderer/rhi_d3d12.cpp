@@ -21,131 +21,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // Direct3D 12 Rendering Hardware Interface
 
 
-/*
-to do:
-
-- use ID3D12DebugCommandList::AssertResourceState
-- git cherry-pick 693415a6e2f2f3789215ec037b15d505c5132fd4
-- git cherry-pick c75b2b27fa936854d27dadf458e3ec3b03829561
-- https://asawicki.info/news_1758_an_idea_for_visualization_of_frame_times
-- GPU resident vertex data for models: load on demand based on submitted { surface, shader } pairs
-- use Application Verifier to catch issues
-- tone mapping: look at https://github.com/h3r2tic/tony-mc-mapface
-- ubershader PS: run-time alpha test evaluation to reduce PSO count?
-- use root signature 1.1 to use the hints that help the drivers optimize out static resources
-- is it possible to force Resource Binding Tier 2 somehow? are we supposed to run on old HW to test? :(
-	see if WARP allows us to do that?
-- don't do persistent mapping to help out RenderDoc?
-- Intel GPU: try storing only 6*2 samplers instead of 6*16: 1 set for no mip bias and 1 set for r_picmip
-- Intel GPU: evaluate the benefit of static samplers
-- defragment on partial inits with D3D12MA?
-- use ID3D12Device4::CreateCommandList1 to create closed command lists
-- move UI to the uber shader system, tessellate to generate proper data
-- share structs between HLSL and C++ with .hlsli files -> change cbuffer to ConstantBuffer<MyStruct>
-- share texture and sampler array sizes between HLSL and C++ with .hlsli files
-- roq video textures support?
-*/
-
-/*
-All three types of command list use the ID3D12GraphicsCommandList interface,
-however only a subset of the methods are supported for copy and compute.
-
-Copy and compute command lists can use the following methods:
-Close
-CopyBufferRegion
-CopyResource
-CopyTextureRegion
-CopyTiles
-Reset
-ResourceBarrier
-
-Compute command lists can also use the following methods:
-ClearState
-ClearUnorderedAccessViewFloat
-ClearUnorderedAccessViewUint
-DiscardResource
-Dispatch
-ExecuteIndirect
-SetComputeRoot32BitConstant
-SetComputeRoot32BitConstants
-SetComputeRootConstantBufferView
-SetComputeRootDescriptorTable
-SetComputeRootShaderResourceView
-SetComputeRootSignature
-SetComputeRootUnorderedAccessView
-SetDescriptorHeaps
-SetPipelineState
-SetPredication
-EndQuery
-*/
-
-/*
-There is an additional restriction for Tier 1 hardware that applies to all heaps,
-and to Tier 2 hardware that applies to CBV and UAV heaps,
-that all descriptor heap entries covered by descriptor tables in the root signature
-must be populated with descriptors by the time the shader executes,
-even if the shader (perhaps due to branching) does not need the descriptor.
-
-There is no such restriction for Tier 3 hardware.
-One mitigation for this restriction is the diligent use of Null descriptors.
-*/
-
-/*
-State decay to common
-
-The flip-side of common state promotion is decay back to D3D12_RESOURCE_STATE_COMMON.
-Resources that meet certain requirements are considered to be stateless and effectively
-return to the common state when the GPU finishes execution of an ExecuteCommandLists operation.
-Decay does not occur between command lists executed together in the same ExecuteCommandLists call.
-
-The following resources will decay when an ExecuteCommandLists operation is completed on the GPU:
-- Resources being accessed on a Copy queue, or
-- Buffer resources on any queue type, or
-- Texture resources on any queue type that have the D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS flag set, or
-- Any resource implicitly promoted to a read-only state.
-
-------------------------------------
-
-So... textures written to on the copy queue can end up in the D3D12_RESOURCE_STATE_COMMON state?
-*/
-
-/*
-Depth24_Stencil8 requires:
-DXGI_FORMAT_R24G8_TYPELESS
-DXGI_FORMAT_D24_UNORM_S8_UINT
-DXGI_FORMAT_R24_UNORM_X8_TYPELESS
-*/
-
-/*
-Never got the PIX programmable capture API to work
-PIXBeginCapture returns "not implemented"
-
-// before include
-#define USE_PIX 1
-
-// before creating the device
-PIXLoadLatestWinPixGpuCapturerLibrary();
-HRESULT hr = PIXSetTargetWindow(GetActiveWindow());
-Check(hr, "PIXSetTargetWindow");
-
-// whenever...
-PIXCaptureParameters params = {};
-params.GpuCaptureParameters.FileName = L"temp.wpix";
-HRESULT hr = PIXBeginCapture(0, &params);
-Check(hr, "PIXBeginCapture");
-*/
-
-/*
-The legacy API fails as well
-DXGIGetDebugInterface1 returns "no such interface supported"
-
-#include <DXProgrammableCapture.h>
-
-IDXGraphicsAnalysis* graphicsAnalysis;
-D3D(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&graphicsAnalysis)));
-*/
-
-
 #if defined(_DEBUG)
 #define D3D_DEBUG
 #endif
@@ -153,6 +28,12 @@ D3D(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&graphicsAnalysis)));
 //#define D3D_GPU_BASED_VALIDATION
 //#define RHI_DEBUG_FENCE
 //#define RHI_ENABLE_NVAPI
+//#define RHI_ENABLE_NVAPI_RT_VALIDATION
+//#define RHI_ENABLE_AFTERMATH
+
+#if defined(D3D_DEBUG) && defined(RHI_ENABLE_AFTERMATH)
+#error You can't enable NVIDIA Aftermath when the Direct3D Debug Layer is active.
+#endif
 
 
 #include "rhi_local.h"
@@ -167,7 +48,12 @@ D3D(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&graphicsAnalysis)));
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
 #if defined(RHI_ENABLE_NVAPI)
-#include "../nvapi/nvapi.h"
+#include <nvapi.h>
+#pragma comment(lib, "nvapi64.lib")
+#endif
+#if defined(RHI_ENABLE_AFTERMATH)
+#include <GFSDK_Aftermath.h>
+#pragma comment(lib, "GFSDK_Aftermath_Lib.x64.lib")
 #endif
 #include "../pix/pix3.h"
 #include "../client/cl_imgui.h"
@@ -186,6 +72,11 @@ extern "C" { __declspec(dllexport) extern const char* D3D12SDKPath = u8".\\cnq3\
 RHIExport rhie;
 RHIInfo rhiInfo;
 
+
+#define VENDORID_INVALID 0xDEAD
+#define VENDORID_NVIDIA  0x10DE
+#define VENDORID_INTEL   0x8086
+#define VENDORID_AMD     0x1002
 
 #define DXGI_FORMAT_LIST(X) \
 	X(UNKNOWN) \
@@ -694,6 +585,11 @@ namespace RHI
 		bool extendedVRSSupport;
 		bool useDynamicResources;
 		DynamicResources dynamicResources;
+		ID3D12CommandSignature* indirectDispatchSignature;
+		UINT vendorId;
+		char umdVersionString[64];
+		uint16_t umdVersionSplit[4];
+		uint64_t umdVersion;
 
 		HMODULE dxcModule;
 		HMODULE dxilModule;
@@ -762,6 +658,26 @@ namespace RHI
 		uint32_t bufferBarrierCount;
 		ID3D12GraphicsCommandList* barrierCommandList;
 		bool barrierOpen;
+
+		// NVIDIA NVAPI
+#if defined(RHI_ENABLE_NVAPI)
+		bool nvapiActive;
+#endif
+
+		// NVIDIA Aftermath
+#if defined(RHI_ENABLE_AFTERMATH)
+		struct AftermathMarker
+		{
+			char string[64];
+		};
+		AftermathMarker aftermathMarkers[64]; // stack: markers can be nested
+		uint32_t aftermathMarkerDepth = 0;
+		GFSDK_Aftermath_ContextHandle aftermathMainCommandList;
+		GFSDK_Aftermath_ContextHandle aftermathTempCommandList;
+		GFSDK_Aftermath_ContextHandle aftermathUploadCommandList;
+		GFSDK_Aftermath_ContextHandle aftermathCommandList; // active command list
+		bool aftermathActive;
+#endif
 	};
 
 	static RHIPrivate rhi;
@@ -826,10 +742,8 @@ namespace RHI
 			return true;
 		}
 
-		if(1) // @TODO: fatal error mode always on for now
-		{
-			ri.Error(ERR_FATAL, "'%s' failed with code 0x%08X (%s)\n", function, (unsigned int)hr, GetSystemErrorString(hr));
-		}
+		// fatal error mode always on for now
+		ri.Error(ERR_FATAL, "'%s' failed with code 0x%08X (%s)\n", function, (unsigned int)hr, GetSystemErrorString(hr));
 		return false;
 	}
 
@@ -892,6 +806,8 @@ namespace RHI
 			case TextureFormat::R16G16_SNorm:
 			case TextureFormat::R16G16_Float:
 				return 4;
+			case TextureFormat::R16_UInt:
+			case TextureFormat::R16_Float:
 			case TextureFormat::R8G8_UNorm:
 				return 2;
 			case TextureFormat::R8_UNorm:
@@ -1010,6 +926,15 @@ namespace RHI
 
 		D3D(rhi.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COPY, commandAllocator, NULL, IID_PPV_ARGS(&commandList)));
 		SetDebugName(commandList, "upload", D3DResourceType::CommandList);
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			// @NOTE: Aftermath context creation must happen on an opened command list
+			Q_assert(commandList != NULL);
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_DX12_CreateContextHandle(commandList, &rhi.aftermathUploadCommandList);
+			Q_assert(result == GFSDK_Aftermath_Result_Success);
+		}
+#endif
 		D3D(commandList->Close());
 
 		fence.Create(0, "upload");
@@ -1090,6 +1015,11 @@ namespace RHI
 			D3D(commandList->Reset(commandAllocator, NULL));
 
 			const UINT64 byteCount = min(userBuffer.desc.byteCount, uploadBuffer.desc.byteCount);
+#if defined(RHI_ENABLE_AFTERMATH)
+			const char* const marker = va("Upload: CopyBufferRegion -> %s (%s)", userBuffer.desc.name, Com_FormatBytes(byteCount));
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_SetEventMarker(rhi.aftermathUploadCommandList, marker, strlen(marker) + 1);
+			Q_assert(result == GFSDK_Aftermath_Result_Success);
+#endif
 			commandList->CopyBufferRegion(userBuffer.buffer, 0, uploadBuffer.buffer, userBuffer.uploadByteOffset, byteCount);
 
 			ID3D12CommandList* commandLists[] = { commandList };
@@ -1131,8 +1061,9 @@ namespace RHI
 
 		const UINT sourcePitch = (UINT)(texture.desc.width * GetBytesPerPixel(texture.desc.format));
 		mappedTexture.mappedData = mappedBuffer + bufferByteOffset;
-		mappedTexture.rowCount = texture.desc.height;
 		mappedTexture.columnCount = texture.desc.width;
+		mappedTexture.rowCount = texture.desc.height;
+		mappedTexture.sliceCount = texture.desc.depth;
 		mappedTexture.srcRowByteCount = sourcePitch;
 		mappedTexture.dstRowByteCount = AlignUp<uint32_t>(layout.Footprint.RowPitch, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
 
@@ -1171,9 +1102,15 @@ namespace RHI
 		srcBox.front = 0;
 		srcBox.right = textureDesc.Width;
 		srcBox.bottom = textureDesc.Height;
-		srcBox.back = 1;
+		srcBox.back = textureDesc.DepthOrArraySize;
 
 		D3D(commandList->Reset(commandAllocator, NULL));
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		const char* const marker = va("Upload: CopyTextureRegion -> %s", texture.desc.name);
+		const GFSDK_Aftermath_Result result = GFSDK_Aftermath_SetEventMarker(rhi.aftermathUploadCommandList, marker, strlen(marker) + 1);
+		Q_assert(result == GFSDK_Aftermath_Result_Success);
+#endif
 
 		commandList->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, &srcBox);
 
@@ -1609,6 +1546,16 @@ namespace RHI
 		const HRESULT hr = rhi.swapChain->Present(swapInterval, flags);
 		rhi.frameLatencyWaitNeeded = true;
 
+#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
+		if(rhi.nvapiActive &&
+			(hr == DXGI_ERROR_DEVICE_REMOVED ||
+			hr == D3DDDIERR_DEVICEREMOVED ||
+			hr == DXGI_ERROR_DEVICE_RESET))
+		{
+			NvAPI_D3D12_FlushRaytracingValidationMessages(rhi.device);
+		}
+#endif
+
 		enum PresentError
 		{
 			PE_NONE,
@@ -1642,11 +1589,11 @@ namespace RHI
 
 		if(presentError == PE_DEVICE_REMOVED)
 		{
-			ri.Error(ERR_FATAL, "Direct3D device was removed! Reason: %s", GetDeviceRemovedReasonString(deviceRemovedReason));
+			ri.Error(ERR_FATAL, "Direct3D device was removed! Reason: %s\n", GetDeviceRemovedReasonString(deviceRemovedReason));
 		}
 		else if(presentError == PE_DEVICE_RESET)
 		{
-			ri.Printf(PRINT_ERROR, "Direct3D device was reset! Restarting the video system...");
+			ri.Printf(PRINT_ERROR, "Direct3D device was reset! Restarting the video system...\n");
 			Cbuf_AddText("vid_restart\n");
 		}
 	}
@@ -1702,7 +1649,7 @@ namespace RHI
 		{
 			case ShaderStage::Vertex: return D3D12_SHADER_VISIBILITY_VERTEX;
 			case ShaderStage::Pixel: return D3D12_SHADER_VISIBILITY_PIXEL;
-			case ShaderStage::Compute: return D3D12_SHADER_VISIBILITY_ALL; // @TODO: assert here too?
+			case ShaderStage::Compute: return D3D12_SHADER_VISIBILITY_ALL;
 			default: Q_assert(!"Unsupported shader type"); return D3D12_SHADER_VISIBILITY_ALL;
 		}
 	}
@@ -1820,10 +1767,12 @@ namespace RHI
 			case TextureFormat::R8G8_UNorm: return DXGI_FORMAT_R8G8_UNORM;
 			case TextureFormat::R8_UNorm: return DXGI_FORMAT_R8_UNORM;
 			case TextureFormat::R10G10B10A2_UNorm: return DXGI_FORMAT_R10G10B10A2_UNORM;
+			case TextureFormat::R16_UInt: return DXGI_FORMAT_R16_UINT;
 			case TextureFormat::R32_UInt: return DXGI_FORMAT_R32_UINT;
 			case TextureFormat::R32G32_UInt: return DXGI_FORMAT_R32G32_UINT;
 			case TextureFormat::R16G16_SNorm: return DXGI_FORMAT_R16G16_SNORM;
 			case TextureFormat::R16G16_Float: return DXGI_FORMAT_R16G16_FLOAT;
+			case TextureFormat::R16_Float: return DXGI_FORMAT_R16_FLOAT;
 			default: Q_assert(!"Unsupported texture format"); return DXGI_FORMAT_R8G8B8A8_UNORM;
 		}
 	}
@@ -1899,6 +1848,7 @@ namespace RHI
 		ADD_BITS(UnorderedAccessBit, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		ADD_BITS(PresentBit, D3D12_RESOURCE_STATE_PRESENT);
 		ADD_BITS(RaytracingASBit, D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
+		ADD_BITS(IndirectDispatchBit, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
 
 		return states;
 
@@ -2544,7 +2494,14 @@ namespace RHI
 			srv.Texture2D.ResourceMinLODClamp = 0.0f;
 			if(rhiDesc.format == TextureFormat::Depth24_Stencil8)
 			{
-				srv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; // @TODO:
+				srv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+			}
+			if(rhiDesc.depth > 1)
+			{
+				srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+				srv.Texture3D.MipLevels = rhiDesc.mipCount;
+				srv.Texture3D.MostDetailedMip = 0;
+				srv.Texture3D.ResourceMinLODClamp = 0.0f;
 			}
 			texture.srvIndex = CreateSRV(resource, srv, false);
 		}
@@ -2562,6 +2519,13 @@ namespace RHI
 				uav.Format = GetD3DFormat(rhiDesc.format);
 				uav.Texture2D.MipSlice = m;
 				uav.Texture2D.PlaneSlice = 0;
+				if(rhiDesc.depth > 1)
+				{
+					uav.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE3D;
+					uav.Texture3D.MipSlice = m;
+					uav.Texture3D.FirstWSlice = 0;
+					uav.Texture3D.WSize = UINT(~0); // get access to all slices
+				}
 				texture.mips[m].uavIndex = CreateUAV(resource, uav);
 			}
 		}
@@ -2785,6 +2749,7 @@ namespace RHI
 		UINT barrierCount = 0;
 		for(uint32_t i = 0; i < texCount; ++i)
 		{
+			Q_assert(!IsNullHandle(textures[i].texture));
 			Texture& texture = rhi.textures.Get(textures[i].texture);
 			if(SetBarrier(texture.currentState, barriers[barrierCount], textures[i].newState, texture.texture))
 			{
@@ -2794,6 +2759,7 @@ namespace RHI
 		}
 		for(uint32_t i = 0; i < buffCount; ++i)
 		{
+			Q_assert(!IsNullHandle(buffers[i].buffer));
 			Buffer& buffer = rhi.buffers.Get(buffers[i].buffer);
 			if(SetBarrier(buffer.currentState, barriers[barrierCount], buffers[i].newState, buffer.buffer))
 			{
@@ -2847,6 +2813,19 @@ namespace RHI
 		stringList.Terminate();
 		Cvar_SetMenuData(r_gpuIndex->name, CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "GPU selection", "Choose the GPU to use", "", values);
 	}
+
+#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
+	static void __stdcall NVAPI_RTValidationCallback(void* pUserData, NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY severity, const char* messageCode, const char* message, const char* messageDetails)
+	{
+		const char* severityString = "unknown";
+		switch(severity)
+		{
+			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR: severityString = "error"; break;
+			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_WARNING: severityString = "warning"; break;
+		}
+		OutputDebugStringA(va("NVAPI RT: %s: [%s] %s\n%s\n", severityString, messageCode, message, messageDetails));
+	}
+#endif
 
 	static void DrawResourceUsage()
 	{
@@ -2922,6 +2901,7 @@ namespace RHI
 		if(BeginTable("Capabilities", 2))
 		{
 			TableRow(2, "Adapter", rhi.adapterName);
+			TableRow(2, "Driver version", rhi.umdVersionString);
 
 			D3D12_FEATURE_DATA_D3D12_OPTIONS options0 = { 0 };
 			if(SUCCEEDED(rhi.device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options0, sizeof(options0))))
@@ -3025,16 +3005,19 @@ namespace RHI
 
 			// the validation layer reports live objects at shutdown when NvAPI_D3D12_QueryCpuVisibleVidmem is called
 #if defined(RHI_ENABLE_NVAPI)
-			NvU64 cvvTotal, cvvFree;
-			if(NvAPI_D3D12_QueryCpuVisibleVidmem(rhi.device, &cvvTotal, &cvvFree) == NvAPI_Status::NVAPI_OK &&
-				cvvTotal > 0)
+			if(rhi.nvapiActive)
 			{
-				TableRow(2, "CPU Visible VRAM Total", Com_FormatBytes(cvvTotal));
-				TableRow(2, "CPU Visible VRAM Free", Com_FormatBytes(cvvFree));
-			}
-			else
-			{
-				TableRow(2, "CPU Visible VRAM", "N/A");
+				NvU64 cvvTotal, cvvFree;
+				if(NvAPI_D3D12_QueryCpuVisibleVidmem(rhi.device, &cvvTotal, &cvvFree) == NvAPI_Status::NVAPI_OK &&
+					cvvTotal > 0)
+				{
+					TableRow(2, "CPU Visible VRAM Total", Com_FormatBytes(cvvTotal));
+					TableRow(2, "CPU Visible VRAM Free", Com_FormatBytes(cvvFree));
+				}
+				else
+				{
+					TableRow(2, "CPU Visible VRAM", "N/A");
+				}
 			}
 #endif
 
@@ -3329,6 +3312,67 @@ namespace RHI
 
 		D3D(D3D12CreateDevice(rhi.adapter, FeatureLevel, IID_PPV_ARGS(&rhi.device)));
 
+		rhi.vendorId = VENDORID_INVALID;
+		{
+			DXGI_ADAPTER_DESC desc;
+			if(SUCCEEDED(rhi.adapter->GetDesc(&desc)))
+			{
+				rhi.vendorId = desc.VendorId;
+			}
+		}
+
+		{
+			LARGE_INTEGER driverVersion;
+			if(SUCCEEDED(rhi.adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driverVersion)))
+			{
+				rhi.umdVersionSplit[0] = driverVersion.QuadPart >> 48;
+				rhi.umdVersionSplit[1] = (driverVersion.QuadPart >> 32) & 0xFFFF;
+				rhi.umdVersionSplit[2] = (driverVersion.QuadPart >> 16) & 0xFFFF;
+				rhi.umdVersionSplit[3] = driverVersion.QuadPart & 0xFFFF;
+				rhi.umdVersion = driverVersion.QuadPart;
+				Com_sprintf(rhi.umdVersionString, sizeof(rhi.umdVersionString), "%d.%d.%d.%d",
+					(int)rhi.umdVersionSplit[0],
+					(int)rhi.umdVersionSplit[1],
+					(int)rhi.umdVersionSplit[2],
+					(int)rhi.umdVersionSplit[3]);
+			}
+		}
+
+		// with direct descriptor heap indexing on Intel,
+		// *Texture*.GetDimensions() calls return incorrect values
+		// UMD version 31.0.101.5379 (0x001f000000651503) is still broken
+		if(initDesc.directDescriptorHeapIndexing &&
+			rhi.vendorId == VENDORID_INTEL &&
+			rhi.umdVersion <= 0x001f000000651503)
+		{
+			ri.Error(ERR_FATAL, "This Intel driver is known to have incorrect behavior.\n");
+		}
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		rhi.aftermathActive = false;
+		if(rhi.vendorId == VENDORID_NVIDIA)
+		{
+			const GFSDK_Aftermath_FeatureFlags flags = GFSDK_Aftermath_FeatureFlags_Maximum;
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_DX12_Initialize(GFSDK_Aftermath_Version_API, flags, rhi.device);
+			if(result == GFSDK_Aftermath_Result_Success)
+			{
+				rhi.aftermathActive = true;
+			}
+			Q_assert(rhi.aftermathActive);
+		}
+#endif
+
+		{
+			D3D12_INDIRECT_ARGUMENT_DESC argDesc = {};
+			argDesc.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH;
+			D3D12_COMMAND_SIGNATURE_DESC desc = {};
+			desc.ByteStride = 12;
+			desc.NodeMask = 0;
+			desc.NumArgumentDescs = 1;
+			desc.pArgumentDescs = &argDesc;
+			D3D(rhi.device->CreateCommandSignature(&desc, NULL, IID_PPV_ARGS(&rhi.indirectDispatchSignature)));
+		}
+
 		if(rhi.useDynamicResources)
 		{
 			D3D12_FEATURE_DATA_D3D12_OPTIONS options0 = {};
@@ -3524,6 +3568,20 @@ namespace RHI
 
 		rhi.readback.Create();
 
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			Q_assert(rhi.mainCommandList != NULL);
+			Q_assert(rhi.tempCommandList != NULL);
+			GFSDK_Aftermath_Result r = GFSDK_Aftermath_Result_Fail;
+			r = GFSDK_Aftermath_DX12_CreateContextHandle(rhi.mainCommandList, &rhi.aftermathMainCommandList);
+			Q_assert(r == GFSDK_Aftermath_Result_Success);
+			r = GFSDK_Aftermath_DX12_CreateContextHandle(rhi.tempCommandList, &rhi.aftermathTempCommandList);
+			Q_assert(r == GFSDK_Aftermath_Result_Success);
+			rhi.aftermathCommandList = rhi.aftermathMainCommandList;
+		}
+#endif
+
 		for(uint32_t f = 0; f < FrameCount; ++f)
 		{
 			D3D12_QUERY_HEAP_DESC desc = { 0 };
@@ -3552,8 +3610,10 @@ namespace RHI
 		WaitUntilDeviceIsIdle();
 
 #if defined(RHI_ENABLE_NVAPI)
+		rhi.nvapiActive = false;
+		if(rhi.vendorId == VENDORID_NVIDIA)
 		{
-			const NvAPI_Status nr = NvAPI_Initialize();
+			NvAPI_Status nr = NvAPI_Initialize();
 			if(nr == NvAPI_Status::NVAPI_OK)
 			{
 				NvAPI_ShortString version;
@@ -3565,6 +3625,15 @@ namespace RHI
 				{
 					ri.Printf(PRINT_ALL, "Opened nvapi.dll\n");
 				}
+				rhi.nvapiActive = true;
+
+#if defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
+				nr = NvAPI_D3D12_EnableRaytracingValidation(rhi.device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE);
+				Q_assert(nr == NvAPI_Status::NVAPI_OK);
+				void* nvapiValidationCallbackHandle = NULL;
+				nr = NvAPI_D3D12_RegisterRaytracingValidationMessageCallback(rhi.device, &NVAPI_RTValidationCallback, NULL, &nvapiValidationCallbackHandle);
+				Q_assert(nr == NvAPI_Status::NVAPI_OK);
+#endif
 			}
 			else
 			{
@@ -3710,6 +3779,7 @@ namespace RHI
 
 		DESTROY_POOL_LIST(DESTROY_POOL);
 
+		COM_RELEASE(rhi.indirectDispatchSignature);
 		COM_RELEASE(rhi.dxcCompiler);
 		COM_RELEASE(rhi.dxcUtils);
 		COM_RELEASE_ARRAY(rhi.timeStampHeaps);
@@ -3735,7 +3805,11 @@ namespace RHI
 		FreeLibrary(rhi.dxcModule);
 
 #if defined(RHI_ENABLE_NVAPI)
-		NvAPI_Unload();
+		if(rhi.nvapiActive)
+		{
+			NvAPI_Unload();
+			rhi.nvapiActive = false;
+		}
 #endif
 		
 #if defined(D3D_DEBUG)
@@ -3747,6 +3821,20 @@ namespace RHI
 			const HRESULT hr = debug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_ALL);
 			OutputDebugStringA(va("**** >>>> CNQ3: ReportLiveObjects returned 0x%08X (%s)\n", (unsigned int)hr, GetSystemErrorString(hr)));
 			debug->Release();
+		}
+#endif
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			GFSDK_Aftermath_ReleaseContextHandle(rhi.aftermathMainCommandList);
+			GFSDK_Aftermath_ReleaseContextHandle(rhi.aftermathTempCommandList);
+			GFSDK_Aftermath_ReleaseContextHandle(rhi.aftermathUploadCommandList);
+			rhi.aftermathMainCommandList = NULL;
+			rhi.aftermathTempCommandList = NULL;
+			rhi.aftermathUploadCommandList = NULL;
+			rhi.aftermathCommandList = NULL;
+			rhi.aftermathActive = false;
 		}
 #endif
 
@@ -3778,6 +3866,14 @@ namespace RHI
 			rhi.mainFenceValues[rhi.frameIndex] = currentFenceValue + 1;
 			rhi.swapChainBufferIndex = rhi.swapChain->GetCurrentBackBufferIndex();
 		}
+
+#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
+		if(rhi.nvapiActive)
+		{
+			const NvAPI_Status nr = NvAPI_D3D12_FlushRaytracingValidationMessages(rhi.device);
+			Q_assert(nr == NvAPI_Status::NVAPI_OK);
+		}
+#endif
 
 		DrawGUI();
 
@@ -4096,6 +4192,11 @@ namespace RHI
 		{
 			desc.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
 		}
+		if(rhiDesc.depth > 1)
+		{
+			desc.DepthOrArraySize = rhiDesc.depth;
+			desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+		}
 
 		D3D12MA::ALLOCATION_DESC allocDesc = { 0 };
 		allocDesc.HeapType = D3D12_HEAP_TYPE_DEFAULT;
@@ -4125,10 +4226,9 @@ namespace RHI
 
 		if(rhiDesc.format == TextureFormat::Depth24_Stencil8)
 		{
-			desc.Format = DXGI_FORMAT_R24G8_TYPELESS; // @TODO:
+			desc.Format = DXGI_FORMAT_R24G8_TYPELESS;
 		}
 
-		// @TODO: initial state -> D3D12_RESOURCE_STATE
 		D3D12MA::Allocation* allocation = NULL;
 		ID3D12Resource* resource;
 		if(rhiDesc.nativeResource != NULL)
@@ -4159,11 +4259,11 @@ namespace RHI
 			D3D12_DEPTH_STENCIL_VIEW_DESC dsv = { 0 };
 			dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
 			dsv.Format = desc.Format;
-			dsv.Flags = D3D12_DSV_FLAG_NONE; // @TODO:
+			dsv.Flags = D3D12_DSV_FLAG_NONE;
 			dsv.Texture2D.MipSlice = 0;
 			if(rhiDesc.format == TextureFormat::Depth24_Stencil8)
 			{
-				dsv.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; // @TODO:
+				dsv.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
 			}
 			dsvIndex = rhi.descHeapDSVs.CreateDSV(resource, dsv);
 		}
@@ -5019,6 +5119,15 @@ namespace RHI
 		rhi.commandList->Dispatch(groupCountX, groupCountY, groupCountZ);
 	}
 
+	void CmdDispatchIndirect(HBuffer hbuffer, uint32_t byteOffset)
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(byteOffset % 4 == 0);
+
+		const Buffer& buffer = rhi.buffers.Get(hbuffer);
+		rhi.commandList->ExecuteIndirect(rhi.indirectDispatchSignature, 1, buffer.buffer, (UINT64)byteOffset, NULL, 0);
+	}
+
 	uint32_t CmdBeginDurationQuery()
 	{
 		Q_assert(CanWriteCommands());
@@ -5211,6 +5320,23 @@ namespace RHI
 		rhi.commandList->ClearUnorderedAccessViewUint(gpuHandle, cpuHandle, texture.texture, values, 0, NULL);
 	}
 
+	void CmdClearBufferUAV(HBuffer hbuffer, uint32_t value)
+	{
+		ASSERT_DR_ENABLED();
+		Q_assert(CanWriteCommands());
+		static_assert(sizeof(UINT) == 4, "sizeof(UINT) isn't 4 as expected");
+
+		const Buffer& buffer = rhi.buffers.Get(hbuffer);
+		const uint32_t descIndex = buffer.uavIndex;
+		const UINT descSize = rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = rhi.dynamicResources.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = rhi.dynamicResources.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+		cpuHandle.ptr += descIndex * descSize;
+		gpuHandle.ptr += descIndex * descSize;
+		const UINT values[4] = { value, value, value, value };
+		rhi.commandList->ClearUnorderedAccessViewUint(gpuHandle, cpuHandle, buffer.buffer, values, 0, NULL);
+	}
+
 	void CmdInsertDebugLabel(const char* name, float r, float g, float b)
 	{
 		Q_assert(CanWriteCommands());
@@ -5224,12 +5350,21 @@ namespace RHI
 		{
 			rhi.commandList->SetMarker(1, name, strlen(name) + 1);
 		}
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_SetEventMarker(rhi.aftermathCommandList, name, strlen(name) + 1);
+			Q_assert(result == GFSDK_Aftermath_Result_Success);
+		}
+#endif
 	}
 
 	void CmdBeginDebugLabel(const char* name, float r, float g, float b)
 	{
 		Q_assert(CanWriteCommands());
 		Q_assert(name);
+		Q_assert(name[0] != '\0');
 
 		if(rhi.pix.canBeginAndEnd)
 		{
@@ -5239,6 +5374,18 @@ namespace RHI
 		{
 			rhi.commandList->BeginEvent(1, name, strlen(name) + 1);
 		}
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			const char* const markerString = va("Begin: %s", name);
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_SetEventMarker(rhi.aftermathCommandList, markerString, strlen(markerString) + 1);
+			Q_assert(result == GFSDK_Aftermath_Result_Success);
+			Q_assert(rhi.aftermathMarkerDepth < ARRAY_LEN(rhi.aftermathMarkers));
+			RHIPrivate::AftermathMarker& marker = rhi.aftermathMarkers[rhi.aftermathMarkerDepth++];
+			Q_strncpyz(marker.string, name, sizeof(marker.string));
+		}
+#endif
 	}
 
 	void CmdEndDebugLabel()
@@ -5253,6 +5400,19 @@ namespace RHI
 		{
 			rhi.commandList->EndEvent();
 		}
+
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			Q_assert(rhi.aftermathMarkerDepth > 0);
+			const RHIPrivate::AftermathMarker& marker = rhi.aftermathMarkers[rhi.aftermathMarkerDepth - 1];
+			Q_assert(marker.string[0] != '\0');
+			const char* const markerString = va("End: %s", marker.string);
+			const GFSDK_Aftermath_Result result = GFSDK_Aftermath_SetEventMarker(rhi.aftermathCommandList, markerString, strlen(markerString) + 1);
+			Q_assert(result == GFSDK_Aftermath_Result_Success);
+			rhi.aftermathMarkerDepth--;
+		}
+#endif
 	}
 
 	void CmdSetStencilReference(uint8_t stencilRef)
@@ -5279,6 +5439,21 @@ namespace RHI
 		Q_assert(destOffset + byteCount <= dst.desc.byteCount);
 		Q_assert(sourceOffset + byteCount <= src.desc.byteCount);
 		rhi.commandList->CopyBufferRegion(dst.buffer, destOffset, src.buffer, sourceOffset, byteCount);
+	}
+
+	void CmdCopyTexture(HTexture dest, HTexture source)
+	{
+		Q_assert(CanWriteCommands());
+		Q_assert(dest != source);
+
+		const Texture& dst = rhi.textures.Get(dest);
+		const Texture& src = rhi.textures.Get(source);
+		Q_assert(dst.desc.width == src.desc.width);
+		Q_assert(dst.desc.height == src.desc.height);
+		Q_assert(dst.desc.depth == src.desc.depth);
+		Q_assert(dst.desc.mipCount == src.desc.mipCount);
+		Q_assert(dst.desc.format == src.desc.format);
+		rhi.commandList->CopyResource(dst.texture, src.texture);
 	}
 
 	void CmdSetShadingRate(ShadingRate::Id shadingRate)
@@ -5342,6 +5517,12 @@ namespace RHI
 		Q_assert(!rhi.frameBegun);
 		Q_assert(rhi.commandList == rhi.mainCommandList);
 		rhi.commandList = rhi.tempCommandList;
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			rhi.aftermathCommandList = rhi.aftermathTempCommandList;
+		}
+#endif
 
 		// CPU wait for the temp command list to be done executing on the GPU
 		WaitForTempCommandList();
@@ -5357,6 +5538,12 @@ namespace RHI
 		Q_assert(!rhi.frameBegun);
 		Q_assert(rhi.commandList == rhi.tempCommandList);
 		rhi.commandList = rhi.mainCommandList;
+#if defined(RHI_ENABLE_AFTERMATH)
+		if(rhi.aftermathActive)
+		{
+			rhi.aftermathCommandList = rhi.aftermathMainCommandList;
+		}
+#endif
 
 		// execute and wait on the temporary command list
 		ID3D12CommandQueue* const queue = rhi.computeCommandQueue;
@@ -5589,11 +5776,20 @@ namespace RHI
 		rtasDesc.DestAccelerationStructureData = rhi.buffers.Get(*blasBuffer).gpuAddress;
 		rtasDesc.ScratchAccelerationStructureData = rhi.buffers.Get(rhi.raytracingScratchBuffer).gpuAddress;
 		rtasDesc.Inputs = inputs;
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("BLAS: Before build");
+#endif
 		rhi.commandList->BuildRaytracingAccelerationStructure(&rtasDesc, 0, NULL);
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("BLAS: After build");
+#endif
 
 		CmdBeginBarrier();
 		CmdBufferBarrier(*blasBuffer, ResourceStates::UnorderedAccessBit);
 		CmdEndBarrier();
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("BLAS: After barrier");
+#endif
 	}
 
 	void CmdCreateTLAS(HBuffer* tlasBuffer, const TLASDesc& rhiDesc)
@@ -5669,11 +5865,20 @@ namespace RHI
 		rtasDesc.DestAccelerationStructureData = rhi.buffers.Get(*tlasBuffer).gpuAddress;
 		rtasDesc.ScratchAccelerationStructureData = rhi.buffers.Get(rhi.raytracingScratchBuffer).gpuAddress;
 		rtasDesc.Inputs = inputs;
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("TLAS: Before build");
+#endif
 		rhi.commandList->BuildRaytracingAccelerationStructure(&rtasDesc, 0, NULL);
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("TLAS: After build");
+#endif
 
 		CmdBeginBarrier();
 		CmdBufferBarrier(*tlasBuffer, ResourceStates::UnorderedAccessBit);
 		CmdEndBarrier();
+#if defined(RHI_ENABLE_AFTERMATH)
+		CmdInsertDebugLabel("TLAS: After barrier");
+#endif
 	}
 }
 
@@ -5682,3 +5887,32 @@ void R_WaitBeforeInputSampling()
 	RHI::WaitForSwapChain();
 	RHI::rhi.beforeInputSamplingUS = Sys_Microseconds();
 }
+
+/*
+PIX CAPTURE API WOES
+
+Never got the PIX programmable capture API to work
+PIXBeginCapture returns "not implemented"
+
+// before include
+#define USE_PIX 1
+
+// before creating the device
+PIXLoadLatestWinPixGpuCapturerLibrary();
+HRESULT hr = PIXSetTargetWindow(GetActiveWindow());
+Check(hr, "PIXSetTargetWindow");
+
+// whenever...
+PIXCaptureParameters params = {};
+params.GpuCaptureParameters.FileName = L"temp.wpix";
+HRESULT hr = PIXBeginCapture(0, &params);
+Check(hr, "PIXBeginCapture");
+
+The legacy API fails as well
+DXGIGetDebugInterface1 returns "no such interface supported"
+
+#include <DXProgrammableCapture.h>
+
+IDXGraphicsAnalysis* graphicsAnalysis;
+D3D(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&graphicsAnalysis)));
+*/
