@@ -776,11 +776,12 @@ typedef struct {
 	int			numfogs;
 	fog_t		*fogs;
 
-	vec3_t		lightGridOrigin;
-	vec3_t		lightGridSize;
-	vec3_t		lightGridInverseSize;
-	int			lightGridBounds[3];
-	byte		*lightGridData;
+	vec3_t		lightGridOrigin;		// center of the voxel at (0, 0, 0)
+	vec3_t		lightGridSize;			// world units per voxel
+	vec3_t		lightGridInverseSize;	// reciprocal world units per voxel
+	int			lightGridBounds[3];		// voxel counts
+	byte		*lightGridData;			// 8 bytes per voxel: ambient RGB, light RGB + longitude + latitude
+										// indexing: x + y*w + z*w*h
 
 	int			numClusters;
 	int			clusterBytes;
