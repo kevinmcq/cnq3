@@ -262,10 +262,17 @@ MATHLIB
 */
 
 
+typedef int32_t ivec2_t[2];
+typedef int32_t ivec3_t[3];
+typedef int32_t ivec4_t[4];
+typedef uint32_t uvec2_t[2];
+typedef uint32_t uvec3_t[3];
+typedef uint32_t uvec4_t[4];
 typedef float vec_t;
 typedef vec_t vec2_t[2];
 typedef vec_t vec3_t[3];
 typedef vec_t vec4_t[4];
+typedef vec_t matrix3x3_t[9];
 typedef vec_t matrix4x4_t[16];
 extern const vec3_t vec2_zero;
 extern const vec3_t vec2_one;
@@ -550,6 +557,7 @@ typedef enum {
 } extErrorLevel_t;
 
 const char* QDECL va( PRINTF_FORMAT_STRING const char* format, ... );
+const char* v2tos( const vec3_t v );
 const char* v3tos( const vec3_t v );
 const char* v4tos( const vec4_t v );
 

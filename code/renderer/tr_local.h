@@ -1646,13 +1646,14 @@ void RE_TakeVideoFrame( int width, int height,
 
 void R_EndScene( const viewParms_t* viewParms );
 
-void R_MultMatrix( const float *a, const float *b, float *out );
-void R_InvMatrix( const float* in, float* out );
-void R_TransposeMatrix( const float* in, float* out );
-void R_CameraPositionFromMatrix( const float* modelView, vec3_t cameraPos );
-void R_CameraAxisVectorsFromMatrix( const float* modelView, vec3_t axisX, vec3_t axisY, vec3_t axisZ );
-void R_MakeIdentityMatrix( float* m );
-void R_MakeOrthoProjectionMatrix( float* m, float w, float h );
+void R_MultMatrix( const matrix4x4_t a, const matrix4x4_t b, matrix4x4_t out );
+void R_InvMatrix( const matrix4x4_t in, matrix4x4_t out );
+void R_InvMatrix3x3( const matrix3x3_t in, matrix3x3_t out );
+void R_TransposeMatrix( const matrix4x4_t in, matrix4x4_t out );
+void R_CameraPositionFromMatrix( const matrix4x4_t modelView, vec3_t cameraPos );
+void R_CameraAxisVectorsFromMatrix( const matrix4x4_t modelView, vec3_t axisX, vec3_t axisY, vec3_t axisZ );
+void R_MakeIdentityMatrix( matrix4x4_t m );
+void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h );
 
 // LinearDepth(depthZW, A, B) -> B / (depthZW - A)
 void R_LinearDepthConstantsFromProjectionMatrix( const float* projMatrix, float* A, float* B );

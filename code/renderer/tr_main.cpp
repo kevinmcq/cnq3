@@ -202,7 +202,7 @@ void R_TransformClipToWindow( const vec4_t clip, const viewParms_t *view, vec4_t
 }
 
 
-void R_MultMatrix( const float *a, const float *b, float *out )
+void R_MultMatrix( const matrix4x4_t a, const matrix4x4_t b, matrix4x4_t out )
 {
 	for ( int i = 0 ; i < 4 ; i++ ) {
 		for ( int j = 0 ; j < 4 ; j++ ) {
@@ -216,7 +216,7 @@ void R_MultMatrix( const float *a, const float *b, float *out )
 }
 
 
-void R_InvMatrix( const float* m, float* invOut )
+void R_InvMatrix( const matrix4x4_t m, matrix4x4_t invOut )
 {
 	float inv[16];
 
@@ -344,7 +344,26 @@ void R_InvMatrix( const float* m, float* invOut )
 }
 
 
-void R_TransposeMatrix( const float* in, float* out )
+void R_InvMatrix3x3( const matrix3x3_t in, matrix3x3_t out )
+{
+	const float det =
+		in[0] * (in[4] * in[8] - in[7] * in[5]) -
+		in[1] * (in[3] * in[8] - in[5] * in[6]) +
+		in[2] * (in[3] * in[7] - in[4] * in[6]);
+	const float invDet = det == 0.0f ? 1.0f : (1.0f / det);
+	out[0] = (in[4] * in[8] - in[7] * in[5]) * invDet;
+	out[1] = (in[2] * in[7] - in[1] * in[8]) * invDet;
+	out[2] = (in[1] * in[5] - in[2] * in[4]) * invDet;
+	out[3] = (in[5] * in[6] - in[3] * in[8]) * invDet;
+	out[4] = (in[0] * in[8] - in[2] * in[6]) * invDet;
+	out[5] = (in[3] * in[2] - in[0] * in[5]) * invDet;
+	out[6] = (in[3] * in[7] - in[6] * in[4]) * invDet;
+	out[7] = (in[6] * in[1] - in[0] * in[7]) * invDet;
+	out[8] = (in[0] * in[4] - in[3] * in[1]) * invDet;
+}
+
+
+void R_TransposeMatrix( const matrix4x4_t in, matrix4x4_t out )
 {
 	out[ 0] = in[ 0];
 	out[ 4] = in[ 1];
@@ -368,7 +387,7 @@ void R_TransposeMatrix( const float* in, float* out )
 }
 
 
-void R_CameraPositionFromMatrix( const float* modelView, vec3_t cameraPos )
+void R_CameraPositionFromMatrix( const matrix4x4_t modelView, vec3_t cameraPos )
 {
 	float modelViewT[16];
 	R_TransposeMatrix( modelView, modelViewT );
@@ -400,7 +419,7 @@ void R_CameraPositionFromMatrix( const float* modelView, vec3_t cameraPos )
 }
 
 
-void R_CameraAxisVectorsFromMatrix( const float* modelView, vec3_t axisX, vec3_t axisY, vec3_t axisZ )
+void R_CameraAxisVectorsFromMatrix( const matrix4x4_t modelView, vec3_t axisX, vec3_t axisY, vec3_t axisZ )
 {
 	axisX[0] = modelView[ 0];
 	axisX[1] = modelView[ 4];
@@ -416,7 +435,7 @@ void R_CameraAxisVectorsFromMatrix( const float* modelView, vec3_t axisX, vec3_t
 }
 
 
-void R_MakeIdentityMatrix( float* m )
+void R_MakeIdentityMatrix( matrix4x4_t m )
 {
 	m[ 0] = 1.0f;
 	m[ 1] = 0.0f;
@@ -437,7 +456,7 @@ void R_MakeIdentityMatrix( float* m )
 }
 
 
-void R_MakeOrthoProjectionMatrix( float* m, float w, float h )
+void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h )
 {
 	// 2/(r-l)      0            0           0
 	// 0            2/(t-b)      0           0

@@ -685,6 +685,12 @@ const char* QDECL va( PRINTF_FORMAT_STRING const char* format, ... )
 }
 
 
+const char* v2tos( const vec2_t v )
+{
+	return va( "%g, %g", v[0], v[1] );
+}
+
+
 const char* v3tos( const vec3_t v )
 {
 	return va( "%g, %g, %g", v[0], v[1], v[2] );
