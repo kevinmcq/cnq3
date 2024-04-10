@@ -62,7 +62,7 @@ void ToneMap::Init()
 		GraphicsPipelineDesc desc("Inverse Tone Map");
 		MakeFullScreenPipeline(desc, ShaderByteCode(g_tone_map_inverse_ps));
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
-		pipeline = CreateGraphicsPipeline(desc);
+		inversePipeline = CreateGraphicsPipeline(desc);
 	}
 }
 
