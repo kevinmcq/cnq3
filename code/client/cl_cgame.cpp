@@ -362,6 +362,7 @@ static qbool CL_CG_GetValue( char* value, int valueSize, const char* key )
 		{ "trap_CNQ3_NK_Draw", CG_EXT_NK_DRAW },
 		{ "trap_CNQ3_SetCharEvents", CG_EXT_SETCHAREVENTS },
 		{ "trap_CNQ3_R_AddRefEntityToScene", CG_EXT_CNQ3_R_ADDREFENTITYTOSCENE },
+		{ "trap_CNQ3_FS_GetFileList", CG_EXT_CNQ3_FS_GETFILELIST },
 		// commands
 		{ "screenshotnc", 1 },
 		{ "screenshotncJPEG", 1 },
@@ -732,6 +733,9 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 	case CG_EXT_CNQ3_R_ADDREFENTITYTOSCENE:
 		re.AddRefEntityToScene( VMA(1), REV_MOTIONBLUR );
 		return 0;
+
+	case CG_EXT_CNQ3_FS_GETFILELIST:
+		return FS_GetFileList( VMA(1), VMA(2), VMA(3), args[4] );
 
 	default:
 		Com_Error( ERR_DROP, "Bad cgame system trap: %i", args[0] );
