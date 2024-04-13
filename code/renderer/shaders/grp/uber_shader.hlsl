@@ -216,6 +216,7 @@ void ProcessFullStage(inout float4 dst, float4 color, float2 texCoords, uint tex
 	if(!FailsAlphaTest(src.a, stateBits & GLS_ATEST_BITS))
 	{
 		dst = Blend(src, dst, stateBits);
+		dst = saturate(dst);
 	}
 }
 
