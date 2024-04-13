@@ -261,7 +261,6 @@ void AccumDepthOfField::Accumulate()
 	CmdBindPipeline(accumPipeline);
 	CmdSetGraphicsRootConstants(0, sizeof(rc), &rc);
 	CmdDraw(3, 0);
-
 }
 
 void AccumDepthOfField::Normalize()
