@@ -3273,3 +3273,38 @@ const char* R_GetShaderPath( const shader_t* sh )
 
 	return va( "scripts/%s", fileName );
 }
+
+
+const char* R_GetSourceBlendName( unsigned int stateBits )
+{
+	switch ( stateBits & GLS_SRCBLEND_BITS ) {
+		case GLS_SRCBLEND_ZERO: return "0";
+		case GLS_SRCBLEND_ONE: return "1";
+		case GLS_SRCBLEND_DST_COLOR: return "dst.rgb";
+		case GLS_SRCBLEND_ONE_MINUS_DST_COLOR: return "(1 - dst.rgb)";
+		case GLS_SRCBLEND_SRC_ALPHA: return "src.a";
+		case GLS_SRCBLEND_ONE_MINUS_SRC_ALPHA: return "(1 - src.a)";
+		case GLS_SRCBLEND_DST_ALPHA: return "dst.a";
+		case GLS_SRCBLEND_ONE_MINUS_DST_ALPHA: return "(1 - dst.a)";
+		case GLS_SRCBLEND_ALPHA_SATURATE: return "min(src.a, 1 - dst.a)";
+		case 0: return "1";
+		default: Q_assert( !"Invalid source blend bits" ); return "";
+	}
+}
+
+
+const char* R_GetDestBlendName( unsigned int stateBits )
+{
+	switch ( stateBits & GLS_DSTBLEND_BITS ) {
+		case GLS_DSTBLEND_ZERO: return "0";
+		case GLS_DSTBLEND_ONE: return "1";
+		case GLS_DSTBLEND_SRC_COLOR: return "src.rgb";
+		case GLS_DSTBLEND_ONE_MINUS_SRC_COLOR: return "(1 - src.rgb)";
+		case GLS_DSTBLEND_SRC_ALPHA: return "src.a";
+		case GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA: return "(1 - src.a)";
+		case GLS_DSTBLEND_DST_ALPHA: return "dst.a";
+		case GLS_DSTBLEND_ONE_MINUS_DST_ALPHA: return "(1 - dst.a)";
+		case 0: return "0";
+		default: Q_assert( !"Invalid dest blend bits" ); return "";
+	}
+}

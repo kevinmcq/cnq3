@@ -1269,6 +1269,8 @@ void		R_CompleteShaderName_f( int startArg, int compArg );
 const char*	R_GetShaderPath( const shader_t* shader );
 qbool		R_EditShader( shader_t* sh, const shader_t* original, const char* shaderText );
 void		R_SetShaderData( shader_t* sh, const shader_t* original );
+const char*	R_GetSourceBlendName( unsigned int stateBits );
+const char*	R_GetDestBlendName( unsigned int stateBits );
 
 /*
 ====================================================================

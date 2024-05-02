@@ -85,7 +85,7 @@ VOut vs(VIn input)
 
 bool IsFragmentUseless(uint blendBits, float4 color)
 {
-	const float epsilon = 1.0 / 255.0;
+	const float epsilon = 1.0 / 1024.0;
 
 	if(blendBits == GLS_BLEND_ADDITIVE &&
 		all(color.rgb < epsilon.xxx))
