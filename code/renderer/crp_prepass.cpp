@@ -130,7 +130,7 @@ struct EntityTracker
 	}
 
 private:
-	typedef RHI::StaticUnorderedArray<EntityData, 16384> EntityArray;
+	typedef RHI::StaticArray<EntityData, 16384> EntityArray;
 	EntityArray entities[2];
 	EntityArray* currEnts = &entities[0];
 	EntityArray* prevEnts = &entities[1];

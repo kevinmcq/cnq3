@@ -407,7 +407,7 @@ private:
 
 	FrameData frameData[RTFrameCount];
 	BLASBuffers staticBLASBuffers[BLASBucket::Count] = {};
-	StaticUnorderedArray<TLASInstanceDesc, 2 * BLASBucket::Count> tlasInstanceDescs;
+	StaticArray<TLASInstanceDesc, 2 * BLASBucket::Count> tlasInstanceDescs;
 	uint32_t staticTLASInstanceCount = 0;
 };
 

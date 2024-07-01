@@ -1766,6 +1766,7 @@ struct RHIInfo
 {
 	char name[MAX_QPATH];
 	char adapter[MAX_QPATH];
+	uint64_t allocatedByteCount;
 	qbool hasTearing;
 	qbool hasBaseVRS;
 	qbool hasExtendedVRS;

@@ -818,7 +818,7 @@ namespace RHI
 	uint32_t GetDurationCount();
 	void GetDurations(uint32_t* gpuMicroSeconds);
 
-	uint8_t* BeginBufferUpload(HBuffer buffer);
+	uint8_t* BeginBufferUpload(HBuffer buffer, uint32_t destByteOffset = 0, uint32_t byteCount = 0);
 	void EndBufferUpload(HBuffer buffer);
 
 	void BeginTextureUpload(MappedTexture& mappedTexture, HTexture texture);
@@ -1012,9 +1012,9 @@ namespace RHI
 	};
 
 	template<typename T, uint32_t N>
-	struct StaticUnorderedArray
+	struct StaticArray
 	{
-		StaticUnorderedArray()
+		StaticArray()
 		{
 			Clear();
 		}
@@ -1033,7 +1033,23 @@ namespace RHI
 		void Remove(uint32_t index)
 		{
 			Q_assert(index < N);
-			if(count >= N)
+			if(index >= N)
+			{
+				return;
+			}
+
+			if(index < count - 1)
+			{
+				const uint32_t moveCount = count - (index + 1);
+				memmove(&items[index], &items[index + 1], sizeof(T) * (size_t)moveCount);
+			}
+			count--;
+		}
+
+		void RemoveUnordered(uint32_t index)
+		{
+			Q_assert(index < N);
+			if(index >= N)
 			{
 				return;
 			}
@@ -1043,6 +1059,23 @@ namespace RHI
 				items[index] = items[count - 1];
 			}
 			count--;
+		}
+
+		void RemoveRange(uint32_t index, uint32_t removalCount)
+		{
+			Q_assert(index < count);
+			Q_assert(index + removalCount <= count);
+			if(removalCount == 0 || index + removalCount > count)
+			{
+				return;
+			}
+
+			if(index + removalCount < count)
+			{
+				const uint32_t moveCount = count - (index + removalCount);
+				memmove(&items[index], &items[index + removalCount], sizeof(T) * (size_t)moveCount);
+			}
+			count -= removalCount;
 		}
 
 		void Clear()
@@ -1064,13 +1097,24 @@ namespace RHI
 			return items[index];
 		}
 
+		bool IsFull() const
+		{
+			return count == N;
+		}
+
+		bool IsEmpty() const
+		{
+			return count == 0;
+		}
+
 	private:
-		StaticUnorderedArray(const StaticUnorderedArray<T, N>&);
-		void operator=(const StaticUnorderedArray<T, N>&);
+		StaticArray(const StaticArray<T, N>&);
+		void operator=(const StaticArray<T, N>&);
 
 	public:
 		T items[N];
 		uint32_t count;
+		const uint32_t capacity = N;
 	};
 
 	template<typename T, uint32_t Invalid>
