@@ -117,6 +117,7 @@ struct ExtinctionCascade
 
 	bool ExtinctionAtMip(float3 position, uint mip, out float ext)
 	{
+		ext = 0.0;
 		if(lowestMipLevel == mip)
 		{
 			float3 tc0 = AABoxWorldSpaceToTC(position, cameraPosition, textureSize, worldScale[mip + 0]);
@@ -196,6 +197,7 @@ struct SunVShadowCascade
 
 	bool TransmittanceAtMip(float3 position, uint mip, out float ext)
 	{
+		ext = 0.0;
 		if(lowestMipLevel == mip)
 		{
 			float3 tc0 = AABoxWorldSpaceToTC(position, cameraPosition, textureSize, worldScale[mip + 0]);
