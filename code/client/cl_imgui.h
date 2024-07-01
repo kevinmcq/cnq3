@@ -36,12 +36,19 @@ void TableRow2(const char* item0, int item1);
 void TableRow2(const char* item0, float item1, const char* format = "%g");
 bool IsShortcutPressed(ImGuiKey key);
 void ToggleBooleanWithShortcut(bool& value, ImGuiKey key);
-void OpenSaveFileDialog(const char* folder, const char* extension);
-bool SaveFileDialog(); // true when the user clicked the save button
-const char* GetSaveFileDialogPath();
-void OpenOpenFileDialog(const char* folder, const char* extension);
-bool OpenFileDialog(); // true when the user clicked the open button
-const char* GetOpenFileDialogPath();
+void RadioButton(int* value, float titleWidth, const char* title, int count, ...); // count (const char* name, int value) pairs
+void SaveFileDialog_Open(const char* folder, const char* extension);
+bool SaveFileDialog_Do(); // true when the user clicked the save button
+const char* SaveFileDialog_GetPath();
+void OpenFileDialog_Open(const char* folder, const char* extension);
+bool OpenFileDialog_Do(); // true when the user clicked the open button
+const char* OpenFileDialog_GetPath();
+void SaveFolderDialog_Open(const char* folder);
+bool SaveFolderDialog_Do(); // true when the user clicked the save button
+const char* SaveFolderDialog_GetPath();
+void OpenFolderDialog_Open(const char* folder);
+bool OpenFolderDialog_Do(); // true when the user clicked the open button
+const char* OpenFolderDialog_GetPath();
 
 #define MAIN_MENU_LIST(M) \
 	M(Tools, "Tools") \

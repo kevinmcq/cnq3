@@ -180,12 +180,12 @@ void SunlightEditor::DrawGUI()
 		ImGui::NewLine();
 		if(ImGui::Button("Save Config..."))
 		{
-			OpenSaveFileDialog("sun", ".sun");
+			SaveFileDialog_Open("sun", ".sun");
 		}
 		ImGui::SameLine();
 		if(ImGui::Button("Open Config..."))
 		{
-			OpenOpenFileDialog("sun", ".sun");
+			OpenFileDialog_Open("sun", ".sun");
 		}
 		if(skyShader != NULL)
 		{
@@ -196,14 +196,14 @@ void SunlightEditor::DrawGUI()
 			}
 		}
 
-		if(SaveFileDialog())
+		if(SaveFileDialog_Do())
 		{
-			SaveSunFile(GetSaveFileDialogPath());
+			SaveSunFile(SaveFileDialog_GetPath());
 		}
 
-		if(OpenFileDialog())
+		if(OpenFileDialog_Do())
 		{
-			LoadSunFile(GetOpenFileDialogPath());
+			LoadSunFile(OpenFileDialog_GetPath());
 		}
 	}
 	ImGui::End();

@@ -1390,12 +1390,12 @@ void VolumetricLight::DrawGUI()
 		ImGui::SameLine();
 		if(fogCount > 0 && ImGui::Button("Save Config..."))
 		{
-			OpenSaveFileDialog("fogs", ".fogs");
+			SaveFileDialog_Open("fogs", ".fogs");
 		}
 		ImGui::SameLine();
 		if(ImGui::Button("Open Config..."))
 		{
-			OpenOpenFileDialog("fogs", ".fogs");
+			OpenFileDialog_Open("fogs", ".fogs");
 		}
 
 		const char* axisNames[3] = { "X", "Y", "Z" };
@@ -1467,16 +1467,17 @@ void VolumetricLight::DrawGUI()
 
 			ImGui::EndTabItem();
 		}
+
 		ImGui::EndTabBar();
 
-		if(SaveFileDialog())
+		if(SaveFileDialog_Do())
 		{
-			SaveFogFile(GetSaveFileDialogPath());
+			SaveFogFile(SaveFileDialog_GetPath());
 		}
 
-		if(OpenFileDialog())
+		if(OpenFileDialog_Do())
 		{
-			LoadFogFile(GetOpenFileDialogPath());
+			LoadFogFile(OpenFileDialog_GetPath());
 		}
 	}
 	ImGui::End();
