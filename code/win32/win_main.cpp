@@ -287,7 +287,7 @@ char **Sys_ListFiles( const char *directory, const char *extension, const char *
 	do {
 		flag = 0;
 		for(i=1; i<nfiles; i++) {
-			if ( strcmp( listCopy[i-1], listCopy[i] ) == 1 ) {
+			if ( strcmp( listCopy[i-1], listCopy[i] ) > 0 ) {
 				char *temp = listCopy[i];
 				listCopy[i] = listCopy[i-1];
 				listCopy[i-1] = temp;
