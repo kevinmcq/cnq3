@@ -48,6 +48,12 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #define UINT32_MAX 0xFFFFFFFF
 #define UINT64_MAX 0xFFFFFFFFFFFFFFFF
 
+#define FLT_INF asfloat(0x7F800000)
+#define FLT_NAN asfloat(0xFFC00000)
+#define FLT_MAX asfloat(0x7F7FFFFF)
+
+#define HALF_MAX 65504.0
+
 
 typedef RaytracingAccelerationStructure RTAS;
 
@@ -67,6 +73,20 @@ float Brightness(float3 color)
 	float brightness = dot(color, float3(0.299, 0.587, 0.114));
 
 	return brightness;
+}
+
+float3 ColorAtBrightness(float3 color, float targetBrightness)
+{
+	float brightness = Brightness(color);
+	if(brightness <= 0.000001)
+	{
+		color = float3(0.5, 0.5, 0.5);
+		brightness = Brightness(color);
+	}
+	float brightnessScale = targetBrightness / brightness;
+	float3 result = color * brightnessScale;
+
+	return result;
 }
 
 float4 MakeGreyscale(float4 input, float amount)
@@ -161,6 +181,13 @@ float EaseInOutCubic(float x)
 float EaseInQuad(float x)
 {
 	return x * x;
+}
+
+float EaseOutQuad(float x)
+{
+	float y = 1.0 - x;
+
+	return 1.0 - y * y;
 }
 
 float EaseInExp(float x)
@@ -404,6 +431,111 @@ float AnimateBlueNoise(float blueNoise, uint frameIndex)
 	return frac(blueNoise + float(frameIndex % 32) * 0.61803399);
 }
 
+// credit: David Hoskins
+float Hash1To1(float p)
+{
+	p = frac(p * .1031);
+	p *= p + 33.33;
+	p *= p + p;
+	return frac(p);
+}
+
+// credit: David Hoskins
+float Hash2To1(float2 p)
+{
+	float3 p3 = frac(float3(p.xyx) * .1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.x + p3.y) * p3.z);
+}
+
+// credit: David Hoskins
+float Hash3To1(float3 p3)
+{
+	p3 = frac(p3 * .1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.x + p3.y) * p3.z);
+}
+
+// credit: David Hoskins
+float2 Hash1To2(float p)
+{
+	float3 p3 = frac(float3(p, p, p) * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.xx + p3.yz) * p3.zy);
+}
+
+// credit: David Hoskins
+float2 Hash2To2(float2 p)
+{
+	float3 p3 = frac(float3(p.xyx) * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.xx + p3.yz) * p3.zy);
+}
+
+// credit: David Hoskins
+float2 Hash3To2(float3 p3)
+{
+	p3 = frac(p3 * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.xx + p3.yz) * p3.zy);
+}
+
+// credit: David Hoskins
+float3 Hash1To3(float p)
+{
+	float3 p3 = frac(float3(p, p, p) * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return frac((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+// credit: David Hoskins
+float3 Hash2To3(float2 p)
+{
+	float3 p3 = frac(float3(p.xyx) * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return frac((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+// credit: David Hoskins
+float3 Hash3To3(float3 p3)
+{
+	p3 = frac(p3 * float3(.1031, .1030, .0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return frac((p3.xxy + p3.yxx) * p3.zyx);
+}
+
+// credit: David Hoskins
+float4 Hash1To4(float p)
+{
+	float4 p4 = frac(float4(p, p, p, p) * float4(.1031, .1030, .0973, .1099));
+	p4 += dot(p4, p4.wzxy + 33.33);
+	return frac((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+// credit: David Hoskins
+float4 Hash2To4(float2 p)
+{
+	float4 p4 = frac(float4(p.xyxy) * float4(.1031, .1030, .0973, .1099));
+	p4 += dot(p4, p4.wzxy + 33.33);
+	return frac((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+// credit: David Hoskins
+float4 Hash3To4(float3 p)
+{
+	float4 p4 = frac(float4(p.xyzx) * float4(.1031, .1030, .0973, .1099));
+	p4 += dot(p4, p4.wzxy + 33.33);
+	return frac((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+// credit: David Hoskins
+float4 Hash4To4(float4 p4)
+{
+	p4 = frac(p4 * float4(.1031, .1030, .0973, .1099));
+	p4 += dot(p4, p4.wzxy + 33.33);
+	return frac((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
 float2 NDCToTC(float2 ndc)
 {
 	float2 tc = ndc * float2(0.5, -0.5) + float2(0.5, 0.5);
@@ -515,12 +647,13 @@ int FlattenIndex(int3 tileIndex, int3 tileResolution)
 
 uint3 UnflattenIndex(uint flatIndex, uint3 tileResolution)
 {
+	uint w = tileResolution.x;
 	uint h = tileResolution.y;
-	uint wh = tileResolution.x * h;
+	uint wh = w * h;
 	uint z = flatIndex / wh;
 	flatIndex -= z * wh;
-	uint y = flatIndex / h;
-	uint x = flatIndex - y * h;
+	uint y = flatIndex / w;
+	uint x = flatIndex - y * w;
 	uint3 result = uint3(x, y, z);
 
 	return result;
@@ -528,12 +661,13 @@ uint3 UnflattenIndex(uint flatIndex, uint3 tileResolution)
 
 int3 UnflattenIndex(int flatIndex, int3 tileResolution)
 {
+	int w = tileResolution.x;
 	int h = tileResolution.y;
-	int wh = tileResolution.x * h;
+	int wh = w * h;
 	int z = flatIndex / wh;
 	flatIndex -= z * wh;
-	int y = flatIndex / h;
-	int x = flatIndex - y * h;
+	int y = flatIndex / w;
+	int x = flatIndex - y * w;
 	int3 result = int3(x, y, z);
 
 	return result;
@@ -543,6 +677,12 @@ void ClearBoundingBox(out int3 boxMin, out int3 boxMax)
 {
 	boxMin = int3(INT32_MAX, INT32_MAX, INT32_MAX);
 	boxMax = int3(INT32_MIN, INT32_MIN, INT32_MIN);
+}
+
+void ClearBoundingBox(out float3 boxMin, out float3 boxMax)
+{
+	boxMin = float3(FLT_MAX, FLT_MAX, FLT_MAX);
+	boxMax = float3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
 }
 
 template<typename T>
@@ -699,17 +839,103 @@ float3 DirectionFromLongLat(float longitude01, float latitude01)
 	return direction;
 }
 
-float3 AmbientColor(float4 payloadA, float4 payloadB, float3 normal, float3 fallbackColor)
+float SphereVolume(float radius)
 {
-	float3 ambColor = payloadA.rgb;
-	float3 localColor = float3(payloadA.a, payloadB.rg);
-	float3 localDir = DirectionFromLongLat(payloadB.b, payloadB.a);
-	float localScale = dot(localDir, normal) * 0.5 + 0.5; // wraps around
-	float3 interpColor = ambColor + localColor * localScale;
-	float brightNew = Brightness(interpColor);
-	float brightFall = Brightness(fallbackColor);
-	float t = saturate(brightNew / max(brightFall, 0.001));
-	float3 color = lerp(fallbackColor, interpColor, t);
+	float volume = ((4.0 / 3.0) * PI) * radius * radius * radius;
 
-	return color;
+	return volume;
+}
+
+// "2D Polyhedral Bounds of a Clipped, Perspective-Projected 3D Sphere" by Mara and McGuire
+float2 ProjectedSphereExtentsAxis(float xy, float z, float r)
+{
+	float t = sqrt(xy * xy + z * z - r * r);
+	float min = (t * xy - r * z) / (t * z + r * xy);
+	float max = (t * xy + r * z) / (t * z - r * xy);
+	float2 result = float2(min, max);
+
+	return result;
+}
+
+// "2D Polyhedral Bounds of a Clipped, Perspective-Projected 3D Sphere" by Mara and McGuire
+float4 ProjectedSphereExtentsNDC(float3 spherePositionWS, float sphereRadius, matrix viewMatrix, matrix projMatrix)
+{
+	float4 spherePosVSw = mul(viewMatrix, float4(spherePositionWS, 1));
+	float3 spherePosVS = spherePosVSw.xyz / spherePosVSw.w;
+	float2 extentsX = ProjectedSphereExtentsAxis(spherePosVS.x, -spherePosVS.z, sphereRadius) * projMatrix[0][0] + projMatrix[2][0];
+	float2 extentsY = ProjectedSphereExtentsAxis(spherePosVS.y,  spherePosVS.z, sphereRadius) * projMatrix[1][1] + projMatrix[2][1];
+	float4 result = float4(extentsX.x, extentsY.x, extentsX.y, extentsY.y);
+
+	return result;
+}
+
+float3 Project(float3 P, matrix m)
+{
+	float4 Qw = mul(m, float4(P, 1));
+	float3 Q = Qw.xyz / Qw.w;
+
+	return Q;
+}
+
+float VoxelStepSize(float3 dir, float3 voxelSize)
+{
+	float3 stepSize3 = voxelSize / max(abs(dir), float(0.000001).xxx);
+	float stepSize = min3(stepSize3.x, stepSize3.y, stepSize3.z);
+
+	return stepSize;
+}
+
+float2x2 RandomRotationMatrix2x2(float3 position)
+{
+	float angle = Hash3To1(position) * 2.0 * PI;
+	float sin, cos;
+	sincos(angle, sin, cos);
+	float2x2 result = float2x2(cos, -sin, sin, cos);
+
+	return result;
+}
+
+float3x3 RandomRotationMatrix3x3(float3 position)
+{
+	float3 angles = Hash3To3(position) * 2.0 * PI;
+	float3 sin, cos;
+	sincos(angles.x, sin.x, cos.x);
+	sincos(angles.y, sin.y, cos.y);
+	sincos(angles.z, sin.z, cos.z);
+	float r0 = cos.x * cos.y;
+	float r1 = cos.x * sin.y * sin.z - sin.x * cos.z;
+	float r2 = cos.x * sin.y * cos.z + sin.x * sin.z;
+	float r3 = sin.x * cos.y;
+	float r4 = sin.x * sin.y * sin.z + cos.x * cos.z;
+	float r5 = sin.x * sin.y * cos.z - cos.x * sin.z;
+	float r6 = -sin.y;
+	float r7 = cos.y * sin.z;
+	float r8 = cos.y * cos.z;
+	float3x3 result = float3x3(r0, r1, r2, r3, r4, r5, r6, r7, r8);
+
+	return result;
+}
+
+float2x2 IdentityMatrix2x2()
+{
+	return float2x2(
+		1, 0,
+		0, 1);
+}
+
+float3x3 IdentityMatrix3x3()
+{
+	return float3x3(
+		1, 0, 0,
+		0, 1, 0,
+		0, 0, 1);
+}
+
+matrix IdentityMatrix4x4()
+{
+	return matrix(
+		1, 0, 0, 0,
+		0, 1, 0, 0,
+		0, 0, 1, 0,
+		0, 0, 0, 1);
 }

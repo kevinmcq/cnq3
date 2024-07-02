@@ -65,8 +65,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #if defined(__cplusplus) && !defined(min)
-	template <typename T> __inline T min( T a, T b ) { return (a < b) ? a : b; }
-	template <typename T> __inline T max( T a, T b ) { return (a > b) ? a : b; }
+	template <typename T> T min( T a, T b ) { return (a < b) ? a : b; }
+	template <typename T> T max( T a, T b ) { return (a > b) ? a : b; }
+	template <typename T> T min3(T a, T b, T c) { return min(a, min(b, c)); }
+	template <typename T> T max3(T a, T b, T c) { return max(a, max(b, c)); }
 #elif defined(Q3_VM) // #elif !defined(min) doesn't work here, because the VC headers are shit
 	#define min( a, b ) ((a) < (b) ? (a) : (b))
 	#define max( a, b ) ((a) > (b) ? (a) : (b))
@@ -279,6 +281,7 @@ extern const vec3_t vec2_one;
 extern const vec3_t vec3_origin;
 extern const vec3_t vec3_zero;
 extern const vec3_t vec3_one;
+extern const vec3_t vec3_axis[3];
 extern const vec4_t vec4_zero;
 extern const vec4_t vec4_one;
 
@@ -393,6 +396,7 @@ void ByteToDir( int b, vec3_t dir );
 #define DotProduct(x,y)			((x)[0]*(y)[0]+(x)[1]*(y)[1]+(x)[2]*(y)[2])
 #define VectorSubtract(a,b,c)	((c)[0]=(a)[0]-(b)[0],(c)[1]=(a)[1]-(b)[1],(c)[2]=(a)[2]-(b)[2])
 #define VectorAdd(a,b,c)		((c)[0]=(a)[0]+(b)[0],(c)[1]=(a)[1]+(b)[1],(c)[2]=(a)[2]+(b)[2])
+#define VectorMultiply(a,b,c)	((c)[0]=(a)[0]*(b)[0],(c)[1]=(a)[1]*(b)[1],(c)[2]=(a)[2]*(b)[2])
 #define VectorCopy(a,b)			((b)[0]=(a)[0],(b)[1]=(a)[1],(b)[2]=(a)[2])
 #define VectorScale(v, s, o)	((o)[0]=(v)[0]*(s),(o)[1]=(v)[1]*(s),(o)[2]=(v)[2]*(s))
 #define VectorMA(v, s, b, o)	((o)[0]=(v)[0]+(b)[0]*(s),(o)[1]=(v)[1]+(b)[1]*(s),(o)[2]=(v)[2]+(b)[2]*(s))

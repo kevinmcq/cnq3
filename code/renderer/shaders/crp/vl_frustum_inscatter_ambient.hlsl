@@ -23,18 +23,14 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "common.hlsli"
 #include "scene_view.h.hlsli"
+#include "light_grid.h.hlsli"
 
 
 cbuffer RootConstants
 {
-	float3 centerPosition;
+	LightGridRC lightGridRC;
 	uint materialTextureAIndex;
-	float3 worldScale;
 	uint scatterExtTextureIndex;
-	uint ambientLightTextureAIndex;
-	uint ambientLightTextureBIndex;
-	uint ambientSamplerIndex;
-	uint isLightGridAvailable;
 }
 
 [numthreads(4, 4, 4)]
@@ -47,40 +43,28 @@ void cs(uint3 id : SV_DispatchThreadID)
 		return;
 	}
 
-	if(isLightGridAvailable != 0)
-	{
-		SceneView scene = GetSceneView();
-		RWTexture3D<float4> materialTextureA = ResourceDescriptorHeap[materialTextureAIndex];
-		Texture3D ambientLightTextureA = ResourceDescriptorHeap[ambientLightTextureAIndex];
-		Texture3D ambientLightTextureB = ResourceDescriptorHeap[ambientLightTextureBIndex];
-		SamplerState ambientSampler = SamplerDescriptorHeap[ambientSamplerIndex];
-		float3 ambientTextureSize = float3(GetTextureSize(ambientLightTextureA));
+	SceneView scene = GetSceneView();
+	RWTexture3D<float4> materialTextureA = ResourceDescriptorHeap[materialTextureAIndex];
+	ExtinctionCascade cascade = scene.GetExtinctionCascade(scene.extinctionWorldScale.y);
+	float3 positionWS = scene.FroxelIndexToWorldSpace(id, textureSize);
+	float3 normalWS = normalize(scene.cameraPosition - positionWS);
+	float4 scatterAbs = materialTextureA[id];
+	float3 scattering = scatterAbs.rgb;
+	float extinction = Brightness(scattering) + scatterAbs.a;
 
-		float3 positionWS = scene.FroxelIndexToWorldSpace(id, textureSize);
-		float3 normalWS = normalize(scene.cameraPosition - positionWS);
-		float4 scatterAbs = materialTextureA[id];
-		float3 scattering = scatterAbs.rgb;
-		float extinction = Brightness(scattering) + scatterAbs.a;
-		float3 ambientTC = AABoxWorldSpaceToTC(positionWS, centerPosition, ambientTextureSize, worldScale);
-		float4 ambientA = ambientLightTextureA.SampleLevel(ambientSampler, ambientTC, 0);
-		float4 ambientB = ambientLightTextureB.SampleLevel(ambientSampler, ambientTC, 0);
-		float3 ambientColor = AmbientColor(ambientA, ambientB, normalWS, scene.ambientColor);
+	if(lightGridRC.isAvailable != 0)
+	{
+		LightGrid lightGrid = GetLightGrid(lightGridRC);
+		LightGridSample ambient = lightGrid.SampleAtPosition(positionWS);
+		float3 ambientColor = ambient.GetAmbientColor(normalWS, scene.ambientColor, 1, 1);
 		float3 inScattering = scattering * ambientColor * scene.ambientIntensity;
 
-		scatterExtTexture[id] = float4(inScattering, extinction);
+		scatterExtTexture[id] += float4(inScattering, extinction);
 	}
 	else
 	{
-		SceneView scene = GetSceneView();
-		RWTexture3D<float4> materialTextureA = ResourceDescriptorHeap[materialTextureAIndex];
-
-		float3 positionWS = scene.FroxelIndexToWorldSpace(id, textureSize);
-		float3 normalWS = normalize(scene.cameraPosition - positionWS);
-		float4 scatterAbs = materialTextureA[id];
-		float3 scattering = scatterAbs.rgb;
-		float extinction = Brightness(scattering) + scatterAbs.a;
 		float3 inScattering = scattering * scene.ambientColor * scene.ambientIntensity;
 
-		scatterExtTexture[id] = float4(inScattering, extinction);
+		scatterExtTexture[id] += float4(inScattering, extinction);
 	}
 }

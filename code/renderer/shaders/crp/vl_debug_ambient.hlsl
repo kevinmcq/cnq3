@@ -23,15 +23,13 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "common.hlsli"
 #include "scene_view.h.hlsli"
+#include "light_grid.h.hlsli"
 
 
 cbuffer RootConstants
 {
-	float3 centerPosition;
+	LightGridRC lightGridRC;
 	float sphereScale;
-	float3 worldScale;
-	uint lightGridTextureAIndex;
-	uint lightGridTextureBIndex;
 }
 
 struct VOut
@@ -44,16 +42,15 @@ struct VOut
 
 VOut vs(uint vertexId : SV_VertexID)
 {
-	Texture3D lightGridTexture = ResourceDescriptorHeap[lightGridTextureAIndex];
 	SceneView scene = GetSceneView();
+	LightGrid lightGrid = GetLightGrid(lightGridRC);
 
-	uint3 textureSize = GetTextureSize(lightGridTexture);
 	uint flatVoxelIndex = vertexId / 6;
 	uint vertexIndex = vertexId % 6;
-	int3 voxelIndex = int3(UnflattenIndex(flatVoxelIndex, textureSize));
-	float3 voxelCenter = AABoxIndexToWorldSpace(voxelIndex, centerPosition, float3(textureSize), worldScale);
+	int3 voxelIndex = int3(UnflattenIndex(flatVoxelIndex, lightGrid.textureSize));
+	float3 voxelCenter = lightGrid.IndexToWorldSpace(voxelIndex);
 	float2 quadPosition = QuadFromVertexID(vertexIndex);
-	float radius = 0.5 * sphereScale * min3(worldScale.x, worldScale.y, worldScale.z);
+	float radius = 0.5 * sphereScale * min3(lightGrid.worldScale.x, lightGrid.worldScale.y, lightGrid.worldScale.z);
 	float3 up = scene.cameraUp;
 	float3 forward = normalize(voxelCenter - scene.cameraPosition);
 	float3 right = normalize(cross(forward, up));
@@ -79,9 +76,8 @@ VOut vs(uint vertexId : SV_VertexID)
 
 float4 ps(VOut input) : SV_Target
 {
-	Texture3D lightGridTextureA = ResourceDescriptorHeap[lightGridTextureAIndex];
-	Texture3D lightGridTextureB = ResourceDescriptorHeap[lightGridTextureBIndex];
 	SceneView scene = GetSceneView();
+	LightGrid lightGrid = GetLightGrid(lightGridRC);
 
 	float3 rayDir = normalize(input.positionWS - scene.cameraPosition);
 	float t = RaytraceSphere(scene.cameraPosition, rayDir, input.sphere.xyz, input.sphere.w);
@@ -90,11 +86,10 @@ float4 ps(VOut input) : SV_Target
 		discard;
 	}
 
-	float4 payloadA = lightGridTextureA[input.voxelIndex];
-	float4 payloadB = lightGridTextureB[input.voxelIndex];
+	LightGridSample ambient = lightGrid.SampleAtIndex(input.voxelIndex);
 	float3 hitPosition = scene.cameraPosition + rayDir * t;
 	float3 normal = normalize(hitPosition - input.sphere.xyz);
-	float3 color = AmbientColor(payloadA, payloadB, normal, scene.ambientColor);
+	float3 color = ambient.GetAmbientColor(normal, scene.ambientColor, 1, 1);
 	float4 result = float4(color * 0.5, 1);
 
 	return result;

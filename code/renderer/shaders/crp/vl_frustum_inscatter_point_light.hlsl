@@ -70,7 +70,7 @@ void cs(uint3 id : SV_DispatchThreadID)
 	float3 shadowTC = AABoxWorldSpaceToTC(froxelPosition, lightPosition, GetTextureSize(transmittanceTexture), shadowWorldScale);
 	float trans = transmittanceTexture.SampleLevel(transmittanceSampler, shadowTC, 0);
 	float intensity = saturate(1.0 - dist / radius);
-	float3 lightRaw = light.color * intensity * 50.0; // @TODO:
+	float3 lightRaw = light.color * intensity * scene.pointLightIntensityVL;
 	float2 froxelTC = (float2(id.xy) + float2(0.5, 0.5)) / float2(textureSize.xy);
 	float2 froxelNDC = TCToNDC(froxelTC);
 	float3 cameraRay = scene.CamerayRay(froxelNDC);

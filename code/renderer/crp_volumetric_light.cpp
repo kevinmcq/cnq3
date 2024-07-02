@@ -18,30 +18,39 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Cinematic Rendering Pipeline - fog and particles lit by the sun and local lights
+// Cinematic Rendering Pipeline - fog, NanoVDB volumes and particles lit by the sun and local lights
 
 
 #include "crp_local.h"
 #include "../client/cl_imgui.h"
 #include "shaders/crp/scene_view.h.hlsli"
+#include "shaders/crp/light_grid.h.hlsli"
 #include "shaders/crp/vl_common.h.hlsli"
 #include "compshaders/crp/fullscreen.h"
-#if defined(VL_CPU_PARTICLES)
-#include "compshaders/crp/vl_extinction_injection_particles.h"
-#include "compshaders/crp/vl_frustum_injection_particles.h"
-#include "compshaders/crp/vl_particles_dispatch.h"
-#include "compshaders/crp/vl_particles_preprocess_extinction.h"
-#include "compshaders/crp/vl_particles_preprocess_frustum.h"
-#endif
 #include "compshaders/crp/vl_extinction_injection_fog.h"
+#include "compshaders/crp/vl_extinction_injection_nanovdb.h"
+//#include "compshaders/crp/vl_extinction_injection_particles.h"
 #include "compshaders/crp/vl_frustum_anisotropy_average.h"
+#include "compshaders/crp/vl_frustum_depth_test.h"
 #include "compshaders/crp/vl_frustum_injection_fog.h"
+#include "compshaders/crp/vl_frustum_injection_nanovdb.h"
+#include "compshaders/crp/vl_frustum_injection_nanovdb_lq.h"
+#include "compshaders/crp/vl_frustum_injection_particles.h"
 #include "compshaders/crp/vl_frustum_inscatter_ambient.h"
 #include "compshaders/crp/vl_frustum_inscatter_point_light.h"
 #include "compshaders/crp/vl_frustum_inscatter_sunlight.h"
+#include "compshaders/crp/vl_frustum_light_propagation_nx.h"
+#include "compshaders/crp/vl_frustum_light_propagation_ny.h"
+#include "compshaders/crp/vl_frustum_light_propagation_px.h"
+#include "compshaders/crp/vl_frustum_light_propagation_py.h"
 #include "compshaders/crp/vl_frustum_raymarch.h"
 #include "compshaders/crp/vl_frustum_sunlight_visibility.h"
-#include "compshaders/crp/vl_frustum_temporal.h"
+#include "compshaders/crp/vl_frustum_temporal_float.h"
+#include "compshaders/crp/vl_frustum_temporal_float4.h"
+#include "compshaders/crp/vl_particles_clear.h"
+#include "compshaders/crp/vl_particles_hit.h"
+#include "compshaders/crp/vl_particles_list.h"
+#include "compshaders/crp/vl_particles_tiles.h"
 #include "compshaders/crp/vl_shadow_point_light.h"
 #include "compshaders/crp/vl_shadow_sun.h"
 #include "compshaders/crp/vl_debug_ambient.h"
@@ -60,58 +69,6 @@ struct VLGlobalFogRC
 	uint32_t materialTextureCIndex;
 };
 
-struct VLParticlePreProcessRC
-{
-	uvec3_t fullResolution;
-	uint32_t tileBufferIndex;
-	uvec3_t tileResolution;
-	uint32_t particleBufferIndex;
-	uvec3_t tileScale;
-	uint32_t particleCount;
-};
-
-struct VLParticlePreProcessExtinctionRC
-{
-	uvec3_t fullResolution;
-	uint32_t tileBufferIndex;
-	uvec3_t tileResolution;
-	uint32_t particleBufferIndex;
-	uvec3_t tileScale;
-	uint32_t particleCount;
-	float extinctionWorldScale;
-};
-
-struct VLParticleDispatchRC
-{
-	uvec3_t tileResolution;
-	uint32_t tileBufferIndex;
-	uint32_t dispatchBufferIndex;
-	uint32_t particleTileBufferIndex;
-};
-
-struct VLParticleRC
-{
-	uvec3_t tileScale;
-	uint32_t particleBufferIndex;
-	uint32_t particleCount;
-	uint32_t materialTextureAIndex;
-	uint32_t materialTextureBIndex;
-	uint32_t materialTextureCIndex;
-	uint32_t tileBufferIndex;
-	uint32_t tileCount;
-};
-
-struct VLParticleExtinctionRC
-{
-	uvec3_t tileScale;
-	uint32_t particleBufferIndex;
-	uint32_t particleCount;
-	uint32_t extinctionTextureIndex;
-	uint32_t tileBufferIndex;
-	uint32_t tileCount;
-	float extinctionWorldScale;
-};
-
 struct VLAnisotropyRC
 {
 	uint32_t materialTextureBIndex;
@@ -122,6 +79,7 @@ struct VLSunlightVisRC
 {
 	vec3_t jitter;
 	uint32_t visTextureIndex;
+	uint32_t frustumVisTextureIndex;
 	uint32_t depthMip;
 };
 
@@ -135,14 +93,9 @@ struct VLSunlightRC
 
 struct VLAmbientRC
 {
-	vec3_t centerPosition;
+	LightGridRC lightGrid;
 	uint32_t materialTextureAIndex;
-	vec3_t worldScale;
 	uint32_t scatterExtTextureIndex;
-	uint32_t ambientLightTextureAIndex;
-	uint32_t ambientLightTextureBIndex;
-	uint32_t ambientSamplerIndex;
-	uint32_t isLightGridAvailable;
 };
 
 struct VLRaymarchRC
@@ -208,11 +161,8 @@ struct VLSunShadowVizRC
 
 struct VLAmbientVizRC
 {
-	vec3_t centerPosition;
+	LightGridRC lightGrid;
 	float sphereScale;
-	vec3_t worldScale;
-	uint32_t lightGridTextureAIndex;
-	uint32_t lightGridTextureBIndex;
 };
 
 struct VLTemporalRC
@@ -221,6 +171,127 @@ struct VLTemporalRC
 	uint32_t prevTextureIndex;
 	uint32_t prevTextureSamplerIndex;
 	float alpha;
+};
+
+struct VLParticleClearRC
+{
+	uint32_t counterBufferIndex;
+	uint32_t tileBufferIndex;
+	uint32_t tileCount;
+};
+
+struct VLParticleHitRC
+{
+	uvec3_t fullResolution;
+	uint32_t tileBufferIndex;
+	uvec3_t tileResolution;
+	uint32_t pad0;
+	uvec3_t tileScale;
+	uint32_t pad1;
+	uint32_t particleBufferIndex;
+	uint32_t emitterBufferIndex;
+	uint32_t liveBufferIndex;
+	uint32_t emitterIndex;
+};
+
+struct VLParticleTilesRC
+{
+	uint32_t counterBufferIndex;
+	uint32_t tileBufferIndex;
+	uint32_t tileIndexBufferIndex;
+	uint32_t tileCount;
+};
+
+struct VLParticleListRC
+{
+	uvec3_t fullResolution;
+	uint32_t emitterIndex;
+	uvec3_t tileResolution;
+	uint32_t maxParticleIndexCount;
+	uvec3_t tileScale;
+	uint32_t tileBufferIndex;
+	uint32_t emitterBufferIndex;
+	uint32_t particleBufferIndex;
+	uint32_t liveBufferIndex;
+	uint32_t indexBufferIndex;
+};
+
+struct VLParticleInjectionRC
+{
+	uvec3_t tileScale;
+	uint32_t pad0;
+	uvec3_t tileResolution;
+	uint32_t particleBufferIndex;
+	uint32_t materialTextureAIndex;
+	uint32_t materialTextureBIndex;
+	uint32_t materialTextureCIndex;
+	uint32_t tileBufferIndex;
+	uint32_t tileIndexBufferIndex;
+	uint32_t particleIndexBufferIndex;
+	uint32_t counterBufferIndex;
+	uint32_t tileCount;
+};
+
+struct NanoVDBTransform
+{
+	matrix3x3_t worldToIndex;
+	vec3_t originOffset;
+	vec3_t translation;
+	vec3_t stepSize;
+};
+
+struct VLNanoVDBFrustInjectionRC
+{
+	NanoVDBTransform transform;
+	uint32_t nanovdbBufferIndex;
+	uint32_t blackbodyTextureIndex;
+	LightGridRC lightGrid;
+	uint32_t materialTextureAIndex;
+	uint32_t materialTextureBIndex;
+	uint32_t materialTextureCIndex;
+	uint32_t scatterExtTextureIndex;
+	uint32_t frustumVisTextureIndex;
+	uint32_t densityGridByteOffset;
+	uint32_t flamesGridByteOffset;
+	uint32_t densityGridByteOffset2;
+	uint32_t flamesGridByteOffset2;
+	uint32_t linearInterpolation;
+	uint32_t accurateOverlapTest;
+	uint32_t ambientAngularCoverage;
+	float densityExtinctionScale;
+	float densityAlbedo;
+	float flamesEmissionScale;
+	float flamesTemperatureScale;
+	float stepScale;
+	float transStepScale;
+	float t;
+};
+
+struct VLNanoVDBExtInjectionRC
+{
+	NanoVDBTransform transform;
+	uint32_t nanovdbBufferIndex;
+	uint32_t extinctionTextureIndex;
+	uint32_t densityGridByteOffset;
+	uint32_t densityGridByteOffset2;
+	uint32_t linearInterpolation;
+	float worldScale;
+	float densityExtinctionScale;
+	float t;
+};
+
+struct VLNanoVDBLightPropRC
+{
+	uint32_t materialTextureAIndex;
+	uint32_t materialTextureBIndex;
+	float emissiveScatter;
+};
+
+struct VLFrustumDepthTestRC
+{
+	uvec3_t frustumTextureSize;
+	uint32_t frustumVisTextureIndex;
+	uint32_t depthMip;
 };
 
 #pragma pack(pop)
@@ -305,6 +376,25 @@ static void ConvertFog(FogVolume& dst, const VolumetricLight::Fog& src, const Vo
 	dst.isHeightFog = src.isHeightFog;
 }
 
+static void TransformPosition(vec3_t out, const matrix3x3_t m, const vec3_t v)
+{
+	out[0] = v[0] * m[0] + v[1] * m[3] + v[2] * m[6];
+	out[1] = v[0] * m[1] + v[1] * m[4] + v[2] * m[7];
+	out[2] = v[0] * m[2] + v[1] * m[5] + v[2] * m[8];
+}
+
+static float VoxelStepSize(const vec3_t dir, const vec3_t voxelSize)
+{
+	vec3_t stepSize3;
+	for(int i = 0; i < 3; i++)
+	{
+		stepSize3[i] = voxelSize[i] / max(fabsf(dir[i]), 0.000001f);
+	}
+	const float stepSize = min(stepSize3[0], min(stepSize3[1], stepSize3[2]));
+
+	return stepSize;
+}
+
 static const float OpaqueTransmittanceThreshold = 1.0f / 256.0f;
 static const float LnOpaqueTransmittanceThreshold = logf(OpaqueTransmittanceThreshold);
 
@@ -318,104 +408,71 @@ static float ExtinctionToOpaqueDistance(float extinction)
 	return -LnOpaqueTransmittanceThreshold / extinction;
 }
 
-#if defined(VL_CPU_PARTICLES)
-
-void CRP_AddParticle(const vec3_t position, float radius, float alpha)
-{
-	uint32_t& particleCount = crp.volumetricLight.particleCount;
-	if(particleCount >= MAX_PARTICLES)
-	{
-		return;
-	}
-
-	Particle p = {};
-	VectorCopy(position, p.position);
-	p.radius = radius;
-	p.scattering[0] = 0.1f * alpha;
-	p.scattering[1] = 0.1f * alpha;
-	p.scattering[2] = 0.1f * alpha;
-	p.absorption = 0.1f * alpha;
-	p.anisotropy = 0.0f;
-	p.isEmissive = 0;
-
-	HBuffer buffer = crp.volumetricLight.particleBuffer;
-	Particle* const particle = (Particle*)MapBuffer(buffer) + particleCount;
-	memcpy(particle, &p, sizeof(p));
-	UnmapBuffer(buffer);
-	particleCount++;
-}
-
-// for use with billboarded quads such as CPMA's rocket smoke
-void CRP_AddPolygonAsParticle(const polyVert_t* vertices, int vertexCount)
-{
-	vec3_t bounds[2];
-	VectorCopy(vertices[0].xyz, bounds[0]);
-	VectorCopy(vertices[0].xyz, bounds[1]);
-	for(int i = 1; i < vertexCount; i++)
-	{
-		AddPointToBounds(vertices[i].xyz, bounds[0], bounds[1]);
-	}
-
-	vec3_t position;
-	VectorAdd(bounds[0], bounds[1], position);
-	VectorScale(position, 0.5f, position);
-
-	vec3_t extents;
-	VectorSubtract(bounds[1], bounds[0], extents);
-
-	const float radius = max(max(extents[0], extents[1]), extents[2]) * 0.5f;
-	const float alpha = (float)vertices[0].modulate[3] / 255.0f;
-
-	CRP_AddParticle(position, radius, alpha);
-}
-
-#endif
 
 void VolumetricLight::Init()
 {
 	if(srp.firstInit)
 	{
-		VectorSet(ambientColor, 0.125f, 0.125f, 0.125f);
-		ambientIntensity = 1.0f;
+		VectorSet(ambientColorGUI, 1.0f, 1.0f, 1.0f);
+		VectorSet(ambientColor, 0.5f, 0.5f, 0.5f);
+		ambientIntensity = 0.1f;
 	}
 
-	// patched on world load
-	VectorSet(mapBoxMin, -MaxFogCoordinate, -MaxFogCoordinate, -MaxFogCoordinate);
-	VectorSet(mapBoxMax, MaxFogCoordinate, MaxFogCoordinate, MaxFogCoordinate);
+	int xyDivisor = 1;
+	for(int i = 0; i < xySubsampling; i++)
+	{
+		xyDivisor *= 2;
+	}
 
-	VectorSet(frustumSize, glConfig.vidWidth / 8, glConfig.vidHeight / 8, 256);
-	depthMip = 3;
-	VectorSet(frustumTileScale, 8, 8, 16); // x*y*z == 1024, must match the shader
+	VectorSet(mapBoxMin, -MaxFogCoordinate, -MaxFogCoordinate, -MaxFogCoordinate); // patched on world load
+	VectorSet(mapBoxMax, MaxFogCoordinate, MaxFogCoordinate, MaxFogCoordinate);
+	VectorSet(frustumSize, glConfig.vidWidth / xyDivisor, glConfig.vidHeight / xyDivisor, zResolution);
+	depthMip = (uint32_t)xySubsampling;
+	VectorSet(frustumTileScale, 8, 8, 8); // x*y*z == 512, must match the shader
 	VectorSet(frustumTileSize,
 		(frustumSize[0] + frustumTileScale[0] - 1) / frustumTileScale[0],
 		(frustumSize[1] + frustumTileScale[1] - 1) / frustumTileScale[1],
 		(frustumSize[2] + frustumTileScale[2] - 1) / frustumTileScale[2]);
-	VectorSet(extinctionSize, 128, 128, 128);
+	VectorSet(extinctionSize, extinctionResolution, extinctionResolution, extinctionResolution);
 	VectorSet(extinctionTileScale, 8, 8, 8); // 8*8*8 == 512, must match the shader
 	VectorSet(extinctionTileSize,
 		(extinctionSize[0] + extinctionTileScale[0] - 1) / extinctionTileScale[0],
 		(extinctionSize[1] + extinctionTileScale[1] - 1) / extinctionTileScale[1],
 		(extinctionSize[2] + extinctionTileScale[2] - 1) / extinctionTileScale[2]);
 	Vector4Set(extinctionVolumeScale, 8, 16, 32, 64); // patched on world load
-	VectorSet(sunShadowSize, 128, 128, 128);
+	VectorSet(sunShadowSize, sunShadowResolution, sunShadowResolution, sunShadowResolution);
 	Vector4Set(sunShadowVolumeScale, 8, 16, 32, 64); // patched on world load
-	shadowPixelCount = 64;
+	shadowPixelCount = pointShadowResolution;
 	pointShadowVolumeScale = 8.0f;
 	jitterCounter = 0;
 
-#if defined(VL_CPU_PARTICLES)
-	extinctionParticlePipeline = CreateComputePipeline("VL Extinction Particles", ShaderByteCode(g_vl_extinction_injection_particles_cs));
-	frustumParticlePipeline = CreateComputePipeline("VL Frustum Particles", ShaderByteCode(g_vl_frustum_injection_particles_cs));
-	particleDispatchPipeline = CreateComputePipeline("VL Particles Dispatch", ShaderByteCode(g_vl_particles_dispatch_cs));
-	particlePreProcessExtinctionPipeline = CreateComputePipeline("VL Particles Extinction Pre-process", ShaderByteCode(g_vl_particles_preprocess_extinction_cs));
-	particlePreProcessFrustumPipeline = CreateComputePipeline("VL Particles Frustum Pre-process", ShaderByteCode(g_vl_particles_preprocess_frustum_cs));
-#endif
 	extinctionFogPipeline = CreateComputePipeline("VL Extinction Fog", ShaderByteCode(g_vl_extinction_injection_fog_cs));
+	extinctionVDBPipeline = CreateComputePipeline("VL Extinction VDB", ShaderByteCode(g_vl_extinction_injection_nanovdb_cs));
 	frustumAmbientPipeline = CreateComputePipeline("VL Frustum Ambient Light Scatter", ShaderByteCode(g_vl_frustum_inscatter_ambient_cs));
 	frustumAnisotropyPipeline = CreateComputePipeline("VL Frustum Finalize Material", ShaderByteCode(g_vl_frustum_anisotropy_average_cs));
 	frustumFogPipeline = CreateComputePipeline("VL Frustum Fog", ShaderByteCode(g_vl_frustum_injection_fog_cs));
+	frustumLightPropNXPipeline = CreateComputePipeline("VL Frustum Light Prop -X", ShaderByteCode(g_vl_frustum_light_propagation_nx_cs));
+	frustumLightPropNYPipeline = CreateComputePipeline("VL Frustum Light Prop -Y", ShaderByteCode(g_vl_frustum_light_propagation_ny_cs));
+	frustumLightPropPXPipeline = CreateComputePipeline("VL Frustum Light Prop +X", ShaderByteCode(g_vl_frustum_light_propagation_px_cs));
+	frustumLightPropPYPipeline = CreateComputePipeline("VL Frustum Light Prop +Y", ShaderByteCode(g_vl_frustum_light_propagation_py_cs));
+	frustumParticlePipeline = CreateComputePipeline("VL Frustum Particles", ShaderByteCode(g_vl_frustum_injection_particles_cs));
 	frustumRaymarchPipeline = CreateComputePipeline("VL Frustum Raymarch", ShaderByteCode(g_vl_frustum_raymarch_cs));
-	frustumTemporalPipeline = CreateComputePipeline("VL Frustum Temporal Reprojection", ShaderByteCode(g_vl_frustum_temporal_cs));
+	frustumTemporalFloatPipeline = CreateComputePipeline("VL Frustum Temporal Reprojection float", ShaderByteCode(g_vl_frustum_temporal_float_cs));
+	frustumTemporalFloat4Pipeline = CreateComputePipeline("VL Frustum Temporal Reprojection float4", ShaderByteCode(g_vl_frustum_temporal_float4_cs));
+	frustumVDBLQPipeline = CreateComputePipeline("VL Frustum VDB LQ", ShaderByteCode(g_vl_frustum_injection_nanovdb_lq_cs));
+	if(rhiInfo.forceNanoVDBPreviewMode)
+	{
+		frustumVDBPipeline = frustumVDBLQPipeline;
+	}
+	else
+	{
+		frustumVDBPipeline = CreateComputePipeline("VL Frustum VDB", ShaderByteCode(g_vl_frustum_injection_nanovdb_cs));
+	}
+	frustumDepthTestPipeline = CreateComputePipeline("VL Frustum Z Test", ShaderByteCode(g_vl_frustum_depth_test_cs));
+	particleClearPipeline = CreateComputePipeline("VL Particle Clear", ShaderByteCode(g_vl_particles_clear_cs));
+	particleHitPipeline = CreateComputePipeline("VL Particle Hit", ShaderByteCode(g_vl_particles_hit_cs));
+	particleListPipeline = CreateComputePipeline("VL Particle List Build", ShaderByteCode(g_vl_particles_list_cs));
+	particleTilesPipeline = CreateComputePipeline("VL Particle Tile List Build", ShaderByteCode(g_vl_particles_tiles_cs));
 	pointLightShadowPipeline = CreateComputePipeline("VL Shadow Raymarch Point Light", ShaderByteCode(g_vl_shadow_point_light_cs));
 	sunlightScatterPipeline = CreateComputePipeline("VL Frustum Sunlight Scatter", ShaderByteCode(g_vl_frustum_inscatter_sunlight_cs));
 	sunlightShadowPipeline = CreateComputePipeline("VL Shadow Raymarch Sun", ShaderByteCode(g_vl_shadow_sun_cs));
@@ -439,7 +496,7 @@ void VolumetricLight::Init()
 		desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
 		desc.depthStencil.enableDepthTest = true;
 		desc.depthStencil.enableDepthWrites = true;
-		desc.rasterizer.cullMode = CT_TWO_SIDED; // @TODO:
+		desc.rasterizer.cullMode = CT_BACK_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		extinctionVizPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -453,7 +510,7 @@ void VolumetricLight::Init()
 		desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
 		desc.depthStencil.enableDepthTest = true;
 		desc.depthStencil.enableDepthWrites = true;
-		desc.rasterizer.cullMode = CT_TWO_SIDED; // @TODO:
+		desc.rasterizer.cullMode = CT_BACK_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		sunShadowVizPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -467,7 +524,7 @@ void VolumetricLight::Init()
 		desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
 		desc.depthStencil.enableDepthTest = true;
 		desc.depthStencil.enableDepthWrites = true;
-		desc.rasterizer.cullMode = CT_TWO_SIDED; // @TODO:
+		desc.rasterizer.cullMode = CT_FRONT_SIDED;
 		desc.AddRenderTarget(0, crp.renderTargetFormat);
 		ambientVizPipeline = CreateGraphicsPipeline(desc);
 	}
@@ -535,59 +592,64 @@ void VolumetricLight::Init()
 		desc.format = TextureFormat::R16_Float;
 		pointShadowTexture = CreateTexture(desc);
 
+		desc.width = (glConfig.vidWidth + xyDivisor - 1) / xyDivisor;
+		desc.height = (glConfig.vidHeight + xyDivisor - 1) / xyDivisor;
+		desc.depth = 1;
+		desc.name = "VL frustum visibility";
+		desc.format = TextureFormat::R16_UInt;
+		frustumVisTexture = CreateTexture(desc);
+
 		ambientLightTextureA = RHI_MAKE_NULL_HANDLE(); // created on world load when available
 		ambientLightTextureB = RHI_MAKE_NULL_HANDLE(); // created on world load when available
 	}
 
-#if defined(VL_CPU_PARTICLES)
 	const uint32_t tileCountF = frustumTileSize[0] * frustumTileSize[1] * frustumTileSize[2];
 	const uint32_t tileCountE = extinctionTileSize[0] * extinctionTileSize[1] * extinctionTileSize[2];
 	const uint32_t maxTileCount = max(tileCountF, tileCountE);
 
 	{
-		BufferDesc desc("particle", MAX_PARTICLES * sizeof(Particle), ResourceStates::ComputeShaderAccessBit);
-		desc.shortLifeTime = true;
-		desc.memoryUsage = MemoryUsage::Upload;
-		desc.structureByteCount = sizeof(Particle);
-		particleBuffer = CreateBuffer(desc);
-	}
-
-	{
-		const uint32_t tileSize = 4; // 1 uint
+		const uint32_t tileSize = sizeof(Tile);
 		const uint32_t byteCount = maxTileCount * tileSize;
-		BufferDesc desc("particle hit", byteCount, ResourceStates::UnorderedAccessBit);
-		desc.shortLifeTime = true;
-		particleHitBuffer = CreateBuffer(desc);
-	}
-
-	{
-		const uint32_t tileSize = 12; // 3 uint
-		const uint32_t byteCount = maxTileCount * tileSize;
-		BufferDesc desc("particle tile", byteCount, ResourceStates::UnorderedAccessBit);
+		BufferDesc desc("VL particle voxel tile", byteCount, ResourceStates::UnorderedAccessBit);
 		desc.shortLifeTime = true;
 		desc.structureByteCount = tileSize;
 		particleTileBuffer = CreateBuffer(desc);
 	}
 
 	{
-		BufferDesc desc("particle dispatch", 12, ResourceStates::UnorderedAccessBit);
+		BufferDesc desc("VL particle global counters", sizeof(Counters), ResourceStates::UnorderedAccessBit);
 		desc.shortLifeTime = true;
-		particleDispatchBuffer = CreateBuffer(desc);
+		desc.structureByteCount = sizeof(Counters);
+		particleCounterBuffer = CreateBuffer(desc);
 	}
 
 	{
-		BufferDesc desc("particle dispatch clear", 12, ResourceStates::CopySourceBit);
+		BufferDesc desc("VL particle tile index", maxTileCount * 4, ResourceStates::UnorderedAccessBit);
 		desc.shortLifeTime = true;
-		desc.memoryUsage = MemoryUsage::Upload; // @TODO: not ideal...
-		particleDispatchClearBuffer = CreateBuffer(desc);
-
-		uint32_t* const groupCounts = (uint32_t*)MapBuffer(particleDispatchClearBuffer);
-		groupCounts[0] = 0;
-		groupCounts[1] = 1;
-		groupCounts[2] = 1;
-		UnmapBuffer(particleDispatchClearBuffer);
+		desc.structureByteCount = 4;
+		particleTileIndexBuffer = CreateBuffer(desc);
 	}
-#endif
+
+	{
+		const uint32_t Magic = 64; // @TODO: adjust or use particle groups
+		BufferDesc desc("VL particle index", Magic * MAX_PARTICLES * 4, ResourceStates::UnorderedAccessBit);
+		desc.shortLifeTime = true;
+		desc.structureByteCount = 4;
+		particleIndexBuffer = CreateBuffer(desc);
+		maxParticleIndexCount = Magic * MAX_PARTICLES;
+	}
+
+	{
+		BufferDesc desc("VL particle dispatch", 12, ResourceStates::UnorderedAccessBit);
+		desc.shortLifeTime = true;
+		particleDispatchBuffer = CreateBuffer(desc);
+
+		uint32_t* const mapped = (uint32_t*)BeginBufferUpload(particleDispatchBuffer);
+		mapped[0] = 0;
+		mapped[1] = 1;
+		mapped[2] = 1;
+		EndBufferUpload(particleDispatchBuffer);
+	}
 }
 
 void VolumetricLight::ProcessWorld(world_t& world)
@@ -731,6 +793,7 @@ void VolumetricLight::DrawBegin()
 		CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
 		CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
 		CmdTextureBarrier(materialTextureC, ResourceStates::UnorderedAccessBit);
+		CmdTextureBarrier(scatterExtTexture, ResourceStates::UnorderedAccessBit);
 		for(int i = 0; i < 4; i++)
 		{
 			CmdTextureBarrier(extinctionTextures[i], ResourceStates::UnorderedAccessBit);
@@ -741,6 +804,7 @@ void VolumetricLight::DrawBegin()
 		CmdClearTextureUAV(materialTextureA, 0, values);
 		CmdClearTextureUAV(materialTextureB, 0, values);
 		CmdClearTextureUAV(materialTextureC, 0, values);
+		CmdClearTextureUAV(scatterExtTexture, 0, values);
 		for(int i = 0; i < 4; i++)
 		{
 			CmdClearTextureUAV(extinctionTextures[i], 0, values);
@@ -748,11 +812,29 @@ void VolumetricLight::DrawBegin()
 	}
 
 	{
+		SCOPED_RENDER_PASS("VL Frustum Depth", 1.0f, 1.0f, 1.0f);
+
+		CmdBeginBarrier();
+		CmdTextureBarrier(crp.depthMinMaxTexture, ResourceStates::ComputeShaderAccessBit);
+		CmdTextureBarrier(frustumVisTexture, ResourceStates::UnorderedAccessBit);
+		CmdEndBarrier();
+
+		VLFrustumDepthTestRC rc = {};
+		rc.frustumVisTextureIndex = GetTextureIndexUAV(frustumVisTexture, 0);
+		rc.depthMip = depthMip;
+		VectorCopy(frustumSize, rc.frustumTextureSize);
+
+		CmdBindPipeline(frustumDepthTestPipeline);
+		CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+		CmdDispatch((frustumSize[0] + 7) / 8, (frustumSize[1] + 7) / 8, 1);
+	}
+
+	{
 		SCOPED_RENDER_PASS("VL Fog", 1.0f, 1.0f, 1.0f);
 
 		for(int f = 0; f < fogCount; f++)
 		{
-			SCOPED_DEBUG_LABEL("VL Frustum Fog", 1.0f, 1.0f, 1.0f);
+			SCOPED_DEBUG_LABEL("Frustum", 1.0f, 1.0f, 1.0f);
 
 			CmdBeginBarrier();
 			CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
@@ -780,7 +862,7 @@ void VolumetricLight::DrawBegin()
 
 			for(int c = 0; c < 4; c++)
 			{
-				SCOPED_DEBUG_LABEL("VL Extinction Fog", 1.0f, 1.0f, 1.0f);
+				SCOPED_DEBUG_LABEL("Extinction", 1.0f, 1.0f, 1.0f);
 
 				CmdBeginBarrier();
 				CmdTextureBarrier(extinctionTextures[c], ResourceStates::UnorderedAccessBit);
@@ -796,89 +878,144 @@ void VolumetricLight::DrawBegin()
 		}
 	}
 
-#if defined(VL_CPU_PARTICLES)
-	if(particleCount > 0)
+	if(0) // @TODO:
 	{
 		SCOPED_RENDER_PASS("VL Frustum Particles", 1.0f, 1.0f, 1.0f);
 
+		const ParticleSystem& ps = crp.particleSystem;
+		const uint32_t tileCount = frustumTileSize[0] * frustumTileSize[1] * frustumTileSize[2];
+
 		{
-			SCOPED_DEBUG_LABEL("Pre-pass", 1.0f, 1.0f, 1.0f);
+			SCOPED_DEBUG_LABEL("Clear", 1.0f, 1.0f, 1.0f);
 
 			CmdBeginBarrier();
-			CmdBufferBarrier(particleBuffer, ResourceStates::ComputeShaderAccessBit);
-			CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleCounterBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
 			CmdEndBarrier();
 
-			CmdClearBufferUAV(particleHitBuffer, 0);
+			VLParticleClearRC rc = {};
+			rc.counterBufferIndex = GetBufferIndexUAV(particleCounterBuffer);
+			rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
+			rc.tileCount = tileCount;
+
+			CmdBindPipeline(particleClearPipeline);
+			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			CmdDispatch((tileCount + 63) / 64, 1, 1);
+		}
+
+		{
+			SCOPED_DEBUG_LABEL("Hit", 1.0f, 1.0f, 1.0f);
 
 			CmdBeginBarrier();
-			CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(ps.indirectBuffer, ResourceStates::IndirectDispatchBit);
+			CmdBufferBarrier(ps.particleBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(ps.emitterBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(ps.liveBuffers[ps.liveBufferReadIndex], ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
 			CmdEndBarrier();
 
-			VLParticlePreProcessRC rc = {};
-			rc.tileBufferIndex = GetBufferIndexUAV(particleHitBuffer);
-			rc.particleBufferIndex = GetBufferIndexSRV(particleBuffer);
-			rc.particleCount = particleCount;
+			VLParticleHitRC rc = {};
+			rc.particleBufferIndex = GetBufferIndexUAV(ps.particleBuffer);
+			rc.emitterBufferIndex = GetBufferIndexUAV(ps.emitterBuffer);
+			rc.liveBufferIndex = GetBufferIndexUAV(ps.liveBuffers[ps.liveBufferReadIndex]);
+			rc.emitterIndex = 0; // @TODO:
+			rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
 			VectorCopy(frustumSize, rc.fullResolution);
 			VectorCopy(frustumTileSize, rc.tileResolution);
 			VectorCopy(frustumTileScale, rc.tileScale);
 
-			CmdBindPipeline(particlePreProcessFrustumPipeline);
+			CmdBindPipeline(particleHitPipeline);
 			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-			CmdDispatch((particleCount + 63) / 64, 1, 1);
+			CmdDispatchIndirect(ps.indirectBuffer, 12);
 		}
 
 		{
-			SCOPED_DEBUG_LABEL("Clear Dispatch", 1.0f, 1.0f, 1.0f);
+			SCOPED_DEBUG_LABEL("Tile List Build", 1.0f, 1.0f, 1.0f);
 
 			CmdBeginBarrier();
-			CmdBufferBarrier(particleDispatchClearBuffer, ResourceStates::CopySourceBit);
+			CmdBufferBarrier(particleCounterBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileIndexBuffer, ResourceStates::UnorderedAccessBit);
+			CmdEndBarrier();
+
+			VLParticleTilesRC rc = {};
+			rc.counterBufferIndex = GetBufferIndexUAV(particleCounterBuffer);
+			rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
+			rc.tileIndexBufferIndex = GetBufferIndexUAV(particleTileIndexBuffer);
+			rc.tileCount = tileCount;
+
+			CmdBindPipeline(particleTilesPipeline);
+			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			CmdDispatch((tileCount + 63) / 64, 1, 1);
+		}
+
+		{
+			SCOPED_DEBUG_LABEL("Particle List Build", 1.0f, 1.0f, 1.0f);
+
+			CmdBeginBarrier();
+			CmdBufferBarrier(ps.indirectBuffer, ResourceStates::IndirectDispatchBit);
+			CmdBufferBarrier(ps.particleBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(ps.emitterBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(ps.liveBuffers[ps.liveBufferReadIndex], ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleIndexBuffer, ResourceStates::UnorderedAccessBit);
+			CmdEndBarrier();
+
+			VLParticleListRC rc = {};
+			rc.emitterBufferIndex = GetBufferIndexUAV(ps.emitterBuffer);
+			rc.indexBufferIndex = GetBufferIndexUAV(particleIndexBuffer);
+			rc.liveBufferIndex = GetBufferIndexUAV(ps.liveBuffers[ps.liveBufferReadIndex]);
+			rc.particleBufferIndex = GetBufferIndexUAV(ps.particleBuffer);
+			rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
+			rc.emitterIndex = 0; // @TODO:
+			rc.maxParticleIndexCount = maxParticleIndexCount;
+			VectorCopy(frustumSize, rc.fullResolution);
+			VectorCopy(frustumTileSize, rc.tileResolution);
+			VectorCopy(frustumTileScale, rc.tileScale);
+
+			CmdBindPipeline(particleListPipeline);
+			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+			CmdDispatchIndirect(ps.indirectBuffer, 12);
+		}
+
+		{
+			SCOPED_DEBUG_LABEL("Set Dispatch Tile Count", 1.0f, 1.0f, 1.0f);
+
+			CmdBeginBarrier();
+			CmdBufferBarrier(particleCounterBuffer, ResourceStates::CopySourceBit);
 			CmdBufferBarrier(particleDispatchBuffer, ResourceStates::CopyDestinationBit);
 			CmdEndBarrier();
 
-			CmdCopyBuffer(particleDispatchBuffer, particleDispatchClearBuffer);
-		}
-
-		{
-			SCOPED_DEBUG_LABEL("Prepare Dispatch", 1.0f, 1.0f, 1.0f);
-
-			CmdBeginBarrier();
-			CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
-			CmdBufferBarrier(particleDispatchBuffer, ResourceStates::UnorderedAccessBit);
-			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
-			CmdEndBarrier();
-
-			VLParticleDispatchRC rc = {};
-			rc.tileBufferIndex = GetBufferIndexUAV(particleHitBuffer);
-			rc.dispatchBufferIndex = GetBufferIndexUAV(particleDispatchBuffer);
-			rc.particleTileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
-			VectorCopy(frustumTileSize, rc.tileResolution);
-
-			CmdBindPipeline(particleDispatchPipeline);
-			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-			CmdDispatch((frustumTileSize[0] + 3) / 4, (frustumTileSize[1] + 3) / 4, (frustumTileSize[2] + 3) / 4);
+			CmdCopyBuffer(particleDispatchBuffer, 0, particleCounterBuffer, 4, 4);
 		}
 
 		{
 			SCOPED_DEBUG_LABEL("Injection", 1.0f, 1.0f, 1.0f);
 
 			CmdBeginBarrier();
-			CmdBufferBarrier(particleBuffer, ResourceStates::ComputeShaderAccessBit);
+			CmdBufferBarrier(ps.particleBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleTileIndexBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleIndexBuffer, ResourceStates::UnorderedAccessBit);
+			CmdBufferBarrier(particleCounterBuffer, ResourceStates::UnorderedAccessBit);
 			CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
 			CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
 			CmdTextureBarrier(materialTextureC, ResourceStates::UnorderedAccessBit);
 			CmdBufferBarrier(particleDispatchBuffer, ResourceStates::IndirectDispatchBit);
 			CmdEndBarrier();
 
-			VLParticleRC rc = {};
+			VLParticleInjectionRC rc = {};
+			rc.particleBufferIndex = GetBufferIndexUAV(ps.particleBuffer);
 			rc.materialTextureAIndex = GetTextureIndexUAV(materialTextureA, 0);
 			rc.materialTextureBIndex = GetTextureIndexUAV(materialTextureB, 0);
 			rc.materialTextureCIndex = GetTextureIndexUAV(materialTextureC, 0);
 			rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
-			rc.particleBufferIndex = GetBufferIndexSRV(particleBuffer);
-			rc.particleCount = particleCount;
+			rc.tileIndexBufferIndex = GetBufferIndexUAV(particleTileIndexBuffer);
+			rc.particleIndexBufferIndex = GetBufferIndexUAV(particleIndexBuffer);
+			rc.counterBufferIndex = GetBufferIndexUAV(particleCounterBuffer);
 			rc.tileCount = frustumTileSize[0] * frustumTileSize[1] * frustumTileSize[2];
 			VectorCopy(frustumTileScale, rc.tileScale);
+			VectorCopy(frustumTileSize, rc.tileResolution);
 
 			CmdBindPipeline(frustumParticlePipeline);
 			CmdSetComputeRootConstants(0, sizeof(rc), &rc);
@@ -886,96 +1023,190 @@ void VolumetricLight::DrawBegin()
 		}
 	}
 
-	if(particleCount > 0)
+	// NanoVDB: integrated GPUs are too slow and will trigger a TDR
+	if(!rhiInfo.isUMA)
 	{
-		SCOPED_RENDER_PASS("VL Extinction Particles", 1.0f, 1.0f, 1.0f);
+		SCOPED_RENDER_PASS("VL NanoVDB", 1.0f, 1.0f, 1.0f);
 
-		for(int c = 0; c < 4; c++)
+		NanoVDBManager& vdb = crp.vdbManager;
+
+		for(uint32_t i = 0; i < vdb.drawInstances.count; i++)
 		{
+			const NanoVDBManager::Instance& instance = vdb.instances[i];
+			const NanoVDBManager::DrawInstance& drawInstance = vdb.drawInstances[i];
+
+			NanoVDBTransform transform = {};
+			vdb.MakeWorldToIndexMatrix(transform.worldToIndex, instance);
+			VectorCopy(instance.originOffset, transform.originOffset);
+			VectorCopy(instance.position, transform.translation);
+
+			if(drawInstance.smokeByteOffset > 0 || drawInstance.fireByteOffset > 0)
 			{
-				SCOPED_DEBUG_LABEL("Pre-pass", 1.0f, 1.0f, 1.0f);
+				SCOPED_DEBUG_LABEL("Frustum", 1.0f, 1.0f, 1.0f);
 
 				CmdBeginBarrier();
-				CmdBufferBarrier(particleBuffer, ResourceStates::ComputeShaderAccessBit);
-				CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
+				CmdBufferBarrier(drawInstance.buffer, ResourceStates::ComputeShaderAccessBit);
+				if(tr.world->lightGridData != NULL)
+				{
+					CmdTextureBarrier(ambientLightTextureA, ResourceStates::ComputeShaderAccessBit);
+					CmdTextureBarrier(ambientLightTextureB, ResourceStates::ComputeShaderAccessBit);
+				}
+				CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureC, ResourceStates::UnorderedAccessBit);
 				CmdEndBarrier();
 
-				CmdClearBufferUAV(particleHitBuffer, 0);
+				// order change: fw, left, up -> left, up, fw
+				const orientationr_t& orient = backEnd.viewParms.orient;
+				vec3_t forward, left, up;
+				TransformPosition(forward, transform.worldToIndex, orient.axis[0]);
+				TransformPosition(left, transform.worldToIndex, orient.axis[1]);
+				TransformPosition(up, transform.worldToIndex, orient.axis[2]);
+				VectorNormalize(forward);
+				VectorNormalize(left);
+				VectorNormalize(up);
+				transform.stepSize[0] = VoxelStepSize(left, instance.scale);
+				transform.stepSize[1] = VoxelStepSize(up, instance.scale);
+				transform.stepSize[2] = VoxelStepSize(forward, instance.scale);
 
-				CmdBeginBarrier();
-				CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
-				CmdEndBarrier();
+				const float transStepScale =
+					max3(instance.scale[0], instance.scale[1], instance.scale[2]) * (float)vdb.ambientRaymarchLOD;
 
-				VLParticlePreProcessExtinctionRC rc = {};
-				rc.tileBufferIndex = GetBufferIndexUAV(particleHitBuffer);
-				rc.particleBufferIndex = GetBufferIndexSRV(particleBuffer);
-				rc.particleCount = particleCount;
-				VectorCopy(extinctionSize, rc.fullResolution);
-				VectorCopy(extinctionTileSize, rc.tileResolution);
-				VectorCopy(extinctionTileScale, rc.tileScale);
-				rc.extinctionWorldScale = extinctionVolumeScale[c];
+				VLNanoVDBFrustInjectionRC rc = {};
+				SetLightGridRootConstants(rc.lightGrid);
+				rc.nanovdbBufferIndex = GetBufferIndexSRV(drawInstance.buffer);
+				rc.blackbodyTextureIndex = GetTextureIndexSRV(crp.blackbodyTexture);
+				rc.materialTextureAIndex = GetTextureIndexUAV(materialTextureA, 0);
+				rc.materialTextureBIndex = GetTextureIndexUAV(materialTextureB, 0);
+				rc.materialTextureCIndex = GetTextureIndexUAV(materialTextureC, 0);
+				rc.scatterExtTextureIndex = GetTextureIndexUAV(scatterExtTexture, 0);
+				rc.frustumVisTextureIndex = GetTextureIndexUAV(frustumVisTexture, 0);
+				rc.densityGridByteOffset = drawInstance.smokeByteOffset;
+				rc.flamesGridByteOffset = drawInstance.fireByteOffset;
+				rc.densityGridByteOffset2 = drawInstance.smokeByteOffset2;
+				rc.flamesGridByteOffset2 = drawInstance.fireByteOffset2;
+				rc.linearInterpolation = vdb.linearInterpolation ? 1 : 0;
+				rc.accurateOverlapTest = vdb.accurateOverlapTest ? 1 : 0;
+				rc.ambientAngularCoverage = vdb.ambientIncreasedCoverage ? 1 : 0;
+				rc.densityExtinctionScale = instance.smokeExtinctionScale;
+				rc.densityAlbedo = instance.smokeAlbedo;
+				rc.flamesEmissionScale = instance.fireEmissionScale;
+				rc.flamesTemperatureScale = instance.fireTemperatureScale;
+				rc.transform = transform;
+				rc.stepScale = vdb.supersampling ? 0.5f : 1.0f;
+				rc.transStepScale = transStepScale;
+				rc.t = drawInstance.t;
 
-				CmdBindPipeline(particlePreProcessExtinctionPipeline);
+				const bool previewMode = rhiInfo.forceNanoVDBPreviewMode != qfalse || vdb.previewMode;
+				const HPipeline pipeline = previewMode ? frustumVDBLQPipeline : frustumVDBPipeline;
+				CmdBindPipeline(pipeline);
 				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-				CmdDispatch((particleCount + 63) / 64, 1, 1);
+				CmdDispatch((frustumSize[0] + 3) / 4, (frustumSize[1] + 3) / 4, (frustumSize[2] + 3) / 4);
+			}
+
+			if(drawInstance.smokeByteOffset > 0 || drawInstance.smokeByteOffset2 > 0)
+			{
+				vec3_t axisX, axisY, axisZ;
+				VectorSet(axisX, 1, 0, 0);
+				VectorSet(axisY, 0, 1, 0);
+				VectorSet(axisZ, 0, 0, 1);
+				transform.stepSize[0] = VoxelStepSize(axisX, instance.scale);
+				transform.stepSize[1] = VoxelStepSize(axisY, instance.scale);
+				transform.stepSize[2] = VoxelStepSize(axisZ, instance.scale);
+
+				for(int c = 0; c < 4; c++)
+				{
+					SCOPED_DEBUG_LABEL("Extinction", 1.0f, 1.0f, 1.0f);
+
+					CmdBeginBarrier();
+					CmdBufferBarrier(drawInstance.buffer, ResourceStates::ComputeShaderAccessBit);
+					CmdTextureBarrier(extinctionTextures[c], ResourceStates::UnorderedAccessBit);
+					CmdEndBarrier();
+
+					VLNanoVDBExtInjectionRC rc = {};
+					rc.nanovdbBufferIndex = GetBufferIndexSRV(drawInstance.buffer);
+					rc.extinctionTextureIndex = GetTextureIndexUAV(extinctionTextures[c], 0);
+					rc.worldScale = extinctionVolumeScale[c];
+					rc.densityGridByteOffset = drawInstance.smokeByteOffset;
+					rc.densityGridByteOffset2 = drawInstance.smokeByteOffset2;
+					rc.linearInterpolation = vdb.linearInterpolation ? 1 : 0;
+					rc.densityExtinctionScale = instance.smokeExtinctionScale;
+					rc.transform = transform;
+					rc.t = drawInstance.t;
+
+					CmdBindPipeline(extinctionVDBPipeline);
+					CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+					CmdDispatch((extinctionSize[0] + 3) / 4, (extinctionSize[1] + 3) / 4, (extinctionSize[2] + 3) / 4);
+				}
+			}
+		}
+
+		uint32_t fireOffsetMask = 0;
+		for(uint32_t i = 0; i < vdb.drawInstances.count; i++)
+		{
+			fireOffsetMask |= vdb.drawInstances[i].fireByteOffset;
+		}
+		const bool hasFire = fireOffsetMask > 0;
+		if(hasFire && !vdb.previewMode && vdb.emissiveScatterScale > 0.0f)
+		{
+			VLNanoVDBLightPropRC rc = {};
+			rc.materialTextureAIndex = GetTextureIndexUAV(materialTextureA, 0);
+			rc.materialTextureBIndex = GetTextureIndexUAV(materialTextureB, 0);
+			rc.emissiveScatter = vdb.emissiveScatterScale;
+
+			{
+				SCOPED_DEBUG_LABEL("Light Propagation +X", 1.0f, 1.0f, 1.0f);
+
+				CmdBeginBarrier();
+				CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
+				CmdEndBarrier();
+
+				CmdBindPipeline(frustumLightPropPXPipeline);
+				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+				CmdDispatch((frustumSize[1] + 7) / 8, (frustumSize[2] + 7) / 8, 1);
 			}
 
 			{
-				SCOPED_DEBUG_LABEL("Clear Dispatch", 1.0f, 1.0f, 1.0f);
+				SCOPED_DEBUG_LABEL("Light Propagation -X", 1.0f, 1.0f, 1.0f);
 
 				CmdBeginBarrier();
-				CmdBufferBarrier(particleDispatchClearBuffer, ResourceStates::CopySourceBit);
-				CmdBufferBarrier(particleDispatchBuffer, ResourceStates::CopyDestinationBit);
+				CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
 				CmdEndBarrier();
 
-				CmdCopyBuffer(particleDispatchBuffer, particleDispatchClearBuffer);
+				CmdBindPipeline(frustumLightPropNXPipeline);
+				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
+				CmdDispatch((frustumSize[1] + 7) / 8, (frustumSize[2] + 7) / 8, 1);
 			}
 
 			{
-				SCOPED_DEBUG_LABEL("Prepare Dispatch", 1.0f, 1.0f, 1.0f);
+				SCOPED_DEBUG_LABEL("Light Propagation +Y", 1.0f, 1.0f, 1.0f);
 
 				CmdBeginBarrier();
-				CmdBufferBarrier(particleHitBuffer, ResourceStates::UnorderedAccessBit);
-				CmdBufferBarrier(particleDispatchBuffer, ResourceStates::UnorderedAccessBit);
-				CmdBufferBarrier(particleTileBuffer, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
 				CmdEndBarrier();
 
-				VLParticleDispatchRC rc = {};
-				rc.tileBufferIndex = GetBufferIndexUAV(particleHitBuffer);
-				rc.dispatchBufferIndex = GetBufferIndexUAV(particleDispatchBuffer);
-				rc.particleTileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
-				VectorCopy(extinctionTileSize, rc.tileResolution);
-
-				CmdBindPipeline(particleDispatchPipeline);
+				CmdBindPipeline(frustumLightPropPYPipeline);
 				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-				CmdDispatch((extinctionTileSize[0] + 3) / 4, (extinctionTileSize[1] + 3) / 4, (extinctionTileSize[2] + 3) / 4);
+				CmdDispatch((frustumSize[0] + 7) / 8, (frustumSize[2] + 7) / 8, 1);
 			}
 
 			{
-				SCOPED_DEBUG_LABEL("Injection", 1.0f, 1.0f, 1.0f);
+				SCOPED_DEBUG_LABEL("Light Propagation -Y", 1.0f, 1.0f, 1.0f);
 
 				CmdBeginBarrier();
-				CmdBufferBarrier(particleBuffer, ResourceStates::ComputeShaderAccessBit);
-				CmdTextureBarrier(extinctionTextures[c], ResourceStates::UnorderedAccessBit);
-				CmdBufferBarrier(particleDispatchBuffer, ResourceStates::IndirectDispatchBit);
+				CmdTextureBarrier(materialTextureA, ResourceStates::UnorderedAccessBit);
+				CmdTextureBarrier(materialTextureB, ResourceStates::UnorderedAccessBit);
 				CmdEndBarrier();
 
-				VLParticleExtinctionRC rc = {};
-				rc.extinctionTextureIndex = GetTextureIndexUAV(extinctionTextures[c], 0);
-				rc.tileBufferIndex = GetBufferIndexUAV(particleTileBuffer);
-				rc.particleBufferIndex = GetBufferIndexSRV(particleBuffer);
-				rc.particleCount = particleCount;
-				rc.tileCount = extinctionTileSize[0] * extinctionTileSize[1] * extinctionTileSize[2];
-				rc.extinctionWorldScale = extinctionVolumeScale[c];
-				VectorCopy(extinctionTileScale, rc.tileScale);
-
-				CmdBindPipeline(extinctionParticlePipeline);
+				CmdBindPipeline(frustumLightPropNYPipeline);
 				CmdSetComputeRootConstants(0, sizeof(rc), &rc);
-				CmdDispatchIndirect(particleDispatchBuffer, 0);
+				CmdDispatch((frustumSize[0] + 7) / 8, (frustumSize[2] + 7) / 8, 1);
 			}
 		}
 	}
-#endif
 
 	{
 		SCOPED_RENDER_PASS("VL Anisotropy Avg", 1.0f, 1.0f, 1.0f);
@@ -1010,15 +1241,7 @@ void VolumetricLight::DrawBegin()
 		VLAmbientRC rc = {};
 		rc.materialTextureAIndex = GetTextureIndexUAV(materialTextureA, 0);
 		rc.scatterExtTextureIndex = GetTextureIndexUAV(scatterExtTexture, 0);
-		rc.isLightGridAvailable = tr.world->lightGridData != NULL;
-		if(rc.isLightGridAvailable)
-		{
-			rc.ambientLightTextureAIndex = GetTextureIndexSRV(ambientLightTextureA);
-			rc.ambientLightTextureBIndex = GetTextureIndexSRV(ambientLightTextureB);
-			VectorCopy(lightGridCenter, rc.centerPosition);
-			VectorCopy(tr.world->lightGridSize, rc.worldScale);
-			rc.ambientSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
-		}
+		SetLightGridRootConstants(rc.lightGrid);
 
 		CmdBindPipeline(frustumAmbientPipeline);
 		CmdSetComputeRootConstants(0, sizeof(rc), &rc);
@@ -1082,6 +1305,11 @@ void VolumetricLight::DrawPointLight(const dlight_t& light)
 
 void VolumetricLight::DrawSunlight()
 {
+	if(!drawSunlight)
+	{
+		return;
+	}
+
 	SCOPED_RENDER_PASS("VL Sunlight", 1.0f, 1.0f, 1.0f);
 
 	CmdBeginBarrier();
@@ -1099,7 +1327,7 @@ void VolumetricLight::DrawSunlight()
 	// each cascade needs to sample the higher level for setting the initial transmittance value
 	for(int c = 3; c >= 0; c--)
 	{
-		SCOPED_DEBUG_LABEL("VL Sunlight Shadow", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Shadow", 1.0f, 1.0f, 1.0f);
 
 		CmdBeginBarrier();
 		CmdTextureBarrier(sunShadowTextures[c], ResourceStates::UnorderedAccessBit);
@@ -1124,7 +1352,7 @@ void VolumetricLight::DrawSunlight()
 	}
 
 	{
-		SCOPED_DEBUG_LABEL("VL Sunlight Vis", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Vis", 1.0f, 1.0f, 1.0f);
 
 		CmdBeginBarrier();
 		CmdTextureBarrier(crp.depthMinMaxTexture, ResourceStates::ComputeShaderAccessBit);
@@ -1152,6 +1380,7 @@ void VolumetricLight::DrawSunlight()
 
 		VLSunlightVisRC rc = {};
 		rc.visTextureIndex = GetTextureIndexUAV(sunlightVisTexture, 0);
+		rc.frustumVisTextureIndex = GetTextureIndexUAV(frustumVisTexture, 0);
 		rc.depthMip = depthMip;
 		rc.jitter[0] = (0.5f * jitterXY[2 * jitterXYSampleIndex + 0]) * maxJitterRadiusXY;
 		rc.jitter[1] = (0.5f * jitterXY[2 * jitterXYSampleIndex + 1]) * maxJitterRadiusXY;
@@ -1164,7 +1393,7 @@ void VolumetricLight::DrawSunlight()
 
 	if(!firstFrame)
 	{
-		SCOPED_DEBUG_LABEL("VL Sunlight Vis Temporal", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Vis Temporal", 1.0f, 1.0f, 1.0f);
 
 		CmdBeginBarrier();
 		CmdTextureBarrier(prevSunlightVisTexture, ResourceStates::ComputeShaderAccessBit);
@@ -1177,13 +1406,13 @@ void VolumetricLight::DrawSunlight()
 		rc.prevTextureSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 		rc.alpha = 0.9f;
 
-		CmdBindPipeline(frustumTemporalPipeline);
+		CmdBindPipeline(frustumTemporalFloatPipeline);
 		CmdSetComputeRootConstants(0, sizeof(rc), &rc);
 		CmdDispatch((frustumSize[0] + 3) / 4, (frustumSize[1] + 3) / 4, (frustumSize[2] + 3) / 4);
 	}
 
 	{
-		SCOPED_DEBUG_LABEL("VL Sunlight Vis Copy", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Vis Copy", 1.0f, 1.0f, 1.0f);
 
 		CmdBeginBarrier();
 		CmdTextureBarrier(sunlightVisTexture, ResourceStates::CopySourceBit);
@@ -1194,7 +1423,7 @@ void VolumetricLight::DrawSunlight()
 	}
 
 	{
-		SCOPED_DEBUG_LABEL("VL Sunlight", 1.0f, 1.0f, 1.0f);
+		SCOPED_DEBUG_LABEL("Sunlight", 1.0f, 1.0f, 1.0f);
 
 		CmdBeginBarrier();
 		for(int c = 0; c < 4; c++)
@@ -1318,11 +1547,8 @@ void VolumetricLight::DrawDebug()
 		CmdEndBarrier();
 
 		VLAmbientVizRC rc = {};
-		rc.lightGridTextureAIndex = GetTextureIndexSRV(ambientLightTextureA);
-		rc.lightGridTextureBIndex = GetTextureIndexSRV(ambientLightTextureB);
-		VectorCopy(tr.world->lightGridSize, rc.worldScale);
+		SetLightGridRootConstants(rc.lightGrid);
 		rc.sphereScale = debugSphereScale;
-		VectorCopy(lightGridCenter, rc.centerPosition);
 
 		const uint32_t voxelCount = tr.world->lightGridBounds[0] * tr.world->lightGridBounds[1] * tr.world->lightGridBounds[2];
 		const uint32_t vertexCount = voxelCount * 6;
@@ -1359,18 +1585,14 @@ void VolumetricLight::DrawGUI()
 			ImGuiColorEditFlags_NoAlpha |
 			ImGuiColorEditFlags_DisplayRGB |
 			ImGuiColorEditFlags_InputRGB;
-		ImGui::ColorEdit3("Ambient light color", ambientColor, colorEditFlags);
-		ImGui::SliderFloat("Ambient light intensity", &ambientIntensity, 0.0f, 10.0f);
-
-		ImGui::Separator();
 
 		if(fogCount < ARRAY_LEN(fogs) && ImGui::Button("Add Fog"))
 		{
 			const float fogSize = 40.0f;
 			Fog& fog = fogs[fogCount++];
 			fog = {};
-			fog.extinction = 0.1f;
-			fog.albedo = 0.5f;
+			fog.extinction = OpaqueDistanceToExtinction(5000.0f);
+			fog.albedo = 0.7f;
 			VectorSet(fog.scatterColor, 1, 1, 1);
 			fog.emissive = 0.0f;
 			VectorSet(fog.emissiveColor, 1, 1, 1);
@@ -1379,7 +1601,7 @@ void VolumetricLight::DrawGUI()
 			fog.noiseSpatialPeriod = 50.0f;
 			fog.noiseTimePeriod = 8.0f;
 			fog.isHeightFog = false;
-			fog.isGlobalFog = false;
+			fog.isGlobalFog = true;
 			for(int a = 0; a < 3; a++)
 			{
 				fog.boxMin[a] = backEnd.refdef.vieworg[a] - fogSize;
@@ -1401,6 +1623,7 @@ void VolumetricLight::DrawGUI()
 		const char* axisNames[3] = { "X", "Y", "Z" };
 
 		ImGui::BeginTabBar("Tabs#Fogs", ImGuiTabBarFlags_AutoSelectNewTabs);
+
 		for(int i = 0; i < fogCount; i++)
 		{
 			if(ImGui::BeginTabItem(va("#%d", i + 1)))
@@ -1440,28 +1663,104 @@ void VolumetricLight::DrawGUI()
 				}
 			}
 		}
+
+		if(ImGui::BeginTabItem("Main"))
+		{
+			bool enableVL = crp_volLight->integer != 0;
+			if(ImGui::Checkbox("Enable volumetric lighting", &enableVL))
+			{
+				Cvar_Set(crp_volLight->name, enableVL ? "1" : "0");
+			}
+			ImGui::Checkbox("Enable sunlight", &drawSunlight);
+
+			ImGui::Separator();
+			ImGui::Checkbox("Enable light grid", &enableLightGrid);
+			ImGui::ColorEdit3("Ambient light color", ambientColorGUI, colorEditFlags);
+			ImGui::SliderFloat("Ambient light intensity", &ambientIntensity, 0.0f, 1.0f);
+
+			ImGui::Separator();
+			ImGui::SliderFloat("Sunlight intensity", &crp.sunlightData.intensityVL, 0.0f, 200.0f);
+			ImGui::SliderFloat("Point light intensity", &pointLightIntensity, 0.0f, 200.0f);
+
+			const float brightness = Brightness(ambientColorGUI);
+			if(brightness > 0.000001f)
+			{
+				const float scale = 0.5f / brightness;
+				for(int i = 0; i < 3; i++)
+				{
+					ambientColor[i] = ambientColorGUI[i] * scale;
+				}
+			}
+			else
+			{
+				VectorSet(ambientColor, 0.5f, 0.5f, 0.5f);
+			}
+
+			ImGui::EndTabItem();
+		}
+
+		if(ImGui::BeginTabItem("Resolution"))
+		{
+			const float titleWidth = 14.0f * ImGui::GetFontSize();
+			RadioButton(&xySubsampling, titleWidth, "X/Y sub-sampling", 3, "2x", 1, "4x", 2, "8x", 3);
+			RadioButton(&zResolution, titleWidth, "Z resolution", 3, "128", 128, "256", 256, "512", 512);
+			RadioButton(&extinctionResolution, titleWidth, "Extinction resolution", 3, "64", 64, "128", 128, "256", 256);
+			RadioButton(&sunShadowResolution, titleWidth, "Sun shadow resolution", 3, "64", 64, "128", 128, "256", 256);
+			RadioButton(&pointShadowResolution, titleWidth, "Point shadow resolution", 3, "32", 32, "64", 64, "128", 128);
+
+			int divisor = 1;
+			for(int i = 0; i < xySubsampling; i++)
+			{
+				divisor *= 2;
+			}
+
+			if((glConfig.vidWidth / divisor) != frustumSize[0] ||
+				(glConfig.vidHeight / divisor) != frustumSize[1] ||
+				zResolution != frustumSize[2] ||
+				extinctionResolution != extinctionSize[0] ||
+				sunShadowResolution != sunShadowSize[0] ||
+				pointShadowResolution != shadowPixelCount)
+			{
+				if(ImGui::Button("Video restart"))
+				{
+					Cbuf_AddText("vid_restart\n");
+				}
+			}
+
+			ImGui::EndTabItem();
+		}
+
 		if(ImGui::BeginTabItem("Debug"))
 		{
 			if(tr.world->lightGridData != NULL)
 			{
 				ImGui::Checkbox("Draw ambient light grid", &drawAmbientDebug);
-				ImGui::SliderFloat("Voxel sphere scale", &debugSphereScale, 0.25f, 1.0f);
+				if(drawAmbientDebug)
+				{
+					ImGui::SliderFloat("Voxel sphere scale", &debugSphereScale, 0.25f, 1.0f);
+				}
 			}
 			else
 			{
 				ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "No valid light grid was found for this map");
 			}
 
-			ImGui::NewLine();
-			ImGui::SliderInt("Extinction cascade", &debugExtinctionCascadeIndex, 0, 3);
+			ImGui::Separator();
 			ImGui::Checkbox("Draw extinction volume", &drawExtinctionDebug);
-			ImGui::SliderFloat("Extinction value scale", &debugExtinctionScale, 1.0f, 1000.0f);
+			if(drawExtinctionDebug)
+			{
+				ImGui::SliderInt("Extinction cascade", &debugExtinctionCascadeIndex, 0, 3);
+				ImGui::SliderFloat("Extinction value scale", &debugExtinctionScale, 1.0f, 1000.0f);
+			}
 
-			ImGui::NewLine();
-			ImGui::SliderInt("Sun shadow cascade", &debugSunShadowCascadeIndex, 0, 3);
+			ImGui::Separator();
 			ImGui::Checkbox("Draw sun shadow volume", &drawSunShadowDebug);
+			if(drawSunShadowDebug)
+			{
+				ImGui::SliderInt("Sun shadow cascade", &debugSunShadowCascadeIndex, 0, 3);
+			}
 
-			ImGui::NewLine();
+			ImGui::Separator();
 			ImGui::Checkbox("Lock camera position", &lockCameraPosition);
 			ImGui::SliderFloat("Voxel box scale", &debugBoxScale, 0.25f, 1.0f);
 
@@ -1542,5 +1841,18 @@ void VolumetricLight::SaveFogFile(const char* filePath)
 		FS_EnableCNQ3FolderWrites(qtrue);
 		ri.FS_WriteFile(filePath, &fogs[0], fogCount * sizeof(fogs[0]));
 		FS_EnableCNQ3FolderWrites(qfalse);
+	}
+}
+
+void VolumetricLight::SetLightGridRootConstants(LightGridRC& rc)
+{
+	rc.isAvailable = tr.world->lightGridData != NULL && enableLightGrid;
+	if(rc.isAvailable)
+	{
+		rc.textureAIndex = GetTextureIndexSRV(ambientLightTextureA);
+		rc.textureBIndex = GetTextureIndexSRV(ambientLightTextureB);
+		VectorCopy(lightGridCenter, rc.centerPosition);
+		VectorCopy(tr.world->lightGridSize, rc.worldScale);
+		rc.samplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 	}
 }

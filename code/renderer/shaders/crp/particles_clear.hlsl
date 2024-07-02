@@ -18,38 +18,45 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// volumetric lighting: update indirect dispatch buffer for particle injection
+// GPU particle system: emitter and particle free list initialization
 
 
 #include "common.hlsli"
+#include "scene_view.h.hlsli"
 
 
 cbuffer RootConstants
 {
-	uint3 tileResolution;
-	uint tileBufferIndex;
-	uint dispatchBufferIndex;
-	uint particleTileBufferIndex;
+	uint emitterBufferIndex;
+	uint deadBufferIndex;
+	uint emitterIndex;
+	uint firstParticle;
+	uint particleCount;
+	float maxSeconds;
 }
 
-[numthreads(4, 4, 4)]
+[numthreads(64, 1, 1)]
 void cs(uint3 id : SV_DispatchThreadID)
 {
-	if(any(id >= tileResolution))
+	if(id.x >= particleCount)
 	{
 		return;
 	}
 
-	RWByteAddressBuffer dispatchBuffer = ResourceDescriptorHeap[dispatchBufferIndex];
-	RWByteAddressBuffer tileHitBuffer = ResourceDescriptorHeap[tileBufferIndex];
-	RWStructuredBuffer<uint3> tileWorkBuffer = ResourceDescriptorHeap[particleTileBufferIndex];
-
-	uint tileIndex = FlattenIndex(id, tileResolution);
-	uint hasParticle = tileHitBuffer.Load(tileIndex * 4);
-	if(hasParticle != 0)
+	if(id.x == 0)
 	{
-		uint workIndex;
-		dispatchBuffer.InterlockedAdd(0, 1, workIndex);
-		tileWorkBuffer[workIndex] = id;
+		RWStructuredBuffer<ParticleEmitter> emitterBuffer = ResourceDescriptorHeap[emitterBufferIndex];
+		ParticleEmitter e;
+		e.deadCount = particleCount;
+		e.firstIndex = firstParticle;
+		e.liveCount = 0;
+		e.liveCount2 = 0;
+		e.totalCount = particleCount;
+		e.emitCount = 0;
+		e.maxSeconds = maxSeconds;
+		emitterBuffer[emitterIndex] = e;
 	}
+
+	RWStructuredBuffer<uint> deadBuffer = ResourceDescriptorHeap[deadBufferIndex];
+	deadBuffer[firstParticle + id.x] = particleCount - 1 - id.x;
 }

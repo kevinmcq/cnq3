@@ -438,6 +438,142 @@ struct Sunlight
 	HTexture penumbraTexture;
 };
 
+struct VDBSequenceDesc
+{
+	const char* folderPath = NULL;
+	const char* smokeGridName = "density";
+	const char* fireGridName = "flames";
+	vec3_t originOffset = {}; // index space
+	vec3_t position = { 700 }; // world space
+	vec3_t anglesRad = {}; // in radians
+	vec3_t scale = { 1.0f, 1.0f, 1.0f };
+	float smokeExtinctionScale = 1.0f;
+	float smokeAlbedo = 0.9f; // real smoke: 0.9 to 0.97
+	float fireEmissionScale = 0.1f;
+	float fireTemperatureScale = 1000.0f;
+	float frameRate = 60.0f;
+	int startTimeMS = 0;
+	int startTimeUS = 0;
+	bool loop = false;
+	bool useSequenceOffset = true;
+	bool gpuResident = false;
+};
+
+struct NanoVDBManager
+{
+	struct Instance;
+	struct DrawInstance;
+	struct CPUFrame;
+
+	void Init();
+	void DrawGUI();
+	void BeforeFrame();
+	bool AddSequence(const VDBSequenceDesc& desc);
+	void MakeWorldToIndexMatrix(matrix3x3_t matrix, const Instance& instance);
+	void Purge();
+	int FindStreamedFrameIndex(uint32_t sequenceIndex, uint32_t frameIndex);
+
+	struct Sequence
+	{
+		char folderPath[64];
+		vec3_t originOffset;
+		vec3_t scale;
+		HBuffer buffer;
+		uint32_t bufferByteCount;
+		uint32_t frameCount;
+		uint32_t firstFrameIndex;
+	};
+
+	struct Instance
+	{
+		char smokeGridName[64];
+		char fireGridName[64];
+		vec3_t originOffset; // index space
+		vec3_t position; // world space
+		vec3_t anglesRad; // in radians
+		vec3_t scale;
+		float smokeExtinctionScale;
+		float smokeAlbedo;
+		float fireEmissionScale;
+		float fireTemperatureScale;
+		float frameRate;
+		int startTimeMS;
+		int startTimeUS;
+		uint32_t sequenceIndex;
+		bool loop;
+	};
+
+	struct DrawInstance
+	{
+		HBuffer buffer;
+		uint32_t smokeByteOffset;
+		uint32_t fireByteOffset;
+		uint32_t smokeByteOffset2;
+		uint32_t fireByteOffset2;
+		float t;
+	};
+
+	struct GPUFrame
+	{
+		uint32_t smokeByteOffset;
+		uint32_t fireByteOffset;
+	};
+
+	struct CPUFrame
+	{
+		char filePath[64];
+		uint32_t smokeByteOffset;
+		uint32_t smokeByteCount;
+		uint32_t fireByteOffset;
+		uint32_t fireByteCount;
+	};
+
+	struct StreamedFrame
+	{
+		uint32_t sequenceIndex;
+		uint32_t frameIndex;
+		uint32_t smokeByteOffset;
+		uint32_t flamesByteOffset;
+	};
+
+	StaticArray<Sequence, 16> sequences;
+	StaticArray<Instance, 64> instances;
+	StaticArray<DrawInstance, 64> drawInstances; // for the current frame
+	StaticArray<StreamedFrame, 128> streamedFrames; // for the current frame
+	StaticArray<GPUFrame, 4096> gpuFrames;
+	StaticArray<CPUFrame, 4096> cpuFrames;
+	HBuffer streamBuffers[FrameCount + 1];
+	uint32_t streamBufferByteCount;
+	uint32_t streamBufferIndex;
+	bool windowActive = false;
+	bool linearInterpolation = false;
+	bool accurateOverlapTest = false;
+	bool supersampling = false;
+	int ambientRaymarchLOD = 8;
+	bool ambientIncreasedCoverage = true;
+	bool previewMode = false;
+	float emissiveScatterScale = 0.5f;
+};
+
+struct ParticleSystem
+{
+	void Init();
+	void Draw();
+
+//private:
+	HPipeline clearPipeline;
+	HPipeline setupPipeline;
+	HPipeline emitPipeline;
+	HPipeline simulatePipeline;
+	HBuffer particleBuffer;
+	HBuffer liveBuffers[2]; // indices before and after simulation
+	HBuffer deadBuffer; // indices
+	HBuffer emitterBuffer;
+	HBuffer indirectBuffer; // 0: emit dispatch, 1: simulate dispatch
+	uint32_t liveBufferReadIndex;
+	bool needsClearing;
+};
+
 struct VolumetricLight
 {
 	void Init();
@@ -453,6 +589,7 @@ struct VolumetricLight
 	bool ShouldDrawDebug();
 	bool LoadFogFile(const char* filePath);
 	void SaveFogFile(const char* filePath);
+	void SetLightGridRootConstants(struct LightGridRC& rc);
 
 	// GUI/user-friendly data layout
 	struct Fog
@@ -462,9 +599,9 @@ struct VolumetricLight
 		vec3_t boxMin;
 		vec3_t boxMax;
 		float extinction;
-		float albedo; // scatter / extinction
+		float albedo; // thin fog: 0.3 to 0.5, thick fog: 0.6 to 0.9
 		float emissive;
-		float anisotropy;
+		float anisotropy; // thin fog: 0.9, thick fog: 0.9 with strong backscatter
 		float noiseStrength;
 		float noiseSpatialPeriod;
 		float noiseTimePeriod;
@@ -472,30 +609,30 @@ struct VolumetricLight
 		bool isHeightFog;
 	};
 
-#if defined(VL_CPU_PARTICLES)
-	HPipeline particleDispatchPipeline;
-	HPipeline particlePreProcessExtinctionPipeline;
-	HPipeline particlePreProcessFrustumPipeline;
-	HPipeline extinctionParticlePipeline;
-	HPipeline frustumParticlePipeline;
-	HBuffer particleBuffer; // should be double buffered...
-	HBuffer particleHitBuffer; // for each tile, is there at least 1 particle?
-	HBuffer particleTileBuffer; // array of tiles, each tile has a uint3 index
-	HBuffer particleDispatchBuffer; // indirect dispatch buffer
-	HBuffer particleDispatchClearBuffer; // indirect dispatch buffer with values (0, 1, 1)
-	uint32_t particleCount;
-#endif
-
 	Fog fogs[64];
 	uint32_t fogCount = 0;
 	HPipeline extinctionFogPipeline;
+	HPipeline extinctionVDBPipeline;
 	HPipeline frustumAmbientPipeline;
 	HPipeline frustumAnisotropyPipeline;
 	HPipeline frustumFogPipeline;
+	HPipeline frustumLightPropNXPipeline;
+	HPipeline frustumLightPropNYPipeline;
+	HPipeline frustumLightPropPXPipeline;
+	HPipeline frustumLightPropPYPipeline;
+	HPipeline frustumParticlePipeline;
 	HPipeline frustumPointLightScatterPipeline;
 	HPipeline frustumRaymarchPipeline;
 	HPipeline frustumSunlightVisPipeline;
-	HPipeline frustumTemporalPipeline;
+	HPipeline frustumTemporalFloatPipeline;
+	HPipeline frustumTemporalFloat4Pipeline;
+	HPipeline frustumVDBPipeline;
+	HPipeline frustumVDBLQPipeline;
+	HPipeline frustumDepthTestPipeline;
+	HPipeline particleClearPipeline;
+	HPipeline particleHitPipeline;
+	HPipeline particleListPipeline;
+	HPipeline particleTilesPipeline;
 	HPipeline pointLightShadowPipeline;
 	HPipeline sunlightScatterPipeline;
 	HPipeline sunlightShadowPipeline;
@@ -514,12 +651,19 @@ struct VolumetricLight
 	HTexture sunShadowTextures[4]; // cube, R = transmittance
 	HTexture ambientLightTextureA; // box, can be NULL, RGB = ambient.rgb, A = directional.r
 	HTexture ambientLightTextureB; // box, can be NULL, RG = directional.gb, B = longitude, A = latitude
+	HTexture frustumVisTexture; // screen tiles, R = Z index of furthest visible froxel tile
+	HBuffer particleTileBuffer; // voxel tiles: StructuredBuffer<Tile>
+	HBuffer particleCounterBuffer; // global counters: StructuredBuffer<Counters>
+	HBuffer particleTileIndexBuffer; // flattened voxel tile indices: StructuredBuffer<uint>
+	HBuffer particleIndexBuffer; // particle indices: StructuredBuffer<uint>
+	HBuffer particleDispatchBuffer; // indirect dispatch buffer
 	uvec3_t frustumSize; // frustum volume pixel counts
 	uvec3_t frustumTileScale; // by how much do we divide
 	uvec3_t frustumTileSize; // frustum volume tile pixel counts
 	uvec3_t extinctionSize; // extinction volume pixel counts
 	uvec3_t extinctionTileScale; // by how much do we divide
 	uvec3_t extinctionTileSize; // extinction volume tile pixel counts
+	uint32_t maxParticleIndexCount; // uint count in particleIndexBuffer
 	uint32_t shadowPixelCount; // @TODO: transform into uvec3_t as well
 	uint32_t jitterCounter;
 	uint32_t depthMip; // has to match the X/Y scale of frustumSize
@@ -527,8 +671,10 @@ struct VolumetricLight
 	float pointShadowVolumeScale; // how many world units per pixel
 	vec4_t sunShadowVolumeScale; // how many world units per pixel
 	uvec3_t sunShadowSize; // sunlight shadow volume pixel counts
-	vec3_t ambientColor;
+	vec3_t ambientColorGUI;
+	vec3_t ambientColor; // normalized to 0.5 brightness
 	float ambientIntensity;
+	float pointLightIntensity = 20.0f;
 	vec3_t debugCameraPosition;
 	float debugBoxScale = 1.0f;
 	float debugExtinctionScale = 50.0f;
@@ -540,10 +686,17 @@ struct VolumetricLight
 	bool lockCameraPosition = false;
 	bool firstFrame = true;
 	bool windowActive = false;
+	bool drawSunlight = true;
+	bool enableLightGrid = true;
 	vec3_t mapBoxMin;
 	vec3_t mapBoxMax;
 	vec3_t lightGridCenter;
 	float debugSphereScale = 0.5f;
+	int xySubsampling = 2;
+	int zResolution = 256;
+	int extinctionResolution = 128;
+	int sunShadowResolution = 128;
+	int pointShadowResolution = 64;
 };
 
 #pragma pack(push, 1)
@@ -551,7 +704,8 @@ struct SunlightData
 {
 	vec3_t direction;
 	vec3_t color;
-	float intensity;
+	float intensityVL = 40.0f;
+	float intensityDL = 2.0f;
 };
 #pragma pack(pop)
 
@@ -657,6 +811,7 @@ struct CRP : IRenderPipeline
 	HTexture lightTexture;
 	HTexture shadingPositionTexture;
 	HTexture renderTarget;
+	HTexture blackbodyTexture;
 	TextureFormat::Id renderTargetFormat;
 	HTexture renderTargets[2];
 	uint32_t renderTargetIndex; // the one to write to
@@ -705,6 +860,8 @@ struct CRP : IRenderPipeline
 	GBufferViz gbufferViz;
 	SunlightEditor sunlightEditor;
 	SunlightData sunlightData;
+	ParticleSystem particleSystem;
+	NanoVDBManager vdbManager;
 };
 
 HPipeline CreateComputePipeline(const char* name, const ShaderByteCode& shader);

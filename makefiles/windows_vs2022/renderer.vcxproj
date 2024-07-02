@@ -59,7 +59,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level4</WarningLevel>
       <PreprocessorDefinitions>DEBUG;_DEBUG;_CRT_SECURE_NO_WARNINGS;WIN32;_WIN32;_HAS_EXCEPTIONS=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\..\cnq3tools\aftermath;..\..\..\cnq3tools\nvapi;..\..\code\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\code;..\..\..\cnq3tools\aftermath;..\..\..\cnq3tools\nvapi;..\..\code\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <Optimization>Disabled</Optimization>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -84,7 +84,7 @@
       <WarningLevel>Level4</WarningLevel>
       <BasicRuntimeChecks>Default</BasicRuntimeChecks>
       <PreprocessorDefinitions>NDEBUG;_CRT_SECURE_NO_WARNINGS;WIN32;_WIN32;_HAS_EXCEPTIONS=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\..\cnq3tools\aftermath;..\..\..\cnq3tools\nvapi;..\..\code\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\code;..\..\..\cnq3tools\aftermath;..\..\..\cnq3tools\nvapi;..\..\code\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <Optimization>MinSpace</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -119,6 +119,7 @@
     <ClInclude Include="..\..\code\renderer\grp_uber_shaders.h" />
     <ClInclude Include="..\..\code\renderer\rhi_local.h" />
     <ClInclude Include="..\..\code\renderer\rhi_public.h" />
+    <ClInclude Include="..\..\code\renderer\shaders\crp\PNanoVDB.h" />
     <ClInclude Include="..\..\code\renderer\smaa_area_texture.h" />
     <ClInclude Include="..\..\code\renderer\smaa_search_texture.h" />
     <ClInclude Include="..\..\code\renderer\srp_local.h" />
@@ -137,7 +138,9 @@
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_motion_blur.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_nano_vdb.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_particles.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_raytracing.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_sun_editor.cpp" />
@@ -275,6 +278,18 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\opaque.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_clear.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_emit.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_setup.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_simulate.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\prepass.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
@@ -317,13 +332,19 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_fog.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_particles.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_nanovdb.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_anisotropy_average.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_depth_test.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_fog.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_nanovdb.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_particles.hlsl">
@@ -338,6 +359,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_inscatter_sunlight.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_light_propagation.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_raymarch.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
@@ -347,13 +371,16 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_temporal.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_dispatch.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_clear.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_extinction.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_hit.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_frustum.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_list.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_tiles.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_shadow_point_light.hlsl">
@@ -423,12 +450,14 @@
     <None Include="..\..\code\renderer\shaders\crp\dof.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\fullscreen.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\light_grid.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\raytracing.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\scene_view.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\simplex_noise.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\typedefs.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\vl_common.h.hlsli" />
+    <None Include="..\..\code\renderer\shaders\crp\vl_nanovdb.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\fog.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\shared.hlsli" />
     <None Include="..\..\code\renderer\shaders\grp\smaa.hlsli" />

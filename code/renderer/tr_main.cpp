@@ -456,6 +456,20 @@ void R_MakeIdentityMatrix( matrix4x4_t m )
 }
 
 
+void R_MakeIdentityMatrix3x3( matrix3x3_t m )
+{
+	m[0] = 1.0f;
+	m[1] = 0.0f;
+	m[2] = 0.0f;
+	m[3] = 0.0f;
+	m[4] = 1.0f;
+	m[5] = 0.0f;
+	m[6] = 0.0f;
+	m[7] = 0.0f;
+	m[8] = 1.0f;
+}
+
+
 void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h )
 {
 	// 2/(r-l)      0            0           0

@@ -292,6 +292,11 @@ void RE_RenderScene( const refdef_t* fd, int us )
 	if ((tr.refdef.rdflags & RDF_NOWORLDMODEL) == 0) {
 		tr.sceneCounterRT++;
 	}
+	if (!tr.hasWorldRender && (tr.refdef.rdflags & RDF_NOWORLDMODEL) == 0) {
+		tr.hasWorldRender = qtrue;
+		tr.worldRenderTimeMS = tr.refdef.time;
+		tr.worldRenderTimeUS = tr.refdef.microSeconds;
+	}
 
 	// setup view parms for the initial view
 	//

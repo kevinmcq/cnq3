@@ -34,24 +34,6 @@ cbuffer RootConstants
 	uint sunlightVisTextureIndex;
 }
 
-float FroxelSize(uint3 index, float3 textureSize, SceneView scene)
-{
-	float3 tcBase = (float3(index) + float3(0.5, 0.5, 0.5)) / textureSize;
-	float3 halfTexel = float3(0.5, 0.5, 0.5) / textureSize;
-	float3 posL = scene.FroxelTCToWorldSpace(tcBase + float3(-halfTexel.x, 0, 0), textureSize);
-	float3 posR = scene.FroxelTCToWorldSpace(tcBase + float3( halfTexel.x, 0, 0), textureSize);
-	float w = distance(posL, posR);
-	float3 posU = scene.FroxelTCToWorldSpace(tcBase + float3(0,  halfTexel.y, 0), textureSize);
-	float3 posD = scene.FroxelTCToWorldSpace(tcBase + float3(0, -halfTexel.y, 0), textureSize);
-	float h = distance(posU, posD);
-	float3 posF = scene.FroxelTCToWorldSpace(tcBase + float3(0, 0,  halfTexel.z), textureSize);
-	float3 posB = scene.FroxelTCToWorldSpace(tcBase + float3(0, 0, -halfTexel.z), textureSize);
-	float d = distance(posF, posB);
-	float size = max3(w, h, d);
-
-	return size;
-}
-
 [numthreads(4, 4, 4)]
 void cs(uint3 id : SV_DispatchThreadID)
 {
@@ -66,7 +48,8 @@ void cs(uint3 id : SV_DispatchThreadID)
 	RWTexture3D<float4> materialTextureB = ResourceDescriptorHeap[materialTextureBIndex];
 	RWTexture3D<float> sunlightVisTexture = ResourceDescriptorHeap[sunlightVisTextureIndex];
 	SceneView scene = GetSceneView();
-	float froxelSize = FroxelSize(id, float3(textureSize), scene);
+	float3 froxelSize3 = scene.FroxelAverageDimensions(id, float3(textureSize));
+	float froxelSize = max3(froxelSize3.x, froxelSize3.y, froxelSize3.z);
 	SunVShadowCascade cascade = scene.GetSunVShadowCascade(froxelSize);
 
 	float3 positionWS = scene.FroxelIndexToWorldSpace(id, textureSize);
@@ -80,7 +63,7 @@ void cs(uint3 id : SV_DispatchThreadID)
 	float3 scattering = materialTextureA[id].rgb;
 	float anisotropy = materialTextureB[id].a;
 	float phase = HenyeyGreenstein(cosTheta, anisotropy);
-	float3 inScattering = vis * scene.sunColor * scene.sunIntensity * scattering * phase;
+	float3 inScattering = vis * scene.sunColor * scene.sunIntensityVL * scattering * phase;
 
 	scatterExtTexture[id].rgb += inScattering;
 }

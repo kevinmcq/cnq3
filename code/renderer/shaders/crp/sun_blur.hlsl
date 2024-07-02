@@ -106,12 +106,11 @@ float4 ps(VOut input) : SV_Target
 		}
 	}
 
-	// @TODO: all light intensities are 50x for light scattering?
 	float visOpaque = weightSum > 0.0 ? visSum / weightSum : 0.0;
 	float visVolume = cascade.TransmittanceAt(positionWS);
 	float vis = visOpaque * visVolume;
 	float lambert = max(dot(normalWS, scene.sunDirection), 0.0);
-	float3 color = vis * scene.sunColor * min(scene.sunIntensity / 10.0, 5.0) * lambert;
+	float3 color = vis * scene.sunColor * scene.sunIntensityDL * lambert;
 	float4 result = float4(color, 1);
 
 	return result;

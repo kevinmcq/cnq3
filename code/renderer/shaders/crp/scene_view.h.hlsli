@@ -34,18 +34,38 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #endif
 
 // @TODO: move out
+struct ParticleEmitter
+{
+	uint firstIndex;
+	uint liveCount; // post-emission, pre-simulation
+	uint liveCount2; // post-simulation
+	uint deadCount;
+	uint totalCount;
+	uint emitCount; // how many added this frame
+	float maxSeconds;
+};
+
+// @TODO: move out
 struct Particle
 {
+	// needed for injection, set by user
 	float3 position;
 	float radius;
 	float3 scattering; // or emissive
 	float absorption;
 	float anisotropy;
 	uint isEmissive;
+	// needed for injection, private
+	int3 froxelMin;
+	int3 froxelMax;
+	// extra data for simulation only
+	float3 velocity;
+	float lifeTime; // in seconds
 };
 
 // @TODO: move out
-#define MAX_PARTICLES 8192
+#define MAX_PARTICLES (1 << 20)
+#define MAX_PARTICLE_EMITTERS (1 << 10)
 
 // @TODO: move out
 struct DynamicLight
@@ -55,9 +75,6 @@ struct DynamicLight
 	float3 color;
 	float padding;
 };
-
-// @TODO: move out
-#define SCENE_VIEW_MAX_LIGHTS 32
 
 #if !defined(__cplusplus)
 struct ExtinctionCascade
@@ -230,7 +247,7 @@ struct SceneView
 	float4 clipPlane;
 	float4 debug;
 	float3 cameraPosition;
-	float sunIntensity;
+	float sunIntensityDL;
 	float3 sunDirection;
 	float zNear;
 	float3 sunColor;
@@ -240,9 +257,9 @@ struct SceneView
 	float3 cameraForward;
 	float prevZFar;
 	float3 cameraLeft;
-	float padding0;
+	float sunIntensityVL;
 	float3 cameraUp;
-	float padding1;
+	float pointLightIntensityVL;
 	float3 linearDepthConstants;
 	float frameSeed;
 	float3 ambientColor;
@@ -282,7 +299,7 @@ struct SceneView
 		return ray;
 	}
 
-#if 1 // exponential depth distribution like The Last of Us Part II
+#if 0 // exponential depth distribution like The Last of Us Part II
 
 	float TLOU2SliceToViewDepth(float slice, float C)
 	{
@@ -295,7 +312,8 @@ struct SceneView
 	float TLOU2ViewDepthToSlice(float viewDepth, float C)
 	{
 		const float Q = 1.0;
-		float slice = C * (log2(exp2(Q) + viewDepth) - Q);
+		float logArg = exp2(Q) + viewDepth;
+		float slice = logArg <= 0.0 ? -666.0 : (C * (log2(logArg) - Q));
 
 		return slice;
 	}
@@ -324,6 +342,24 @@ struct SceneView
 		float C = TLOU2CFromSliceAndViewDepth(sliceCount - 1.0, depthRange);
 		float slice = depth01 * sliceCount;
 		float viewDepth = zNear + TLOU2SliceToViewDepth(slice, C);
+
+		return viewDepth;
+	}
+
+#elif 1 // quadratic depth distribution
+
+	float FroxelViewDepthToZ01Ex(float viewDepth, float sliceCount, float zn, float zf)
+	{
+		float depth01 = (viewDepth - zn) / (zf - zn);
+		depth01 = sqrt(depth01);
+
+		return depth01;
+	}
+
+	float FroxelZ01ToViewDepth(float depth01, float sliceCount)
+	{
+		depth01 *= depth01;
+		float viewDepth = zNear + (zFar - zNear) * depth01;
 
 		return viewDepth;
 	}
@@ -400,6 +436,19 @@ struct SceneView
 		return index;
 	}
 
+	int2 FroxelSphereZExtents(float3 positionWS, float radius, float3 textureSize)
+	{
+		float4 positionVSw = mul(viewMatrix, float4(positionWS, 1));
+		float viewDepth = -positionVSw.z / positionVSw.w;
+		float viewDepthMin = viewDepth - radius;
+		float viewDepthMax = viewDepth + radius;
+		float zMin01 = FroxelViewDepthToZ01(viewDepthMin, textureSize.z);
+		float zMax01 = FroxelViewDepthToZ01(viewDepthMax, textureSize.z);
+		int2 extents = int2(zMin01 * textureSize.z, ceil(zMax01 * textureSize.z));
+
+		return extents;
+	}
+
 	// @TODO: validate new logic
 	float3 FroxelReproject01(int3 currIndex, float3 textureSize)
 	{
@@ -419,6 +468,82 @@ struct SceneView
 
 		return prevTC;
 	}
+
+	float FroxelVolume(uint3 index, float3 textureSize)
+	{
+		float3 tcBase = (float3(index) + float3(0.5, 0.5, 0.5)) / textureSize;
+		float3 halfTexel = float3(0.5, 0.5, 0.5) / textureSize;
+		float3 posL = FroxelTCToWorldSpace(tcBase + float3(-halfTexel.x, 0, 0), textureSize);
+		float3 posR = FroxelTCToWorldSpace(tcBase + float3(halfTexel.x, 0, 0), textureSize);
+		float w = distance(posL, posR);
+		float3 posU = FroxelTCToWorldSpace(tcBase + float3(0, halfTexel.y, 0), textureSize);
+		float3 posD = FroxelTCToWorldSpace(tcBase + float3(0, -halfTexel.y, 0), textureSize);
+		float h = distance(posU, posD);
+		float3 posF = FroxelTCToWorldSpace(tcBase + float3(0, 0, halfTexel.z), textureSize);
+		float3 posB = FroxelTCToWorldSpace(tcBase + float3(0, 0, -halfTexel.z), textureSize);
+		float d = distance(posF, posB);
+		float volume = w * h * d;
+
+		return volume;
+	}
+
+	float3 FroxelAverageDimensions(uint3 index, float3 textureSize)
+	{
+		float3 tcBase = (float3(index) + float3(0.5, 0.5, 0.5)) / textureSize;
+		float3 halfTexel = float3(0.5, 0.5, 0.5) / textureSize;
+		float3 posL = FroxelTCToWorldSpace(tcBase + float3(-halfTexel.x, 0, 0), textureSize);
+		float3 posR = FroxelTCToWorldSpace(tcBase + float3(halfTexel.x, 0, 0), textureSize);
+		float w = distance(posL, posR);
+		float3 posU = FroxelTCToWorldSpace(tcBase + float3(0, halfTexel.y, 0), textureSize);
+		float3 posD = FroxelTCToWorldSpace(tcBase + float3(0, -halfTexel.y, 0), textureSize);
+		float h = distance(posU, posD);
+		float3 posF = FroxelTCToWorldSpace(tcBase + float3(0, 0, -halfTexel.z), textureSize);
+		float3 posB = FroxelTCToWorldSpace(tcBase + float3(0, 0, halfTexel.z), textureSize);
+		float d = distance(posF, posB);
+		float3 dimensions = float3(w, h, d);
+
+		return dimensions;
+	}
+	
+	float3 FroxelMaxDimensions(uint3 index, float3 textureSize)
+	{
+		float3 tcBase = (float3(index) + float3(0.5, 0.5, 0.5)) / textureSize;
+		float3 halfTexel = float3(0.5, 0.5, 0.5) / textureSize;
+		float3 posL = FroxelTCToWorldSpace(tcBase + float3(-halfTexel.x, 0, halfTexel.z), textureSize);
+		float3 posR = FroxelTCToWorldSpace(tcBase + float3(halfTexel.x, 0, halfTexel.z), textureSize);
+		float w = distance(posL, posR);
+		float3 posU = FroxelTCToWorldSpace(tcBase + float3(0, halfTexel.y, halfTexel.z), textureSize);
+		float3 posD = FroxelTCToWorldSpace(tcBase + float3(0, -halfTexel.y, halfTexel.z), textureSize);
+		float h = distance(posU, posD);
+		float3 posF = FroxelTCToWorldSpace(tcBase + float3(0, 0, -halfTexel.z), textureSize);
+		float3 posB = FroxelTCToWorldSpace(tcBase + float3(0, 0, halfTexel.z), textureSize);
+		float d = distance(posF, posB);
+		float3 dimensions = float3(w, h, d);
+
+		return dimensions;
+	}
+
+#if 0
+	void FroxelAABB(out float boxMin, out float3 boxMax, int3 index, float3 textureSize)
+	{
+		float3 tc = (float3(index) + float3(0.5, 0.5, 0.5)) / textureSize;
+		float3 halfTexel = float3(0.5, 0.5, 0.5) / textureSize;
+		float3 pointWS;
+		ClearBoundingBox(boxMin, boxMax);
+		pointWS = FroxelTCToWorldSpace(tc + float3(-halfTexel.x, 0, 0), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+		pointWS = FroxelTCToWorldSpace(tc + float3(halfTexel.x, 0, 0), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+		pointWS = FroxelTCToWorldSpace(tc + float3(0, -halfTexel.y, 0), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+		pointWS = FroxelTCToWorldSpace(tc + float3(0, halfTexel.y, 0), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+		pointWS = FroxelTCToWorldSpace(tc + float3(0, 0, -halfTexel.z), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+		pointWS = FroxelTCToWorldSpace(tc + float3(0, 0, halfTexel.z), textureSize);
+		ExpandBoundingBox(boxMin, boxMax, pointWS);
+	}
+#endif
 
 	float3 ExtinctionIndexToWorldSpace(int3 index, float3 textureSize, float worldScale)
 	{

@@ -30,6 +30,7 @@ cbuffer RootConstants
 {
 	float3 jitter;
 	uint visTextureIndex;
+	uint frustumVisTextureIndex;
 	uint depthMip;
 }
 
@@ -43,9 +44,17 @@ void cs(uint3 id : SV_DispatchThreadID)
 		return;
 	}
 
+	RWTexture2D<uint> frustumVisTexture = ResourceDescriptorHeap[frustumVisTextureIndex];
+	uint furthestVisibleFroxelZIndex = frustumVisTexture[id.xy];
+	if(id.z > furthestVisibleFroxelZIndex)
+	{
+		// this helps fix issues like dark spots around opaque geometry set against the skybox
+		visTexture[id] = 0.0;
+		return;
+	}
+
 	SceneView scene = GetSceneView();
 	RTAS rtas = ResourceDescriptorHeap[scene.tlasBufferIndex];
-	Texture2D<float2> depthMinMaxTexture = ResourceDescriptorHeap[scene.depthMinMaxTextureIndex];
 
 	float2 tc = (float2(id.xy) + float2(0.5, 0.5)) / float2(textureSize.xy);
 	float2 ndc = TCToNDC(tc);
@@ -56,15 +65,6 @@ void cs(uint3 id : SV_DispatchThreadID)
 		jitter.y * scene.cameraUp +
 		jitter.z * cameraRay;
 	float vis = TraceVisibilityWithoutAT(rtas, froxelPosition, scene.sunDirection, 10000.0);
-
-	// this helps fix dark spots around opaque geometry set against the skybox
-	float storedDepth = depthMinMaxTexture.mips[depthMip][id.xy].x;
-	float4 positionCS = mul(scene.projectionMatrix, mul(scene.viewMatrix, float4(froxelPosition, 1)));
-	float froxelDepth = positionCS.z / positionCS.w;
-	if(froxelDepth < storedDepth)
-	{
-		vis = 0.0;
-	}
 
 	visTexture[id] = vis;
 }

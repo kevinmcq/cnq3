@@ -1008,6 +1008,11 @@ typedef struct {
 
 	renderMode_t	renderMode;
 
+	// world rendering info for the current frame
+	qbool		hasWorldRender;
+	int			worldRenderTimeMS;
+	int			worldRenderTimeUS; // [0;999]
+
 	// the following are only to be used after calling R_UpdateShader()
 	// the save state boolean is needed because otherwise, a delayed shader load
 	// could change the error and warning messages of the edited shader
@@ -1669,6 +1674,7 @@ void R_TransposeMatrix( const matrix4x4_t in, matrix4x4_t out );
 void R_CameraPositionFromMatrix( const matrix4x4_t modelView, vec3_t cameraPos );
 void R_CameraAxisVectorsFromMatrix( const matrix4x4_t modelView, vec3_t axisX, vec3_t axisY, vec3_t axisZ );
 void R_MakeIdentityMatrix( matrix4x4_t m );
+void R_MakeIdentityMatrix3x3( matrix3x3_t m );
 void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h );
 
 // LinearDepth(depthZW, A, B, C) -> A / (B + depthZW * C)
@@ -1774,6 +1780,7 @@ struct RHIInfo
 	qbool isCacheCoherentUMA;
 	qbool hasInlineRaytracing;
 	qbool hasBarycentrics;
+	qbool forceNanoVDBPreviewMode; // work-around for driver crashes (shader compiler)
 };
 
 extern RHIInfo rhiInfo;

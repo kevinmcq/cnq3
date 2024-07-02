@@ -25,6 +25,15 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "scene_view.h.hlsli"
 
 
+#if defined(TYPE_FLOAT4)
+typedef float4 Type;
+#elif defined(TYPE_FLOAT)
+typedef float Type;
+#else
+#pragma message "define TYPE_FLOAT4 or TYPE_FLOAT"
+#endif
+
+
 cbuffer RootConstants
 {
 	uint currTextureIndex;
@@ -36,7 +45,7 @@ cbuffer RootConstants
 [numthreads(4, 4, 4)]
 void cs(uint3 id : SV_DispatchThreadID)
 {
-	RWTexture3D<float> currTexture = ResourceDescriptorHeap[currTextureIndex];
+	RWTexture3D<Type> currTexture = ResourceDescriptorHeap[currTextureIndex];
 	uint3 textureSize = GetTextureSize(currTexture);
 	if(any(id >= textureSize))
 	{
@@ -44,17 +53,17 @@ void cs(uint3 id : SV_DispatchThreadID)
 	}
 
 	SceneView scene = GetSceneView();
-	Texture3D<float> prevTexture = ResourceDescriptorHeap[prevTextureIndex];
+	Texture3D<Type> prevTexture = ResourceDescriptorHeap[prevTextureIndex];
 	SamplerState prevTextureSampler = SamplerDescriptorHeap[prevTextureSamplerIndex];
 	
 	float3 tc = scene.FroxelReproject01(id, float3(textureSize));
-	float currValue = currTexture[id];
+	Type currValue = currTexture[id];
 	float3 halfPixelSize = float3(0.5, 0.5, 0.5) / float3(textureSize);
 	if(IsInRange(tc, halfPixelSize, float3(1, 1, 1) - halfPixelSize))
 	{
-		float prevValue = prevTexture.SampleLevel(prevTextureSampler, tc, 0);
-		float finalValue = lerp(currValue, prevValue, alpha);
-		if(finalValue != currValue)
+		Type prevValue = prevTexture.SampleLevel(prevTextureSampler, tc, 0);
+		Type finalValue = lerp(currValue, prevValue, alpha);
+		if(any(finalValue != currValue))
 		{
 			currTexture[id] = finalValue;
 		}

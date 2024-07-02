@@ -650,6 +650,7 @@ solution "cnq3"
 			kind "StaticLib"
 			language "C++"
 			AddSourcesAndHeaders("renderer")
+			includedirs { string.format("%s", path_src) }
 			if os.istarget("bsd") then
 				includedirs { "/usr/local/include" }
 			end
@@ -668,6 +669,7 @@ solution "cnq3"
 					flags { "ExcludeFromBuild" }
 				filter { }
 			end
+			files { string.format("%s/renderer/shaders/**.h", path_src) }
 			ApplyLibProjectSettings()
 			includedirs { path_src.."/imgui" }
 			filter "action:gmake"

@@ -146,7 +146,7 @@ chg: reworked renderer with 2 new rendering pipelines
     - order-independent transparency
     - depth of field (scatter-as-gather or accumulation)
     - shadowed point lights and sunlight
-    - volumetric lighting
+    - volumetric lighting: fog and NanoVDB animations lit by ambient light, point lights and sunlight
     - all corresponding CVars have the "crp_" prefix
 
 chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCoverage, r_alphaToCoverageMipBoost

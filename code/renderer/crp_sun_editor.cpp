@@ -71,7 +71,6 @@ static void LoadSunFromShader(const shader_t* skyShader)
 	angles[0] = DEG2RAD(skyShader->sunAzimuth);
 	angles[1] = DEG2RAD(skyShader->sunInclination);
 	VectorCopy(skyShader->sunColor, crp.sunlightData.color);
-	crp.sunlightData.intensity = 1.0f;
 	AzimuthInclinationToDirection(crp.sunlightData.direction, angles);
 }
 
@@ -175,7 +174,8 @@ void SunlightEditor::DrawGUI()
 		ImGui::SliderAngle("Inclination", &angles[1], 0.0f, 180.0f);
 		AzimuthInclinationToDirection(crp.sunlightData.direction, angles);
 		ImGui::ColorEdit3("Color", crp.sunlightData.color);
-		ImGui::SliderFloat("Light intensity", &crp.sunlightData.intensity, 0.0f, 10.0f);
+		ImGui::SliderFloat("Light intensity in fog/smoke", &crp.sunlightData.intensityVL, 0.0f, 200.0f);
+		ImGui::SliderFloat("Light intensity on surfaces", &crp.sunlightData.intensityDL, 0.0f, 10.0f);
 
 		ImGui::NewLine();
 		if(ImGui::Button("Save Config..."))

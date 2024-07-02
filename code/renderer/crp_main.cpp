@@ -42,7 +42,6 @@ struct SceneViewConst
 	{
 		MaxViews = 1024,
 		LightBytes = sizeof(DynamicLight),
-		MaxLights = SCENE_VIEW_MAX_LIGHTS,
 		StructBytes = sizeof(SceneView),
 		BufferBytes = MaxViews * StructBytes
 	};
@@ -595,6 +594,8 @@ void CRP::Init()
 	volumetricLight.Init();
 	gbufferViz.Init();
 	sunlightEditor.Init();
+	particleSystem.Init();
+	vdbManager.Init();
 
 	srp.firstInit = false;
 }
@@ -603,6 +604,7 @@ void CRP::LoadResources()
 {
 	const int flags = IMG_NOPICMIP | IMG_NOMIPMAP | IMG_NOIMANIP | IMG_NOAF;
 	blueNoise2D = LoadTexture("textures/stbn_2d.tga", flags, TW_REPEAT);
+	blackbodyTexture = LoadTexture("textures/blackbody.tga", flags, TW_CLAMP_TO_EDGE);
 }
 
 void CRP::ShutDown(bool fullShutDown)
@@ -620,6 +622,8 @@ void CRP::BeginFrame()
 
 	// have it be first to we can use ImGUI in the other components too
 	imgui.BeginFrame();
+
+	vdbManager.BeforeFrame();
 
 	// must be run outside of the RHI::BeginFrame/RHI::EndFrame pair
 	const bool rtasUpdate =
@@ -667,6 +671,7 @@ void CRP::EndFrame()
 	magnifier.DrawGUI();
 	sunlightEditor.DrawGUI();
 	volumetricLight.DrawGUI();
+	vdbManager.DrawGUI();
 	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
 	magnifier.Draw();
@@ -834,15 +839,12 @@ void CRP::ExecuteRenderCommands(const byte* data, bool /*readbackRequested*/)
 				ui.End();
 				break;
 			case RC_BEGIN_3D:
-				// @TODO:
 				srp.renderMode = RenderMode::None;
 				break;
 			case RC_END_3D:
-				// @TODO:
 				srp.renderMode = RenderMode::None;
 				break;
 			case RC_END_SCENE:
-				// @TODO: post-processing
 				break;
 			case RC_BEGIN_NK:
 				nuklear.Begin(renderTarget);
@@ -884,6 +886,7 @@ void CRP::DrawSceneView3D(const drawSceneViewCommand_t& cmd)
 
 	prepass.Draw(cmd);
 	BuildDepthPyramid();
+	particleSystem.Draw();
 	dynamicLights.DrawBegin();
 	if(volumetricLight.ShouldDraw())
 	{
@@ -1045,8 +1048,6 @@ void CRP::UploadSceneViewData()
 	memcpy(scene.prevProjectionMatrix, tr.prevProjMatrix, sizeof(scene.prevProjectionMatrix));
 
 	// we want the first Z slice to be closest to the sun to simplify ray marching
-	vec3_t zDown;
-	VectorSet(zDown, 0, 0, -1);
 	SunToZMatrix(scene.sunToZMatrix);
 	R_InvMatrix3x3(scene.sunToZMatrix, scene.zToSunMatrix);
 
@@ -1076,7 +1077,9 @@ void CRP::UploadSceneViewData()
 
 	VectorCopy(sunlightData.direction, scene.sunDirection);
 	VectorCopy(sunlightData.color, scene.sunColor);
-	scene.sunIntensity = sunlightData.intensity;
+	scene.sunIntensityVL = sunlightData.intensityVL;
+	scene.sunIntensityDL = sunlightData.intensityDL;
+	scene.pointLightIntensityVL = volumetricLight.pointLightIntensity;
 
 	VectorCopy(volumetricLight.ambientColor, scene.ambientColor);
 	scene.ambientIntensity = volumetricLight.ambientIntensity;

@@ -21,6 +21,9 @@
     <ClInclude Include="..\..\code\renderer\grp_uber_shaders.h" />
     <ClInclude Include="..\..\code\renderer\rhi_local.h" />
     <ClInclude Include="..\..\code\renderer\rhi_public.h" />
+    <ClInclude Include="..\..\code\renderer\shaders\crp\PNanoVDB.h">
+      <Filter>shaders\crp</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\code\renderer\smaa_area_texture.h" />
     <ClInclude Include="..\..\code\renderer\smaa_search_texture.h" />
     <ClInclude Include="..\..\code\renderer\srp_local.h" />
@@ -39,7 +42,9 @@
     <ClCompile Include="..\..\code\renderer\crp_magnifier.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_motion_blur.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_nano_vdb.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_opaque.cpp" />
+    <ClCompile Include="..\..\code\renderer\crp_particles.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_prepass.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_raytracing.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_sun_editor.cpp" />
@@ -177,6 +182,18 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\opaque.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_clear.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_emit.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_setup.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\particles_simulate.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\prepass.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
@@ -219,13 +236,19 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_fog.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_particles.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_extinction_injection_nanovdb.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_anisotropy_average.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_depth_test.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_fog.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_nanovdb.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_injection_particles.hlsl">
@@ -240,6 +263,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_inscatter_sunlight.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_light_propagation.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_raymarch.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
@@ -249,13 +275,16 @@
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_frustum_temporal.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_dispatch.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_clear.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_extinction.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_hit.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
-    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_preprocess_frustum.hlsl">
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_list.hlsl">
+      <Filter>shaders\crp</Filter>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\vl_particles_tiles.hlsl">
       <Filter>shaders\crp</Filter>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\vl_shadow_point_light.hlsl">
@@ -341,6 +370,9 @@
     <None Include="..\..\code\renderer\shaders\crp\gatherdof.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
+    <None Include="..\..\code\renderer\shaders\crp\light_grid.h.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
     <None Include="..\..\code\renderer\shaders\crp\oit.h.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
@@ -357,6 +389,9 @@
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\crp\vl_common.h.hlsli">
+      <Filter>shaders\crp</Filter>
+    </None>
+    <None Include="..\..\code\renderer\shaders\crp\vl_nanovdb.hlsli">
       <Filter>shaders\crp</Filter>
     </None>
     <None Include="..\..\code\renderer\shaders\grp\fog.hlsli">

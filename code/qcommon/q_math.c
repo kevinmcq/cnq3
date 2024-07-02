@@ -30,6 +30,7 @@ const vec3_t vec2_one = { 1, 1 };
 const vec3_t vec3_origin = { 0, 0, 0 };
 const vec3_t vec3_zero = { 0, 0, 0 };
 const vec3_t vec3_one = { 1, 1, 1 };
+const vec3_t vec3_axis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 const vec4_t vec4_zero = { 0, 0, 0, 0 };
 const vec4_t vec4_one = { 1, 1, 1, 1 };
 

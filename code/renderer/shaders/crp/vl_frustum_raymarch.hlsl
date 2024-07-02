@@ -42,8 +42,19 @@ void cs(uint3 id : SV_DispatchThreadID)
 		return;
 	}
 
-	// integScatter is computed using Frostbite's analytical solution:
-	// Int(S * T(Z) * dZ) == S * (1 - T(Z)) / extinction
+	// Even if the extinction coefficient is constant all along a given line segment of length Z,
+	// the transmittance is different at every point.
+	// We compute the final scatter/emissive using an analytical solution like Frostbite does.
+	// Integral(T(x) * dx) == Integral(e^(-extinction*x) * dZ) [0 to Z]
+	//                     == [e^(-extinction*x) / (-extinction)] [0 to Z]
+	//                     == (-1 / extinction) * [e^(-Z*extinction)] [0 to Z]
+	//                     == (-1 / extinction) * [T(Z)] [0 to Z]
+	//                     == (-1 / extinction) * (T(Z) - T(0))
+	//                     == (-1 / extinction) * (T(Z) - 1)
+	//                     == (1 / extinction) * (1 - T(Z))
+	//                     == (1 - T(Z)) / extinction
+	// The scatter/emissive coefficients are considered uniform in each froxel.
+	// They are therefore constants that can be pulled out of the integral, hence their omission.
 
 	SceneView scene = GetSceneView();
 	RWTexture3D<float4> resolveTexture = ResourceDescriptorHeap[resolveTextureIndex];
@@ -58,14 +69,14 @@ void cs(uint3 id : SV_DispatchThreadID)
 		uint3 index = uint3(id.xy, d);
 		float3 tc = (float3(index) + float3(0.5, 0.5, 1)) / textureSize; // far edge of current voxel
 		float4 froxelScatterExt = scatterTexture[index];
-		float3 emissive = materialTextureB[index].rgb;
-		float3 froxelScatter = froxelScatterExt.rgb + emissive;
+		float3 froxelEmissive = materialTextureB[index].rgb;
+		float3 froxelScatter = froxelScatterExt.rgb;
 		float froxelExtinction = froxelScatterExt.a;
 		float3 currPosition = scene.FroxelTCToWorldSpace(tc, float3(textureSize));
 		float depthStep = distance(currPosition, prevPosition);
 		float froxelTrans = Transmittance(depthStep, froxelExtinction);
-		float3 integScatter = froxelScatter * (1.0 - froxelTrans) / (froxelExtinction == 0.0 ? 1.0 : froxelExtinction);
-		accumScatter += accumTrans * integScatter;
+		float froxelTransInteg = (1.0 - froxelTrans) / (froxelExtinction == 0.0 ? 1.0 : froxelExtinction);
+		accumScatter += (accumTrans * froxelTransInteg) * (froxelScatter + froxelEmissive);
 		accumTrans *= froxelTrans;
 		resolveTexture[index] = float4(accumScatter, accumTrans);
 		prevPosition = currPosition;

@@ -268,20 +268,31 @@ void CompilePixelShader(const char* headerPath, const char* shaderPath, const ch
 	CompileShader(args, psExtraCount, psExtras);
 }
 
-void CompileCompute(const char* headerPath, const char* shaderPath, const char* varName)
+void CompileCompute(const char* headerPath, const char* shaderPath, const char* varName, int csOptionCount = 0, ...)
 {
-	const char* extras[] =
+	int csExtraCount = 4;
+	const char* csExtras[64] =
 	{
 		"-D", "COMPUTE_SHADER=1",
 		"-Vn", HeaderVariable(va("g_%s_cs", varName))
 	};
+
+	assert(csExtraCount + csOptionCount <= _countof(csExtras));
+
+	va_list argPtr;
+	va_start(argPtr, csOptionCount);
+	for(int i = 0; i < csOptionCount; i++)
+	{
+		csExtras[csExtraCount++] = va_arg(argPtr, const char*);
+	}
+	va_end(argPtr);
 
 	ShaderArgs args;
 	args.entryPoint = "cs";
 	args.headerPath = headerPath;
 	args.shaderPath = shaderPath;
 	args.targetProfile = targetCS;
-	CompileShader(args, _countof(extras), extras);
+	CompileShader(args, csExtraCount, csExtras);
 }
 
 void CompileUberVS(const char* headerPath, const char* shaderPath, int stageCount)
@@ -455,22 +466,23 @@ void ProcessCRP()
 	CompilePixelShader("sun_blur.h", "sun_blur.hlsl", "sun_blur");
 	const char* vlComputeShaders[] =
 	{
-#if 0
-		"vl_particles_dispatch",
-		"vl_particles_preprocess_extinction",
-		"vl_particles_preprocess_frustum",
-		"vl_extinction_injection_particles",
-		"vl_frustum_injection_particles",
-#endif
 		"vl_extinction_injection_fog",
+		"vl_extinction_injection_nanovdb",
+		//"vl_extinction_injection_particles",
 		"vl_frustum_anisotropy_average",
+		"vl_frustum_depth_test",
 		"vl_frustum_injection_fog",
+		"vl_frustum_injection_nanovdb",
+		"vl_frustum_injection_particles",
 		"vl_frustum_inscatter_ambient",
 		"vl_frustum_inscatter_point_light",
 		"vl_frustum_inscatter_sunlight",
 		"vl_frustum_raymarch",
 		"vl_frustum_sunlight_visibility",
-		"vl_frustum_temporal",
+		"vl_particles_clear",
+		"vl_particles_hit",
+		"vl_particles_list",
+		"vl_particles_tiles",
 		"vl_shadow_point_light",
 		"vl_shadow_sun"
 	};
@@ -479,10 +491,21 @@ void ProcessCRP()
 		const char* const s = vlComputeShaders[i];
 		CompileCompute(va("%s.h", s), va("%s.hlsl", s), s);
 	}
+	CompileCompute("vl_frustum_temporal_float4.h", "vl_frustum_temporal.hlsl", "vl_frustum_temporal_float4", 1, "-D TYPE_FLOAT4=1");
+	CompileCompute("vl_frustum_temporal_float.h", "vl_frustum_temporal.hlsl", "vl_frustum_temporal_float", 1, "-D TYPE_FLOAT=1");
+	CompileCompute("vl_frustum_injection_nanovdb_lq.h", "vl_frustum_injection_nanovdb.hlsl", "vl_frustum_injection_nanovdb_lq", 1, "-D PREVIEW_MODE=1");
+	CompileCompute("vl_frustum_light_propagation_nx.h", "vl_frustum_light_propagation.hlsl", "vl_frustum_light_propagation_nx", 1, "-D DIRECTION_NX=1");
+	CompileCompute("vl_frustum_light_propagation_ny.h", "vl_frustum_light_propagation.hlsl", "vl_frustum_light_propagation_ny", 1, "-D DIRECTION_NY=1");
+	CompileCompute("vl_frustum_light_propagation_px.h", "vl_frustum_light_propagation.hlsl", "vl_frustum_light_propagation_px", 1, "-D DIRECTION_PX=1");
+	CompileCompute("vl_frustum_light_propagation_py.h", "vl_frustum_light_propagation.hlsl", "vl_frustum_light_propagation_py", 1, "-D DIRECTION_PY=1");
 	CompileGraphics("vl_debug_ambient.h", "vl_debug_ambient.hlsl", "vl_debug_ambient");
 	CompileGraphics("vl_debug_extinction.h", "vl_debug_extinction.hlsl", "vl_debug_extinction");
 	CompileGraphics("vl_debug_shadow_sun.h", "vl_debug_shadow_sun.hlsl", "vl_debug_shadow_sun");
 	CompileCompute("depth_pyramid.h", "depth_pyramid.hlsl", "depth_pyramid");
+	CompileCompute("particles_clear.h", "particles_clear.hlsl", "particles_clear");
+	CompileCompute("particles_setup.h", "particles_setup.hlsl", "particles_setup");
+	CompileCompute("particles_emit.h", "particles_emit.hlsl", "particles_emit");
+	CompileCompute("particles_simulate.h", "particles_simulate.hlsl", "particles_simulate");
 }
 
 int main(int /*argc*/, const char** argv)
