@@ -3137,12 +3137,14 @@ namespace RHI
 		{
 			if(ImGui::Begin("Direct3D 12 RHI", &resourcesActive))
 			{
-				ImGui::BeginTabBar("Tabs#RHI");
-				DrawSection("Resources", &DrawResourceUsage);
-				DrawSection("Caps", &DrawCaps);
-				DrawSection("Textures", &DrawTextures);
-				DrawSection("Buffers", &DrawBuffers);
-				ImGui::EndTabBar();
+				if(ImGui::BeginTabBar("Tabs#RHI"))
+				{
+					DrawSection("Resources", &DrawResourceUsage);
+					DrawSection("Caps", &DrawCaps);
+					DrawSection("Textures", &DrawTextures);
+					DrawSection("Buffers", &DrawBuffers);
+					ImGui::EndTabBar();
+				}
 			}
 			ImGui::End();
 		}

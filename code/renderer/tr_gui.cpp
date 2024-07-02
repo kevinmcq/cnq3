@@ -1802,64 +1802,66 @@ static void DrawSettings()
 			DrawFilter(cvarFilter, sizeof(cvarFilter));
 			ImGui::NewLine();
 
-			ImGui::BeginTabBar("Tabs#ClientSettings");
-			if(ImGui::BeginTabItem("All"))
+			if(ImGui::BeginTabBar("Tabs#ClientSettings"))
 			{
-				DrawCVarTable(&restartNeeded, "All settings", -1);
-				ImGui::EndTabItem();
+				if(ImGui::BeginTabItem("All"))
+				{
+					DrawCVarTable(&restartNeeded, "All settings", -1);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("General"))
+				{
+					DrawCVarTable(&restartNeeded, "General settings", CVARCAT_GENERAL);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Gameplay"))
+				{
+					DrawCVarTable(&restartNeeded, "Gameplay settings", CVARCAT_GAMEPLAY);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("HUD"))
+				{
+					DrawCVarTable(&restartNeeded, "HUD settings", CVARCAT_HUD);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Video"))
+				{
+					DrawCVarTable(&restartNeeded, "Display settings", CVARCAT_DISPLAY);
+					DrawCVarTable(&restartNeeded, "Graphics settings", CVARCAT_GRAPHICS);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Audio"))
+				{
+					DrawCVarTable(&restartNeeded, "Sound settings", CVARCAT_SOUND);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Input"))
+				{
+					DrawCVarTable(&restartNeeded, "Input settings", CVARCAT_INPUT);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Network"))
+				{
+					DrawCVarTable(&restartNeeded, "Network and client-side prediction settings", CVARCAT_NETWORK);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Console"))
+				{
+					DrawCVarTable(&restartNeeded, "Console settings", CVARCAT_CONSOLE);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Demo"))
+				{
+					DrawCVarTable(&restartNeeded, "Demo playback settings", CVARCAT_DEMO);
+					ImGui::EndTabItem();
+				}
+				if(ImGui::BeginTabItem("Performance"))
+				{
+					DrawCVarTable(&restartNeeded, "Performance settings", CVARCAT_PERFORMANCE);
+					ImGui::EndTabItem();
+				}
+				ImGui::EndTabBar();
 			}
-			if(ImGui::BeginTabItem("General"))
-			{
-				DrawCVarTable(&restartNeeded, "General settings", CVARCAT_GENERAL);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Gameplay"))
-			{
-				DrawCVarTable(&restartNeeded, "Gameplay settings", CVARCAT_GAMEPLAY);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("HUD"))
-			{
-				DrawCVarTable(&restartNeeded, "HUD settings", CVARCAT_HUD);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Video"))
-			{
-				DrawCVarTable(&restartNeeded, "Display settings", CVARCAT_DISPLAY);
-				DrawCVarTable(&restartNeeded, "Graphics settings", CVARCAT_GRAPHICS);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Audio"))
-			{
-				DrawCVarTable(&restartNeeded, "Sound settings", CVARCAT_SOUND);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Input"))
-			{
-				DrawCVarTable(&restartNeeded, "Input settings", CVARCAT_INPUT);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Network"))
-			{
-				DrawCVarTable(&restartNeeded, "Network and client-side prediction settings", CVARCAT_NETWORK);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Console"))
-			{
-				DrawCVarTable(&restartNeeded, "Console settings", CVARCAT_CONSOLE);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Demo"))
-			{
-				DrawCVarTable(&restartNeeded, "Demo playback settings", CVARCAT_DEMO);
-				ImGui::EndTabItem();
-			}
-			if(ImGui::BeginTabItem("Performance"))
-			{
-				DrawCVarTable(&restartNeeded, "Performance settings", CVARCAT_PERFORMANCE);
-				ImGui::EndTabItem();
-			}
-			ImGui::EndTabBar();
 
 			DrawVideoRestart(restartNeeded);
 		}
