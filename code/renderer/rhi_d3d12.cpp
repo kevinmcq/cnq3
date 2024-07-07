@@ -5745,8 +5745,6 @@ namespace RHI
 	void CmdCreateBLAS(HBuffer* blasBuffer, const BLASDesc& rhiDesc)
 	{
 		ASSERT_DR_ENABLED();
-		Q_assert(rhi.commandList == rhi.tempCommandList);
-		Q_assert(rhi.tempCommandListOpen);
 		Q_assert(blasBuffer);
 		Q_assert(!IsNullHandle(rhiDesc.vertexBuffer));
 		Q_assert(!IsNullHandle(rhiDesc.indexBuffer));
@@ -5831,8 +5829,6 @@ namespace RHI
 	void CmdCreateTLAS(HBuffer* tlasBuffer, const TLASDesc& rhiDesc)
 	{
 		ASSERT_DR_ENABLED();
-		Q_assert(rhi.commandList == rhi.tempCommandList);
-		Q_assert(rhi.tempCommandListOpen);
 		Q_assert(tlasBuffer != NULL);
 		Q_assert(rhiDesc.instances);
 		Q_assert(rhiDesc.instanceCount > 0);

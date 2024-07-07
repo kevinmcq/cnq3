@@ -47,8 +47,6 @@ struct BLASBuilder
 	BLASMesh* traceMeshes;
 };
 
-static world_t* s_world;
-
 static bool IsStaticBLASSurface(const msurface_t* surf)
 {
 	if(surf->shader->numStages == 0 ||
@@ -205,23 +203,31 @@ void Raytracing::Init()
 
 void Raytracing::ProcessWorld(world_t& world)
 {
-	if(!rhiInfo.hasInlineRaytracing)
+	if(rhiInfo.hasInlineRaytracing)
+	{
+		pendingWorldProcess = true;
+	}
+}
+
+void Raytracing::ProcessStaticSurfaces()
+{
+	if(!rhiInfo.hasInlineRaytracing ||
+		!pendingWorldProcess ||
+		tr.world == NULL)
 	{
 		return;
 	}
+	pendingWorldProcess = false;
 
-	TagMapSurfacesRecursively(world.nodes);
+	TagMapSurfacesRecursively(tr.world->nodes);
 
 	BLASBuilder staticBLASes[BLASBucket::Count];
 	WorldSurfaceList surfaceList;
-	s_world = &world;
 	BuildBLASes(staticBLASBuffers, staticBLASes, &surfaceList);
-	s_world = NULL;
 
 	FrameData& fd = frameData[GetRTFrameIndex()];
 
 	// create ASes
-	BeginTempCommandList();
 	for(uint32_t i = 0; i < BLASBucket::Count; i++)
 	{
 		BLASBuilder& bucket = staticBLASes[i];
@@ -239,7 +245,6 @@ void Raytracing::ProcessWorld(world_t& world)
 		desc.meshCount = bucket.meshCount;
 		CmdCreateBLAS(&staticBLASBuffers[i].blasBuffer, desc);
 	}
-	EndTempCommandList();
 	for(uint32_t i = 0; i < BLASBucket::Count; i++)
 	{
 		BLASBuilder& bucket = staticBLASes[i];
@@ -274,15 +279,76 @@ void Raytracing::ProcessWorld(world_t& world)
 	}
 }
 
-void Raytracing::BeginFrame(bool wantUpdate)
+void Raytracing::BeforeFrame(bool wantUpdate)
 {
-	if(!rhiInfo.hasInlineRaytracing)
+	if(!rhiInfo.hasInlineRaytracing ||
+		tr.world == NULL ||
+		tr.sceneCounterRT == 0 ||
+		pendingWorldProcess)
 	{
 		return;
 	}
 
-	if(tr.world == NULL || tr.sceneCounterRT == 0)
+	frameCount++;
+
+	FrameData& fd = frameData[GetRTFrameIndex()];
+
+	TLASInstance* traceInstances = (TLASInstance*)BeginBufferUpload(fd.tlasInstanceBuffer);
+	uint32_t instanceId = 0;
+	for(uint32_t i = 0; i < ARRAY_LEN(staticBLASBuffers); i++)
 	{
+		const BLASBuffers& buffers = staticBLASBuffers[i];
+		if(IsNullHandle(buffers.blasBuffer))
+		{
+			continue;
+		}
+
+		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
+		TLASInstance traceInst = {};
+		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
+		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
+		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
+		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
+		*traceInstances++ = traceInst;
+	}
+	for(uint32_t i = 0; i < ARRAY_LEN(fd.dynamicBLASBuffers); i++)
+	{
+		const BLASBuffers& buffers = fd.dynamicBLASBuffers[i];
+		if(IsNullHandle(buffers.blasBuffer))
+		{
+			continue;
+		}
+
+		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
+		TLASInstance traceInst = {};
+		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
+		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
+		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
+		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
+		*traceInstances++ = traceInst;
+	}
+	EndBufferUpload(fd.tlasInstanceBuffer);
+
+#if defined(_DEBUG)
+	for(uint32_t i = 0; i < tlasInstanceDescs.count; i++)
+	{
+		Q_assert(tlasInstanceDescs[i].instanceId == i);
+	}
+#endif
+}
+
+void Raytracing::BeginFrame(bool wantUpdate)
+{
+	if(!rhiInfo.hasInlineRaytracing ||
+		tr.world == NULL ||
+		tr.sceneCounterRT == 0)
+	{
+		return;
+	}
+
+	if(pendingWorldProcess)
+	{
+		ProcessStaticSurfaces();
 		return;
 	}
 
@@ -296,7 +362,6 @@ void Raytracing::BeginFrame(bool wantUpdate)
 
 	backEnd.refdef = tr.rtRefdef;
 
-	BeginTempCommandList();
 	const uint32_t renderPass = srp.BeginRenderPass("RTAS Build", 1.0f, 1.0f, 1.0f);
 	BLASBuilder dynamicBLASes[BLASBucket::Count];
 	DynamicSurfaceList surfaceList;
@@ -346,50 +411,6 @@ void Raytracing::BeginFrame(bool wantUpdate)
 		CmdCreateTLAS(&fd.tlasBuffer, desc);
 	}
 	srp.EndRenderPass(renderPass);
-	EndTempCommandList();
-
-	TLASInstance* traceInstances = (TLASInstance*)BeginBufferUpload(fd.tlasInstanceBuffer);
-	uint32_t instanceId = 0;
-	for(uint32_t i = 0; i < ARRAY_LEN(staticBLASBuffers); i++)
-	{
-		const BLASBuffers& buffers = staticBLASBuffers[i];
-		if(IsNullHandle(buffers.blasBuffer))
-		{
-			continue;
-		}
-
-		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
-		TLASInstance traceInst = {};
-		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
-		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
-		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
-		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
-		*traceInstances++ = traceInst;
-	}
-	for(uint32_t i = 0; i < ARRAY_LEN(fd.dynamicBLASBuffers); i++)
-	{
-		const BLASBuffers& buffers = fd.dynamicBLASBuffers[i];
-		if(IsNullHandle(buffers.blasBuffer))
-		{
-			continue;
-		}
-
-		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
-		TLASInstance traceInst = {};
-		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
-		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
-		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
-		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
-		*traceInstances++ = traceInst;
-	}
-	EndBufferUpload(fd.tlasInstanceBuffer);
-
-#if defined(_DEBUG)
-	for(uint32_t i = 0; i < tlasInstanceDescs.count; i++)
-	{
-		Q_assert(tlasInstanceDescs[i].instanceId == i);
-	}
-#endif
 }
 
 void Raytracing::TagMapSurfacesRecursively(mnode_t* node)
@@ -636,14 +657,14 @@ void Raytracing::BuildBLASes(BLASBuffers* blasBuffers, BLASBuilder* blasBuilders
 
 uint32_t Raytracing::WorldSurfaceList::GetSurfaceCount()
 {
-	return s_world->numsurfaces;
+	return tr.world->numsurfaces;
 }
 
 bool Raytracing::WorldSurfaceList::GetSurface(Surface& surface, uint32_t index)
 {
-	Q_assert(index < (uint32_t)s_world->numsurfaces);
+	Q_assert(index < (uint32_t)tr.world->numsurfaces);
 
-	const msurface_t& surf = s_world->surfaces[index];
+	const msurface_t& surf = tr.world->surfaces[index];
 	if(surf.rtSurfType != RTST_STATIC || surf.shader->numStages <= 0)
 	{
 		return true;

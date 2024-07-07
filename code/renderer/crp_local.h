@@ -329,13 +329,27 @@ struct Raytracing
 {
 	void Init();
 	void ProcessWorld(world_t& world);
+	void BeforeFrame(bool wantUpdate);
 	void BeginFrame(bool wantUpdate);
 	uint32_t GetTLASBufferIndex();
 	uint32_t GetInstanceBufferIndex();
 	bool CanRaytrace();
 
 private:
+	struct BLASBuildBuffers;
+	struct BLASBuffers;
+	struct ISurfaceList;
 	void TagMapSurfacesRecursively(mnode_t* node);
+	void ProcessStaticSurfaces();
+	void EnsureBuffersAreLargeEnough(BLASBuildBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount);
+	void EnsureBuffersAreLargeEnough(BLASBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount, uint32_t maxMeshCount);
+	void BuildBLASes(BLASBuffers* blasBuffers, struct BLASBuilder* blasBuilders, ISurfaceList* surfaceList);
+	uint32_t GetRTFrameIndex() { return frameCount % RTFrameCount; }
+
+	enum Constants
+	{
+		RTFrameCount = RHI::FrameCount
+	};
 
 	struct BLASBucket
 	{
@@ -389,10 +403,6 @@ private:
 		bool GetSurface(Surface& surface, uint32_t index) override;
 	};
 
-	void EnsureBuffersAreLargeEnough(BLASBuildBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount);
-	void EnsureBuffersAreLargeEnough(BLASBuffers& buffers, uint32_t maxVertexCount, uint32_t maxIndexCount, uint32_t maxMeshCount);
-	void BuildBLASes(BLASBuffers* blasBuffers, struct BLASBuilder* blasBuilders, ISurfaceList* surfaceList);
-
 	struct FrameData
 	{
 		BLASBuildBuffers blasBuildBuffers[BLASBucket::Count] = {};
@@ -401,14 +411,15 @@ private:
 		HBuffer tlasInstanceBuffer = RHI_MAKE_NULL_HANDLE();
 	};
 
-	enum Constants { RTFrameCount = RHI::FrameCount + 1 };
-
-	uint32_t GetRTFrameIndex() { return tr.frameCount % RTFrameCount; }
-
 	FrameData frameData[RTFrameCount];
 	BLASBuffers staticBLASBuffers[BLASBucket::Count] = {};
 	StaticArray<TLASInstanceDesc, 2 * BLASBucket::Count> tlasInstanceDescs;
 	uint32_t staticTLASInstanceCount = 0;
+	bool pendingWorldProcess = false;
+	uint32_t frameCount = 0;
+	// we have a local frame counter because (for now)
+	// RHI::GetFrameIndex() increments during RHI::BeginFrame()
+	// in a given frame, we need BeforeFrame and BeginFrame to use the same buffer index
 };
 
 struct SunlightEditor

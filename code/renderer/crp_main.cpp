@@ -630,9 +630,10 @@ void CRP::BeginFrame()
 		dynamicLights.WantRTASUpdate(tr.rtRefdef) ||
 		sunlight.WantRTASUpdate(tr.rtRefdef) ||
 		volumetricLight.WantRTASUpdate(tr.rtRefdef);
-	raytracing.BeginFrame(rtasUpdate);
+	raytracing.BeforeFrame(rtasUpdate); // uploads data
 
 	RHI::BeginFrame();
+	raytracing.BeginFrame(rtasUpdate); // does BLAS/TLAS builds
 	ui.BeginFrame();
 	nuklear.BeginFrame();
 
