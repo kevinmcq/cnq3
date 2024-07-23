@@ -1926,7 +1926,10 @@ void RE_DrawMainMenuBarInfo()
 		frameCount = 0;
 	}
 
-	const char* const info = va("%s | %s | %3d FPS", rhiInfo.adapter, Com_FormatBytes(rhiInfo.allocatedByteCount), displayedFPS);
+	const char* const pipeline = r_pipeline->integer == 1 ? "CRP" : "GRP";
+	const char* const info = va(
+		"%s | %s | %s | %3d FPS",
+		pipeline, rhiInfo.adapter, Com_FormatBytes(rhiInfo.allocatedByteCount), displayedFPS);
 	const float offset = ImGui::GetWindowWidth() - ImGui::CalcTextSize("___").x - ImGui::CalcTextSize(info).x;
 	ImGui::SameLine(offset);
 	ImGui::Text(info);

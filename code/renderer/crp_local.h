@@ -478,6 +478,7 @@ struct NanoVDBManager
 
 	void Init();
 	void DrawGUI();
+	void DrawIm3d();
 	void BeforeFrame();
 	bool AddSequence(const VDBSequenceDesc& desc);
 	void MakeWorldToIndexMatrix(matrix3x3_t matrix, const Instance& instance);
@@ -564,6 +565,7 @@ struct NanoVDBManager
 	bool ambientIncreasedCoverage = true;
 	bool previewMode = false;
 	float emissiveScatterScale = 0.5f;
+	int activeInstanceIndex = -1;
 };
 
 struct ParticleSystem
@@ -595,6 +597,7 @@ struct VolumetricLight
 	void DrawEnd();
 	void DrawDebug();
 	void DrawGUI();
+	void DrawIm3d();
 	bool WantRTASUpdate(const trRefdef_t& scene);
 	bool ShouldDraw();
 	bool ShouldDrawDebug();
@@ -607,8 +610,8 @@ struct VolumetricLight
 	{
 		vec3_t scatterColor;
 		vec3_t emissiveColor;
-		vec3_t boxMin;
-		vec3_t boxMax;
+		vec3_t boxCenter;
+		vec3_t boxSize;
 		float extinction;
 		float albedo; // thin fog: 0.3 to 0.5, thick fog: 0.6 to 0.9
 		float emissive;
@@ -708,6 +711,7 @@ struct VolumetricLight
 	int extinctionResolution = 128;
 	int sunShadowResolution = 128;
 	int pointShadowResolution = 64;
+	int activeFogIndex = -1; // tab GUI index
 };
 
 #pragma pack(push, 1)
@@ -854,6 +858,7 @@ struct CRP : IRenderPipeline
 	UI ui;
 	MipMapGenerator mipMapGen;
 	ImGUI imgui;
+	Im3D im3d;
 	Nuklear nuklear;
 	Prepass prepass;
 	WorldOpaque opaque;

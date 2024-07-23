@@ -317,6 +317,43 @@ private:
 	bool ddhi = false;
 };
 
+struct Im3D
+{
+	struct Shader
+	{
+		enum Id
+		{
+			PointVS,
+			PointPS,
+			LineVS,
+			LinePS,
+			TriangleVS,
+			TrianglePS,
+			Count
+		};
+	};
+
+	void Init(bool ddhi_, const ShaderByteCode shaders[Shader::Count], TextureFormat::Id rtFormat);
+	void BeginFrame();
+	void Draw(const drawSceneViewCommand_t& cmd, HTexture colorTarget, HTexture depthTarget);
+	void DrawGUI();
+	bool ShouldDrawShapes();
+	bool ShouldDrawGizmos();
+
+private:
+	HRootSignature rootSignature;
+	HDescriptorTable descriptorTables[RHI::FrameCount];
+	HPipeline pointPipeline;
+	HPipeline linePipeline;
+	HPipeline trianglePipeline;
+	HBuffer vertexBuffers[RHI::FrameCount];
+	HBuffer indexBuffer;
+	int prevTime = INT_MIN;
+	bool ddhi;
+	bool drawGizmos = true;
+	bool drawIm3d = true;
+};
+
 struct Nuklear
 {
 	void Init(bool ddhi, const ShaderByteCode& vs, const ShaderByteCode& ps, TextureFormat::Id rtFormat, HDescriptorTable descTable, RootSignatureDesc* rootSigDesc);

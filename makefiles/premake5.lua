@@ -416,6 +416,7 @@ local function ApplyExeProjectSettings(exeName, server)
 		AddSourcesFromArray(".", server_sources)
 	else
 		AddSourcesFromArray(".", client_sources)
+		AddSourcesAndHeaders("im3d")
 		AddSourcesAndHeaders("imgui")
 		AddSourcesAndHeaders("implot")
 		AddHeaders("renderer")

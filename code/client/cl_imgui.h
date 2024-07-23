@@ -18,7 +18,7 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Dear ImGui client integration and utility functions
+// Dear ImGui and Im3d client integration and utility functions
 
 
 #pragma once
@@ -53,7 +53,8 @@ const char* OpenFolderDialog_GetPath();
 #define MAIN_MENU_LIST(M) \
 	M(Tools, "Tools") \
 	M(Info, "Information") \
-	M(Perf, "Performance")
+	M(Perf, "Performance") \
+	M(Im3D, "Im3D")
 
 #define M(Enum, Desc) Enum,
 struct GUI_MainMenu

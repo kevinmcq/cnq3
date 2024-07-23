@@ -1681,6 +1681,8 @@ void R_MakeOrthoProjectionMatrix( matrix4x4_t m, float w, float h );
 void R_LinearDepthConstantsFromClipPlanes( float zNear, float zFar, vec3_t constants );
 void RB_LinearDepthConstants( vec3_t constants );
 
+void R_ComputeCursorPosition( int* x, int* y );
+
 
 ///////////////////////////////////////////////////////////////
 

@@ -23,6 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "crp_local.h"
 #include "../client/cl_imgui.h"
+#include "../im3d/im3d.h"
 
 #define NANOVDB_MAGIC_NUMBER 0x304244566F6E614Eul // "NanoVDB0"
 #define NANOVDB_MAGIC_GRID   0x314244566F6E614Eul // "NanoVDB1"
@@ -164,6 +165,49 @@ static void MultMatrix(matrix3x3_t m, const matrix3x3_t a, const matrix3x3_t b)
 	m[6] = a[6] * b[0] + a[7] * b[3] + a[8] * b[6];
 	m[7] = a[6] * b[1] + a[7] * b[4] + a[8] * b[7];
 	m[8] = a[6] * b[2] + a[7] * b[5] + a[8] * b[8];
+}
+
+// similar to Python's math.isclose but the second value is the target for relative tolerance
+// i.e. abs(b) is used instead of max(abs(a), abs(b))
+static float IsCloseToTarget(float value, float target)
+{
+	const float relTol = 1.e-6f; // relative tolerance
+	const float absTol = 1.e-9f; // absolute tolerance
+
+	return fabsf(value - target) <= max(absTol, relTol * fabsf(target));
+}
+
+// adapted from "Computing Euler angles from a rotation matrix" by Gregory G. Slabaugh
+static void AnglesRadFromMatrix(vec3_t anglesRad, const matrix3x3_t m)
+{
+#define R(x,y) m[y*3 + x]
+#define psi anglesRad[0]
+#define theta anglesRad[1]
+#define phi anglesRad[2]
+
+	phi = 0.0f;
+	if(IsCloseToTarget(R(2, 0), -1.0f))
+	{
+		theta = M_PI / 2.0f;
+		psi = atan2f(R(0, 1), R(0, 2));
+	}
+	else if(IsCloseToTarget(R(2, 0), 1.0f))
+	{
+		theta = -M_PI / 2.0f;
+		psi = atan2f(-R(0, 1), -R(0, 2));
+	}
+	else
+	{
+		theta = -asinf(R(2, 0)); // theta2 = M_PI + asinf(R(2, 0));
+		const float recCosTheta = 1.0f / cosf(theta);
+		psi = atan2f(R(2, 1) * recCosTheta, R(2, 2) * recCosTheta);
+		phi = atan2f(R(1, 0) * recCosTheta, R(0, 0) * recCosTheta);
+	}
+
+#undef R
+#undef psi
+#undef theta
+#undef phi
 }
 
 static void FindGrids(FileGrid* grids, fileHandle_t fh, int byteCount, const VDBSequenceDesc& desc)
@@ -699,6 +743,7 @@ void NanoVDBManager::DrawGUI()
 {
 	static const char* const sequencePopupTitle = "Add NanoVDB Sequence";
 
+	activeInstanceIndex = -1;
 	if(!tr.worldMapLoaded)
 	{
 		return;
@@ -761,6 +806,8 @@ void NanoVDBManager::DrawGUI()
 			{
 				if(ImGui::BeginTabItem(va("#%d", i + 1)))
 				{
+					activeInstanceIndex = (int)i;
+
 					Instance& inst = instances[i];
 					Sequence& seq = sequences[inst.sequenceIndex];
 
@@ -841,6 +888,26 @@ void NanoVDBManager::DrawGUI()
 		}
 	}
 	ImGui::End();
+}
+
+void NanoVDBManager::DrawIm3d()
+{
+	if((uint32_t)activeInstanceIndex < instances.count &&
+		crp.im3d.ShouldDrawGizmos())
+	{
+		Instance& instance = instances[activeInstanceIndex];
+		matrix3x3_t rotation, temp0, temp1, temp2;
+		RotationMatrixX(temp0, -instance.anglesRad[0]);
+		RotationMatrixY(temp1, -instance.anglesRad[1]);
+		MultMatrix(temp2, temp0, temp1);
+		RotationMatrixZ(temp0, -instance.anglesRad[2]);
+		MultMatrix(rotation, temp2, temp0);
+		const char* const id = va("VDB #%d", activeInstanceIndex);
+		if(Im3d::Gizmo(id, instance.position, rotation, instance.scale))
+		{
+			AnglesRadFromMatrix(instance.anglesRad, rotation);
+		}
+	}
 }
 
 void NanoVDBManager::Purge()

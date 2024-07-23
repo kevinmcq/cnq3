@@ -866,7 +866,7 @@ static qbool RE_IsDepthClampEnabled()
 }
 
 
-static void RE_ComputeCursorPosition( int* x, int* y )
+void R_ComputeCursorPosition( int* x, int* y )
 { 
 	if ( r_fullscreen->integer != 1 || r_mode->integer != VIDEOMODE_UPSCALE ) {
 		return;
@@ -956,7 +956,7 @@ const refexport_t* GetRefAPI( const refimport_t* rimp )
 
 	re.DepthClamp = RE_IsDepthClampEnabled;
 
-	re.ComputeCursorPosition = RE_ComputeCursorPosition;
+	re.ComputeCursorPosition = R_ComputeCursorPosition;
 
 	return &re;
 }

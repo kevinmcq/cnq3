@@ -23,6 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "crp_local.h"
 #include "../client/cl_imgui.h"
+#include "../im3d/im3d.h"
 #include "shaders/crp/scene_view.h.hlsli"
 #include "shaders/crp/light_grid.h.hlsli"
 #include "shaders/crp/vl_common.h.hlsli"
@@ -366,8 +367,11 @@ static void ConvertFog(FogVolume& dst, const VolumetricLight::Fog& src, const Vo
 	}
 	else
 	{
-		VectorCopy(src.boxMin, dst.boxMin);
-		VectorCopy(src.boxMax, dst.boxMax);
+		for(int a = 0; a < 3; a++)
+		{
+			dst.boxMin[a] = src.boxCenter[a] - 0.5f * src.boxSize[a];
+			dst.boxMax[a] = src.boxCenter[a] + 0.5f * src.boxSize[a];
+		}
 	}
 	dst.noiseMin = 1.0f;
 	dst.noiseMax = src.noiseStrength;
@@ -769,8 +773,11 @@ void VolumetricLight::ProcessWorld(world_t& world)
 
 			Fog& fog = fogs[fogCount++];
 			fog = {};
-			VectorCopy(q3fog.bounds[0], fog.boxMin);
-			VectorCopy(q3fog.bounds[1], fog.boxMax);
+			for(int a = 0; a < 3; a++)
+			{
+				fog.boxCenter[a] = 0.5f * (q3fog.bounds[0][a] + q3fog.bounds[1][a]);
+				fog.boxSize[a] = q3fog.bounds[1][a] - q3fog.bounds[0][a];
+			}
 			fog.extinction = extinction;
 			fog.albedo = 0.75f;
 			VectorCopy(q3fog.parms.color, fog.scatterColor);
@@ -1469,6 +1476,22 @@ void VolumetricLight::DrawEnd()
 	jitterCounter++;
 }
 
+void VolumetricLight::DrawIm3d()
+{
+	if((uint32_t)activeFogIndex < fogCount &&
+		crp.im3d.ShouldDrawGizmos())
+	{
+		Fog& fog = fogs[activeFogIndex];
+		if(!fog.isGlobalFog)
+		{
+			const char* const id = va("Fog #%d", (int)activeFogIndex + 1);
+			matrix3x3_t rotation;
+			R_MakeIdentityMatrix3x3(rotation);
+			Im3d::Gizmo(id, fog.boxCenter, rotation, fog.boxSize);
+		}
+	}
+}
+
 void VolumetricLight::DrawDebug()
 {
 	if(!ShouldDrawDebug())
@@ -1561,6 +1584,7 @@ void VolumetricLight::DrawDebug()
 
 void VolumetricLight::DrawGUI()
 {
+	activeFogIndex = -1;
 	if(!tr.worldMapLoaded)
 	{
 		return;
@@ -1604,8 +1628,8 @@ void VolumetricLight::DrawGUI()
 			fog.isGlobalFog = true;
 			for(int a = 0; a < 3; a++)
 			{
-				fog.boxMin[a] = backEnd.refdef.vieworg[a] - fogSize;
-				fog.boxMax[a] = backEnd.refdef.vieworg[a] + fogSize;
+				VectorCopy(backEnd.refdef.vieworg, fog.boxCenter);
+				VectorSet(fog.boxSize, fogSize, fogSize, fogSize);
 			}
 		}
 
@@ -1628,14 +1652,19 @@ void VolumetricLight::DrawGUI()
 			{
 				if(ImGui::BeginTabItem(va("#%d", i + 1)))
 				{
+					activeFogIndex = i;
+
 					Fog& fog = fogs[i];
 					ImGui::Checkbox("Global fog", &fog.isGlobalFog);
 					if(!fog.isGlobalFog)
 					{
 						for(int a = 0; a < 3; a++)
 						{
-							ImGui::SliderFloat(va("Box min %s", axisNames[a]), &fog.boxMin[a], mapBoxMin[a], mapBoxMax[a], "%g");
-							ImGui::SliderFloat(va("Box max %s", axisNames[a]), &fog.boxMax[a], mapBoxMin[a], mapBoxMax[a], "%g");
+							ImGui::SliderFloat(va("Box center %s", axisNames[a]), &fog.boxCenter[a], mapBoxMin[a], mapBoxMax[a], "%g");
+						}
+						for(int a = 0; a < 3; a++)
+						{
+							ImGui::SliderFloat(va("Box size %s", axisNames[a]), &fog.boxSize[a], 0.0f, mapBoxMax[a] - mapBoxMin[a], "%g");
 						}
 					}
 					float opaqueDistance = ExtinctionToOpaqueDistance(fog.extinction);

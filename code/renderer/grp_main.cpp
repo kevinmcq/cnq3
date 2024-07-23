@@ -33,6 +33,9 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/grp/mip_1.h"
 #include "compshaders/grp/mip_2.h"
 #include "compshaders/grp/mip_3.h"
+#include "compshaders/grp/im3d_points.h"
+#include "compshaders/grp/im3d_lines.h"
+#include "compshaders/grp/im3d_triangles.h"
 
 
 GRP grp;
@@ -202,12 +205,21 @@ void GRP::Init()
 		readbackRenderTarget = RHI::CreateTexture(desc);
 	}
 
+	ShaderByteCode im3dShaders[Im3D::Shader::Count];
+	im3dShaders[Im3D::Shader::PointVS] = ShaderByteCode(g_im3d_points_vs);
+	im3dShaders[Im3D::Shader::PointPS] = ShaderByteCode(g_im3d_points_ps);
+	im3dShaders[Im3D::Shader::LineVS] = ShaderByteCode(g_im3d_lines_vs);
+	im3dShaders[Im3D::Shader::LinePS] = ShaderByteCode(g_im3d_lines_ps);
+	im3dShaders[Im3D::Shader::TriangleVS] = ShaderByteCode(g_im3d_triangles_vs);
+	im3dShaders[Im3D::Shader::TrianglePS] = ShaderByteCode(g_im3d_triangles_ps);
+
 	ui.Init(false, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	world.Init();
 	mipMapGen.Init(false, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
 	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	const uint32_t fontAtlasSRV = RegisterTexture(fontAtlas);
 	imgui.RegisterFontAtlas(fontAtlasSRV);
+	im3d.Init(false, im3dShaders, renderTargetFormat);
 	nuklear.Init(false, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	post.Init();
 	post.SetToneMapInput(renderTarget);
@@ -237,6 +249,7 @@ void GRP::BeginFrame()
 	ui.BeginFrame();
 	world.BeginFrame();
 	nuklear.BeginFrame();
+	im3d.BeginFrame();
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
@@ -254,6 +267,7 @@ void GRP::BeginFrame()
 void GRP::EndFrame()
 {
 	srp.DrawGUI();
+	im3d.DrawGUI();
 	imgui.Draw(renderTarget);
 	post.Draw("Post-process", GetSwapChainTexture());
 	world.EndFrame();
@@ -621,6 +635,7 @@ void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
 				break;
 			case RC_DRAW_SCENE_VIEW:
 				world.DrawSceneView(*(const drawSceneViewCommand_t*)data);
+				im3d.Draw(*(const drawSceneViewCommand_t*)data, renderTarget, world.depthTexture);
 				break;
 			case RC_BEGIN_FRAME:
 				BeginFrame();

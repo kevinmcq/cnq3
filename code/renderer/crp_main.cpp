@@ -34,6 +34,9 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/crp/mip_2.h"
 #include "compshaders/crp/mip_3.h"
 #include "compshaders/crp/depth_pyramid.h"
+#include "compshaders/crp/im3d_points.h"
+#include "compshaders/crp/im3d_lines.h"
+#include "compshaders/crp/im3d_triangles.h"
 
 
 struct SceneViewConst
@@ -575,9 +578,18 @@ void CRP::Init()
 		sceneViewBuffer = CreateBuffer(desc);
 	}
 
+	ShaderByteCode im3dShaders[Im3D::Shader::Count];
+	im3dShaders[Im3D::Shader::PointVS] = ShaderByteCode(g_im3d_points_vs);
+	im3dShaders[Im3D::Shader::PointPS] = ShaderByteCode(g_im3d_points_ps);
+	im3dShaders[Im3D::Shader::LineVS] = ShaderByteCode(g_im3d_lines_vs);
+	im3dShaders[Im3D::Shader::LinePS] = ShaderByteCode(g_im3d_lines_ps);
+	im3dShaders[Im3D::Shader::TriangleVS] = ShaderByteCode(g_im3d_triangles_vs);
+	im3dShaders[Im3D::Shader::TrianglePS] = ShaderByteCode(g_im3d_triangles_ps);
+
 	raytracing.Init();
 	ui.Init(true, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	imgui.Init(true, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
+	im3d.Init(true, im3dShaders, renderTargetFormat);
 	nuklear.Init(true, ShaderByteCode(g_nuklear_vs), ShaderByteCode(g_nuklear_ps), renderTargetFormat, RHI_MAKE_NULL_HANDLE(), NULL);
 	mipMapGen.Init(true, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
 	prepass.Init();
@@ -636,6 +648,7 @@ void CRP::BeginFrame()
 	raytracing.BeginFrame(rtasUpdate); // does BLAS/TLAS builds
 	ui.BeginFrame();
 	nuklear.BeginFrame();
+	im3d.BeginFrame();
 
 	CmdBeginBarrier();
 	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
@@ -673,6 +686,7 @@ void CRP::EndFrame()
 	sunlightEditor.DrawGUI();
 	volumetricLight.DrawGUI();
 	vdbManager.DrawGUI();
+	im3d.DrawGUI();
 	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
 	magnifier.Draw();
@@ -919,6 +933,9 @@ void CRP::DrawSceneView3D(const drawSceneViewCommand_t& cmd)
 	volumetricLight.DrawDebug();
 	transp.Draw(cmd);
 	transpResolve.Draw(cmd);
+	vdbManager.DrawIm3d();
+	volumetricLight.DrawIm3d();
+	im3d.Draw(cmd, renderTarget, depthTexture); // draw our debug stuff in front of all transparencies
 }
 
 void CRP::DrawSceneView(const drawSceneViewCommand_t& cmd)

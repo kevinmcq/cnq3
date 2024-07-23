@@ -18,13 +18,14 @@ You should have received a copy of the GNU General Public License
 along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 ===========================================================================
 */
-// Dear ImGui client integration and utility functions
+// Dear ImGui and Im3d client integration and utility functions
 
 
 #include "client.h"
 #include "cl_imgui.h"
 #include "../imgui/font_proggy_clean.h"
 #include "../imgui/font_sweet16_mono.h"
+#include "../im3d/im3d.h"
 
 
 static int keyMap[256];
@@ -723,6 +724,12 @@ void CL_IMGUI_MouseEvent(int dx, int dy)
 
 qbool CL_IMGUI_KeyEvent(int key, qbool down, const char* cmd)
 {
+	static bool shiftDown = false;
+	if(key == K_SHIFT)
+	{
+		shiftDown = down != qfalse;
+	}
+
 	if(down)
 	{
 		if(cmd != NULL)
@@ -769,7 +776,35 @@ qbool CL_IMGUI_KeyEvent(int key, qbool down, const char* cmd)
 				}
 				break;
 		}
-		
+
+		if(!io.WantCaptureMouse)
+		{
+			Im3d::AppData& ad = Im3d::GetAppData();
+			switch(key)
+			{
+				case K_MOUSE1:
+					ad.m_keyDown[Im3d::Action_Select] = !!down;
+					break;
+				case 'l':
+					ad.m_keyDown[Im3d::Action_GizmoLocal] = shiftDown && !!down;
+					break;
+				case 't':
+					ad.m_keyDown[Im3d::Action_GizmoTranslation] = shiftDown && !!down;
+					break;
+				case 'r':
+					ad.m_keyDown[Im3d::Action_GizmoRotation] = shiftDown && !!down;
+					break;
+				case 's':
+					ad.m_keyDown[Im3d::Action_GizmoScale] = shiftDown && !!down;
+					break;
+				default:
+					break;
+			}
+			ad.m_snapTranslation = shiftDown ? 4.0f : 0.0f;
+			ad.m_snapRotation = shiftDown ? DEG2RAD(30.0f) : 0.0f;
+			ad.m_snapScale = shiftDown ? 0.5f : 0.0f;
+		}
+
 		return qtrue;
 	}
 

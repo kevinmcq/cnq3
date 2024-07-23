@@ -155,6 +155,7 @@
     <ClCompile Include="..\..\code\renderer\grp_smaa.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_world.cpp" />
     <ClCompile Include="..\..\code\renderer\rhi_d3d12.cpp" />
+    <ClCompile Include="..\..\code\renderer\srp_im3d.cpp" />
     <ClCompile Include="..\..\code\renderer\srp_imgui.cpp" />
     <ClCompile Include="..\..\code\renderer\srp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\srp_mip_gen.cpp" />
@@ -243,6 +244,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\gbufferviz_position.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\crp\im3d.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\imgui.hlsl">
@@ -404,6 +408,9 @@
     <FxCompile Include="..\..\code\renderer\shaders\grp\fog_outside.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\im3d.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\grp\imgui.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
@@ -443,6 +450,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\code\renderer\shaders\common\blend.hlsli" />
+    <None Include="..\..\code\renderer\shaders\common\im3d.hlsli" />
     <None Include="..\..\code\renderer\shaders\common\mip_gen.hlsli" />
     <None Include="..\..\code\renderer\shaders\common\state_bits.h.hlsli" />
     <None Include="..\..\code\renderer\shaders\crp\alpha_test.h.hlsli" />

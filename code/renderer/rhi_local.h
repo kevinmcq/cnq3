@@ -203,7 +203,7 @@ namespace RHI
 	{
 		enum Id
 		{
-			Buffer, // CBV, HBuffer
+			Buffer, // SRV, HBuffer
 			RWBuffer, // UAV, HBuffer
 			Texture, // SRV, HTexture
 			RWTexture, // UAV, HTexture
@@ -586,7 +586,7 @@ namespace RHI
 		// note that for our texture UAVs,
 		// we only allow 2 options:
 		// 1) "bind all mips" (mip chain)
-		// 2) "bind this single mip" (slide)
+		// 2) "bind this single mip" (slice)
 
 		uint32_t firstIndex = 0;
 		uint32_t resourceCount = 0;

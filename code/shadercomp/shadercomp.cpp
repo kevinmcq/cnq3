@@ -390,6 +390,9 @@ void ProcessGRP()
 	CompileCompute("mip_1.h", "mip_1.hlsl", "mip_1");
 	CompileCompute("mip_2.h", "mip_2.hlsl", "mip_2");
 	CompileCompute("mip_3.h", "mip_3.hlsl", "mip_3");
+	CompileGraphics("im3d_points.h", "im3d.hlsl", "im3d_points", 1, 1, "-D POINTS=1", "-D POINTS=1");
+	CompileGraphics("im3d_lines.h", "im3d.hlsl", "im3d_lines", 1, 1, "-D LINES=1", "-D LINES=1");
+	CompileGraphics("im3d_triangles.h", "im3d.hlsl", "im3d_triangles", 1, 1, "-D TRIANGLES=1", "-D TRIANGLES=1");
 
 	CompileSMAAShaders();
 	system(va("type %s\\smaa*.h > %s\\complete_smaa.h", outputPath, outputPath));
@@ -506,6 +509,9 @@ void ProcessCRP()
 	CompileCompute("particles_setup.h", "particles_setup.hlsl", "particles_setup");
 	CompileCompute("particles_emit.h", "particles_emit.hlsl", "particles_emit");
 	CompileCompute("particles_simulate.h", "particles_simulate.hlsl", "particles_simulate");
+	CompileGraphics("im3d_points.h", "im3d.hlsl", "im3d_points", 1, 1, "-D POINTS=1", "-D POINTS=1");
+	CompileGraphics("im3d_lines.h", "im3d.hlsl", "im3d_lines", 1, 1, "-D LINES=1", "-D LINES=1");
+	CompileGraphics("im3d_triangles.h", "im3d.hlsl", "im3d_triangles", 1, 1, "-D TRIANGLES=1", "-D TRIANGLES=1");
 }
 
 int main(int /*argc*/, const char** argv)

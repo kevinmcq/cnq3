@@ -1697,7 +1697,7 @@ namespace RHI
 		switch(descType)
 		{
 			case DescriptorType::Texture: return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-			case DescriptorType::Buffer: return D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
+			case DescriptorType::Buffer: return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 			case DescriptorType::RWTexture: return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
 			case DescriptorType::RWBuffer: return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
 			case DescriptorType::Sampler: return D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
@@ -4627,6 +4627,15 @@ namespace RHI
 				const Texture& texture = rhi.textures.Get(update.textures[i]);
 				Q_assert(texture.srvIndex != InvalidDescriptorIndex);
 				CopyDescriptor(table.genericHeap, update.firstIndex + i, rhi.descHeapGeneric, texture.srvIndex);
+			}
+		}
+		else if(update.type == DescriptorType::Buffer && table.genericHeap)
+		{
+			for(uint32_t i = 0; i < update.resourceCount; ++i)
+			{
+				const Buffer& buffer = rhi.buffers.Get(update.buffers[i]);
+				Q_assert(buffer.srvIndex != InvalidDescriptorIndex);
+				CopyDescriptor(table.genericHeap, update.firstIndex + i, rhi.descHeapGeneric, buffer.srvIndex);
 			}
 		}
 		else if(update.type == DescriptorType::RWBuffer && table.genericHeap)

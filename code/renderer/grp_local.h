@@ -339,6 +339,7 @@ struct GRP : IRenderPipeline
 	World world;
 	MipMapGenerator mipMapGen;
 	ImGUI imgui;
+	Im3D im3d;
 	PostProcess post;
 	SMAA smaa;
 	Nuklear nuklear;
