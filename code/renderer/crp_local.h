@@ -69,6 +69,14 @@ struct MotionBlurModes
 		CameraBit = 1 << 0,
 		ObjectBit = 1 << 1
 	};
+
+	enum Id
+	{
+		None,
+		CameraOnly = CameraBit,
+		ObjectOnly = ObjectBit,
+		Full = CameraOnly + ObjectOnly
+	};
 };
 
 struct Tessellator
