@@ -25,12 +25,12 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #pragma pack(push, 4)
-struct VertexRC
+struct UIVertexRC
 {
 	float scale[2];
 };
 
-struct PixelRC
+struct UIPixelRC
 {
 	uint32_t texture;
 	uint32_t sampler;
@@ -131,7 +131,7 @@ void UI::Begin(HTexture renderTarget)
 	CmdBindVertexBuffers(1, &vertexBuffer, &stride, NULL);
 	CmdBindIndexBuffer(indexBuffer, indexType, 0);
 
-	VertexRC vertexRC = {};
+	UIVertexRC vertexRC = {};
 	vertexRC.scale[0] = 2.0f / glConfig.vidWidth;
 	vertexRC.scale[1] = 2.0f / glConfig.vidHeight;
 	if(ddhi)
@@ -164,12 +164,12 @@ void UI::DrawBatch()
 	Q_assert(shader->stages[0] != NULL);
 	const textureBundle_t& bundle = shader->stages[0]->bundle;
 	const textureWrap_t wrapMode = bundle.image[0] != NULL ? bundle.image[0]->wrapClampMode : TW_REPEAT;
-	PixelRC pixelRC = {};
+	UIPixelRC pixelRC = {};
 	pixelRC.texture = GetBundleImage(bundle)->textureIndex;
 	pixelRC.sampler = GetSamplerIndex(wrapMode, TextureFilter::Linear);
 	if(ddhi)
 	{
-		CmdSetGraphicsRootConstants(sizeof(VertexRC), sizeof(PixelRC), &pixelRC);
+		CmdSetGraphicsRootConstants(sizeof(UIVertexRC), sizeof(UIPixelRC), &pixelRC);
 	}
 	else
 	{

@@ -31,12 +31,12 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #pragma pack(push, 4)
 
-struct VertexRC
+struct ImGUIVertexRC
 {
 	float mvp[16];
 };
 
-struct PixelRC
+struct ImGUIPixelRC
 {
 	uint32_t texture;
 	uint32_t sampler;
@@ -83,8 +83,8 @@ HTexture ImGUI::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode&
 		{
 			RootSignatureDesc desc = *rootSigDesc;
 			desc.name = "Dear ImGUI";
-			desc.constants[ShaderStage::Vertex].byteCount = sizeof(VertexRC);
-			desc.constants[ShaderStage::Pixel].byteCount = sizeof(PixelRC);
+			desc.constants[ShaderStage::Vertex].byteCount = sizeof(ImGUIVertexRC);
+			desc.constants[ShaderStage::Pixel].byteCount = sizeof(ImGUIPixelRC);
 			rootSignature = CreateRootSignature(desc);
 		}
 
@@ -203,7 +203,7 @@ void ImGUI::Draw(HTexture renderTarget)
 	const float R = drawData->DisplayPos.x + drawData->DisplaySize.x;
 	const float T = drawData->DisplayPos.y;
 	const float B = drawData->DisplayPos.y + drawData->DisplaySize.y;
-	const VertexRC vertexRC =
+	const ImGUIVertexRC vertexRC =
 	{
 		2.0f / (R - L),    0.0f,              0.0f, 0.0f,
 		0.0f,              2.0f / (T - B),    0.0f, 0.0f,
@@ -255,7 +255,7 @@ void ImGUI::Draw(HTexture renderTarget)
 				continue;
 			}
 
-			PixelRC pixelRC = {};
+			ImGUIPixelRC pixelRC = {};
 			pixelRC.texture = (uint32_t)cmd->TextureId & 0xFFFF;
 			pixelRC.sampler = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 			pixelRC.mip = (float)(((uint32_t)cmd->TextureId >> 16) & 0xFFFF);

@@ -29,12 +29,12 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #pragma pack(push, 4)
-struct VertexRC
+struct NuklearVertexRC
 {
 	float mvp[16];
 };
 
-struct PixelRC
+struct NuklearPixelRC
 {
 	uint32_t texture;
 	uint32_t sampler;
@@ -75,8 +75,8 @@ void Nuklear::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode& p
 		{
 			RootSignatureDesc desc = *rootSigDesc;
 			desc.name = "Nuklear";
-			desc.constants[ShaderStage::Vertex].byteCount = sizeof(VertexRC);
-			desc.constants[ShaderStage::Pixel].byteCount = sizeof(PixelRC);
+			desc.constants[ShaderStage::Vertex].byteCount = sizeof(NuklearVertexRC);
+			desc.constants[ShaderStage::Pixel].byteCount = sizeof(NuklearPixelRC);
 			rootSignature = CreateRootSignature(desc);
 		}
 	}
@@ -143,7 +143,7 @@ void Nuklear::Begin(HTexture renderTarget)
 	const float R = glConfig.vidWidth;
 	const float T = 0.0f;
 	const float B = glConfig.vidHeight;
-	const VertexRC vertexRC =
+	const NuklearVertexRC vertexRC =
 	{
 		2.0f / (R - L),    0.0f,              0.0f, 0.0f,
 		0.0f,              2.0f / (T - B),    0.0f, 0.0f,
@@ -208,12 +208,12 @@ void Nuklear::Draw(const nuklearDrawCommand_t& cmd)
 
 	const image_t* const image = R_GetShaderByHandle(cmd.shader)->stages[0]->bundle.image[0];
 
-	PixelRC pixelRC = {};
+	NuklearPixelRC pixelRC = {};
 	pixelRC.texture = (uint32_t)image->textureIndex;
 	pixelRC.sampler = GetSamplerIndex(image->wrapClampMode, TextureFilter::Linear);
 	if(ddhi)
 	{
-		CmdSetGraphicsRootConstants(sizeof(VertexRC), sizeof(pixelRC), &pixelRC);
+		CmdSetGraphicsRootConstants(sizeof(NuklearVertexRC), sizeof(pixelRC), &pixelRC);
 	}
 	else
 	{
