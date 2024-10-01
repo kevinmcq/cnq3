@@ -37,7 +37,8 @@ float4 ps(VOut input) : SV_Target
 		discard;
 	}
 
-	float fogOpacity = saturate((depthBuff - depthFrag) / colorDepth.w);
+	float distance01 = saturate((depthBuff - depthFrag) / colorDepth.w);
+	float fogOpacity = FogOpacityFromDistance01(distance01);
 
 	return float4(colorDepth.rgb, fogOpacity);
 

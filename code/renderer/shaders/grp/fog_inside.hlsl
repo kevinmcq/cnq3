@@ -33,7 +33,8 @@ float4 ps(VOut input) : SV_Target
 	float depthBuff = LinearDepth(zwDepth, input.proj2232.x, input.proj2232.y);
 	float depthFrag = input.depthVS;
 	float depth = min(depthBuff, depthFrag);
-	float fogOpacity = saturate(depth / colorDepth.w);
+	float distance01 = saturate(depth / colorDepth.w);
+	float fogOpacity = FogOpacityFromDistance01(distance01);
 
 	return float4(colorDepth.rgb, fogOpacity);
 

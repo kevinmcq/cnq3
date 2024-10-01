@@ -64,4 +64,14 @@ cbuffer RootConstants
 
 Texture2D depthTexture : register(t0);
 
+float FogOpacityFromDistance01(float x)
+{
+	if(x >= 1.0)
+	{
+		return 1.0;
+	}
+
+	return 1.0 - exp2(-10.0 * x);
+}
+
 #endif
