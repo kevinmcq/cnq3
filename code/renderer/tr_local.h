@@ -1050,7 +1050,7 @@ extern trGlobals_t	tr;
 
 
 //
-// cvars
+// CVars
 //
 
 // r_mode
@@ -1077,6 +1077,10 @@ extern trGlobals_t	tr;
 #define GPUPREF_LOWPOWER		1
 #define GPUPREF_NONE			2
 #define GPUPREF_MAX				2
+
+// r_pipeline
+#define PIPELINE_GAMEPLAY		0
+#define PIPELINE_CINEMATIC		1
 
 
 extern cvar_t	*r_lodbias;				// push/pull LOD transitions

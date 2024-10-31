@@ -1926,7 +1926,7 @@ void RE_DrawMainMenuBarInfo()
 		frameCount = 0;
 	}
 
-	const char* const pipeline = r_pipeline->integer == 1 ? "CRP" : "GRP";
+	const char* const pipeline = r_pipeline->integer == PIPELINE_CINEMATIC ? "CRP" : "GRP";
 	const char* const info = va(
 		"%s | %s | %s | %3d FPS",
 		pipeline, rhiInfo.adapter, Com_FormatBytes(rhiInfo.allocatedByteCount), displayedFPS);

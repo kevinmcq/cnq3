@@ -131,31 +131,33 @@ int max_polyverts;
 void R_ConfigureVideoMode( int desktopWidth, int desktopHeight )
 {
 	glInfo.winFullscreen = !!r_fullscreen->integer;
-	glInfo.vidFullscreen = r_fullscreen->integer && r_mode->integer == VIDEOMODE_CHANGE;
+	glInfo.vidFullscreen = !!r_fullscreen->integer && r_mode->integer == VIDEOMODE_CHANGE;
 
-	if (r_fullscreen->integer && r_mode->integer == VIDEOMODE_DESKTOPRES) {
+	// the CRP doesn't support VIDEOMODE_UPSCALE, so we force VIDEOMODE_DESKTOPRES instead
+	const qbool fullScreen = r_fullscreen->integer != 0;
+	const qbool crp = r_pipeline->integer == PIPELINE_CINEMATIC;
+	const qbool desktopResMode = r_mode->integer == VIDEOMODE_DESKTOPRES;
+	const qbool upscaleMode = r_mode->integer == VIDEOMODE_UPSCALE;
+
+	if (fullScreen && (desktopResMode || (upscaleMode && crp))) {
 		glConfig.vidWidth = desktopWidth;
 		glConfig.vidHeight = desktopHeight;
 		glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
 		glInfo.winWidth = desktopWidth;
 		glInfo.winHeight = desktopHeight;
-		return;
-	}
-
-	if (r_fullscreen->integer && r_mode->integer == VIDEOMODE_UPSCALE) {
+	} else if (fullScreen && upscaleMode) {
 		glConfig.vidWidth = r_width->integer;
 		glConfig.vidHeight = r_height->integer;
 		glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
 		glInfo.winWidth = desktopWidth;
 		glInfo.winHeight = desktopHeight;
-		return;
+	} else {
+		glConfig.vidWidth = r_width->integer;
+		glConfig.vidHeight = r_height->integer;
+		glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
+		glInfo.winWidth = r_width->integer;
+		glInfo.winHeight = r_height->integer;
 	}
-		
-	glConfig.vidWidth = r_width->integer;
-	glConfig.vidHeight = r_height->integer;
-	glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
-	glInfo.winWidth = r_width->integer;
-	glInfo.winHeight = r_height->integer;
 }
 
 

@@ -2418,7 +2418,7 @@ static shader_t* FinishShader( shader_t* sh = NULL )
 	}
 
 	// it's fine if there's polygonoffset, the effect on the depth buffer is acceptable
-	if ( r_pipeline->integer == 1 ) {
+	if ( r_pipeline->integer == PIPELINE_CINEMATIC ) {
 		const int blendBits = stages[0].stateBits & GLS_BLEND_BITS;
 		if ( blendBits == 0 || blendBits == (GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO) ) {
 			shader.sort = SS_OPAQUE;

@@ -224,7 +224,7 @@ uint32_t AlphaTestShaderConstFromStateBits(unsigned int stateBits)
 
 void R_SelectRenderPipeline()
 {
-	if(r_pipeline->integer == 0)
+	if(r_pipeline->integer == PIPELINE_GAMEPLAY)
 	{
 		renderPipeline = grpp;
 		FS_EnableCNQ3Folder(qfalse);
