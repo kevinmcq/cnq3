@@ -4,6 +4,10 @@ See the end of this file for known issues.
 
 DD Mmm YY - 1.54
 
+add: in_qwerty <0|1> (default: 1) forces the QWERTY layout for key bindings
+  0 - uses your active regional layout (such as AZERTY, QWERTZ, etc.)
+  1 - uses the QWERTY layout
+
 add: FFmpeg piping support for compression of audio/video captures
   cl_ffmpeg <0|1> (default: 0) uses FFmpeg instead of writing raw .avi files
   cl_ffmpegCommand <string> are the FFmpeg command-line options for the output file
@@ -22,7 +26,7 @@ add: key binds starting with "keycatchgui" always take precedence over everythin
   bind F1 "keycatchgui;togglegui"
   bind F2 "keycatchgui;toggleguiinput"
 
-add: r_guiFont <0 to 2> (default: 0) sets the GUI's font
+add: r_guiFont <0|1|2> (default: 0) sets the GUI's font
   0 - Proggy Clean (13px)
   1 - Sweet16 Mono (16px)
   2 - custom font file (see r_guiFontFile and r_guiFontHeight)
@@ -32,7 +36,7 @@ add: r_guiFontFile <string> (default: "") is the file path to the custom .ttf fo
 
 add: r_guiFontHeight <7 to 48> (default: 24) is the custom font's height
 
-add: r_gpuPreference <0 to 2> (default: 0) sets the GPU selection preference
+add: r_gpuPreference <0|1|2> (default: 0) sets the GPU selection preference
   0 - high performance (discrete graphics)
   1 - low power (integrated graphics)
   2 - none
