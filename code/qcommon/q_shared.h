@@ -505,6 +505,14 @@ int		Q_rand( int *seed );
 float	Q_random( int *seed );
 float	Q_crandom( int *seed );
 
+float	lerp( float a, float b, float t );
+float	clamp( float x, float min, float max );
+
+static ID_INLINE float saturate( float x )
+{
+	return clamp(x, 0.0f, 1.0f);
+}
+
 #define random()	((rand() & 0x7FFF) / ((float)0x8000))
 #define crandom()	(2.0 * (((rand() & 0x7FFF) / ((float)0x7FFF)) - 0.5))
 

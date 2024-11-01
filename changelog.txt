@@ -36,6 +36,8 @@ add: r_guiFontFile <string> (default: "") is the file path to the custom .ttf fo
 
 add: r_guiFontHeight <7 to 48> (default: 24) is the custom font's height
 
+add: r_guiShaderEditHints <0|1> enables shader editor hints (available keywords, syntax)
+
 add: r_gpuPreference <0|1|2> (default: 0) sets the GPU selection preference
   0 - high performance (discrete graphics)
   1 - low power (integrated graphics)

@@ -23,6 +23,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "../client/cl_imgui.h"
+#include "../imgui/imgui_internal.h" // to get the clip rect of a InputTextMultiline
 
 
 qbool CL_IMGUI_IsCustomFontLoaded(const char** customFontName);
@@ -31,6 +32,8 @@ qbool CL_IMGUI_IsCustomFontLoaded(const char** customFontName);
 #define IMAGE_WINDOW_NAME  "Image Details"
 #define SHADER_WINDOW_NAME "Shader Details"
 #define EDIT_WINDOW_NAME   "Shader Editor"
+
+#define SHADER_CODE_BUFFER_SIZE (16 * 1024)
 
 
 struct ImageWindow
@@ -42,7 +45,7 @@ struct ImageWindow
 
 struct ShaderWindow
 {
-	char formattedCode[4096];
+	char formattedCode[SHADER_CODE_BUFFER_SIZE];
 	shader_t* shader;
 	bool active;
 };
@@ -73,10 +76,20 @@ struct ImageReplacements
 
 struct ShaderEditWindow
 {
-	char code[4096];
+	char code[SHADER_CODE_BUFFER_SIZE];
+	char originalCode[SHADER_CODE_BUFFER_SIZE];
+	char chars[SHADER_CODE_BUFFER_SIZE];
+	char currentLine[1024];
+	char toolTip[1024];
+	vec2_t cursorCoords;
 	shader_t originalShader;
 	shader_t* shader;
+	int charCount;
+	int currentLineCursor;
+	int currentLineX;
+	int cursor;
 	bool active;
+	bool validCursorCoords;
 };
 
 static ImageWindow imageWindow;
@@ -392,13 +405,17 @@ static void OpenShaderEdit(shader_t* shader)
 	shaderEditWindow.shader = shader;
 	shaderEditWindow.originalShader = *shader;
 	FormatShaderCode(shaderEditWindow.code, sizeof(shaderEditWindow.code), shader);
+	Q_strncpyz(shaderEditWindow.originalCode, shaderEditWindow.code, sizeof(shaderEditWindow.originalCode));
 	tr.shaderParseFailed = qfalse;
 	tr.shaderParseNumWarnings = 0;
 }
 
-static bool IsCheating()
+static bool IsEditingAllowed()
 {
-	return ri.Cvar_Get("sv_cheats", "0", 0)->integer != 0;
+	return
+		ri.Cvar_Get("sv_cheats", "0", 0)->integer != 0 || // cheats enabled
+		tr.world == NULL || // menu only
+		ri.Cvar_Get("sv_running", "0", 0)->integer != 0; // listen server
 }
 
 static void RemoveShaderReplacement(int shaderIndex)
@@ -602,11 +619,25 @@ static void DrawImageList()
 			static char rawFilter[256];
 			DrawFilter(rawFilter, sizeof(rawFilter));
 
+			static bool worldOnly = false;
+			if(tr.world != NULL)
+			{
+				ImGui::Checkbox("World surfaces only", &worldOnly);
+			}
+			else
+			{
+				worldOnly = false;
+			}
+
 			if(BeginTable("Images", 1))
 			{
 				for(int i = 0; i < tr.numImages; ++i)
 				{
 					const image_t* image = tr.images[i];
+					if(worldOnly && image->worldSurfaceRefCount <= 0)
+					{
+						continue;
+					}
 
 					char filter[256];
 					Com_sprintf(filter, sizeof(filter), rawFilter[0] == '*' ? "%s" : "*%s", rawFilter);
@@ -672,7 +703,7 @@ static void DrawImageWindow()
 				}
 			}
 
-			if(IsCheating())
+			if(IsEditingAllowed())
 			{
 				if(IsReplacedImage(image->index))
 				{
@@ -784,11 +815,25 @@ static void DrawShaderList()
 			static char rawFilter[256];
 			DrawFilter(rawFilter, sizeof(rawFilter));
 
+			static bool worldOnly = false;
+			if(tr.world != NULL)
+			{
+				ImGui::Checkbox("World surfaces only", &worldOnly);
+			}
+			else
+			{
+				worldOnly = false;
+			}
+
 			if(BeginTable("Shaders", 1))
 			{
 				for(int s = 0; s < tr.numShaders; ++s)
 				{
 					shader_t* shader = tr.shaders[s];
+					if(worldOnly && shader->worldSurfaceRefCount <= 0)
+					{
+						continue;
+					}
 
 					char filter[256];
 					Com_sprintf(filter, sizeof(filter), rawFilter[0] == '*' ? "%s" : "*%s", rawFilter);
@@ -835,7 +880,7 @@ static void DrawShaderWindow()
 			}
 
 			const bool isReplaced = IsReplacedShader(shader->index);
-			const bool isCheating = IsCheating();
+			const bool isCheating = IsEditingAllowed();
 
 			if(isCheating)
 			{
@@ -924,17 +969,29 @@ static void DrawShaderWindow()
 			}
 			else if(shaderEditWindow.active && window.shader == shaderEditWindow.shader)
 			{
-				ImGui::Text("Shader code is being edited");
-				if(shaderEditWindow.code[0] != '\0')
+				ImGui::Text("Shader is being edited");
+				if(ImGui::CollapsingHeader("Show Code##edit", NULL, ImGuiTreeNodeFlags_None))
 				{
-					ImGui::Text("This is the current edited code, not the last successful compile");
-					ImGui::TextUnformatted(shaderEditWindow.code);
+					ImGui::Separator();
+					ImGui::Text("Original shader code shown here");
+					ImGui::TextUnformatted(shaderEditWindow.originalCode);
+					ImGui::Separator();
+					ImGui::NewLine();
+				}
+				if(ImGui::Button("Copy Code"))
+				{
+					ImGui::SetClipboardText(shaderEditWindow.originalCode);
 				}
 			}
 			else if(window.formattedCode[0] != '\0')
 			{
-				ImGui::TextUnformatted(window.formattedCode);
-				ImGui::NewLine();
+				if(ImGui::CollapsingHeader("Show Code##normal", NULL, ImGuiTreeNodeFlags_None))
+				{
+					ImGui::Separator();
+					ImGui::TextUnformatted(window.formattedCode);
+					ImGui::Separator();
+					ImGui::NewLine();
+				}
 				if(ImGui::Button("Copy Code"))
 				{
 					ImGui::SetClipboardText(window.formattedCode);
@@ -966,36 +1023,999 @@ static void DrawShaderWindow()
 	}
 }
 
+struct ShaderEditToken
+{
+	bool HasValidDisplay() const
+	{
+		return display != NULL && display[0] != '\0';
+	}
+
+	bool HasExtraLevel() const
+	{
+		return tokens != NULL && tokenCount > 0;
+	}
+
+	const char* pattern;
+	const char* display;
+	const ShaderEditToken* tokens;
+	int tokenCount;
+};
+
+#define T(Pattern, Display) { Pattern, Display, NULL, 0 }
+#define T2(Pattern, Display, Tokens) { Pattern, Display, Tokens, ARRAY_LEN(Tokens) }
+
+static const ShaderEditToken waveModes[] =
+{
+	T("sin", "<base> <amplitude> <phase> <freq>\nUnscaled range: [-1;1]"),
+	T("triangle", "<base> <amplitude> <phase> <freq>\nUnscaled range: [-1;1]"),
+	T("square", "<base> <amplitude> <phase> <freq>\nUnscaled range: [-1;1]"),
+	T("noise", "<base> <amplitude> <phase> <freq>\nUnscaled range: [-1;1]"),
+	T("sawtooth", "<base> <amplitude> <phase> <freq>\nUnscaled range: [0;1]"),
+	T("inverseSawtooth", "<base> <amplitude> <phase> <freq>\nUnscaled range: [0;1]")
+};
+
+static const ShaderEditToken deformVertexesModes[] =
+{
+	T("wave", "<div> <func> <base> <amplitude> <phase> <freq>"),
+	T("normal", "<amplitude> <freq>"),
+	T("bulge", "<div> <ampl> <freq>"),
+	T("move", "<x> <y> <z> <func> <base> <amplitude> <phase> <freq>"),
+	T("autosprite", ""),
+	T("autosprite2", "")
+};
+
+static const ShaderEditToken cullModes[] =
+{
+	T("back", ""),
+	T("backside", ""),
+	T("backsided", ""),
+	T("none", "(two-sided)"),
+	T("twosided", ""),
+	T("disable", "(two-sided)")
+};
+
+static const ShaderEditToken sortKeys[] =
+{
+	T("portal", "(1)"),
+	T("sky", "(2)"),
+	T("opaque", "(3)"),
+	T("decal", "(4)"),
+	T("seeThrough", "(5)"),
+	T("banner", "(6)"),
+	T("additive", "(10)"),
+	T("nearest", "(16)"),
+	T("underwater", "(8)")
+};
+
+static const ShaderEditToken surfaceParms[] =
+{
+	T("water", ""),
+	T("slime", ""),
+	T("lava", ""),
+	T("playerclip", ""),
+	T("monsterclip", ""),
+	T("nodrop", ""),
+	T("nonsolid", ""),
+	T("origin", ""),
+	T("trans", ""),
+	T("detail", ""),
+	T("structural", ""),
+	T("areaportal", ""),
+	T("clusterportal", ""),
+	T("donotenter", ""),
+	T("fog", ""),
+	T("sky", ""),
+	T("lightfilter", ""),
+	T("alphashadow", ""),
+	T("hint", ""),
+	T("slick", ""),
+	T("noimpact", ""),
+	T("nomarks", ""),
+	T("ladder", ""),
+	T("nodamage", ""),
+	T("metalsteps", ""),
+	T("nosteps", ""),
+	T("nodraw", ""),
+	T("pointlight", ""),
+	T("nolightmap", ""),
+	T("nodlight", ""),
+	T("dust", "")
+};
+
+static const ShaderEditToken globalDirectives[] =
+{
+	T("skyParms", "<farbox> <cloudheight> <nearbox>"),
+	T2("cull", "<side>", cullModes),
+	T2("deformVertexes", "<mode>", deformVertexesModes),
+	T("fogParms", "( <r> <g> <b> ) <distToOpaque>"),
+	T("noPicMip", ""),
+	T("noMipMaps", ""),
+	T("polygonOffset", ""),
+	T("portal", ""),
+	T2("sort", "<value>\n"
+		"1: portal      |  7: default fog\n"
+		"2: sky         |  8: underwater\n"
+		"3: opaque      |  9: default transparency\n"
+		"4: decal       | 10: additive FX\n"
+		"5: see-through | 14: stencil shadows\n"
+		"6: banner      | 16: nearest",
+		sortKeys),
+	T2("surfaceParm", "<paramater>", surfaceParms),
+	T("q3map_cnq3_depthFade", "<scale> <bias>")
+};
+
+static const ShaderEditToken rgbGenModes[] =
+{
+	T("identity", ""),
+	T("identityLighting", ""),
+	T("vertex", ""),
+	T("oneMinusVertex", ""),
+	T("exactVertex", ""),
+	T("entity", ""),
+	T("oneMinusEntity", ""),
+	T("lightingDiffuse", ""),
+	T2("wave", "<func> <base> <amplitude> <phase> <freq>", waveModes),
+	T("const", "( <R> <G> <B> )")
+};
+
+static const ShaderEditToken alphaGenModes[] =
+{
+	T("lightingSpecular", ""),
+	T2("wave", "<func> <base> <amplitude> <phase> <freq>", waveModes),
+	T("entity", ""),
+	T("oneMinusEntity", ""),
+	T("vertex", ""),
+	T("oneMinusVertex", ""),
+	T("const", "<alphaValue>"),
+	T("portal", "<distance>"),
+};
+
+static const ShaderEditToken tcGenSources[] =
+{
+	T("base", ""),
+	T("lightmap", ""),
+	T("environment", ""),
+	T("vector", "( sx sy sz ) ( tx ty tz )")
+};
+
+static const ShaderEditToken tcModFuncs[] =
+{
+	T("rotate", "<degreesPerSecond>"),
+	T("scale", "<x> <y>"),
+	T("scroll", "<x> <y>"),
+	T2("stretch", "<func> <base> <amplitude> <phase> <frequency>", waveModes),
+	T("transform", "<m00> <m01> <m10> <m11> <t0> <t1>"),
+	T("turb", "<base> <amplitude> <phase> <frequency>")
+};
+
+static const ShaderEditToken specialTextureNames[] =
+{
+	T("$lightmap", ""),
+	T("$whiteimage", "")
+};
+
+static const ShaderEditToken depthComparisons[] =
+{
+	T("lequal", ""),
+	T("equal", "")
+};
+
+static const ShaderEditToken alphaTests[] =
+{
+	T("GT0", ""),
+	T("LT128", ""),
+	T("GE128", "")
+};
+
+static const ShaderEditToken blendFuncDest[] =
+{
+	T("GL_ONE", ""),
+	T("GL_ZERO", ""),
+	T("GL_SRC_ALPHA", ""),
+	T("GL_ONE_MINUS_SRC_ALPHA", ""),
+	T("GL_SRC_COLOR", ""),
+	T("GL_ONE_MINUS_SRC_COLOR", ""),
+	T("GL_DST_ALPHA", ""),
+	T("GL_ONE_MINUS_DST_ALPHA", "")
+};
+
+static const ShaderEditToken blendFuncSrc[] =
+{
+	T("add", ""),
+	T("filter", ""),
+	T("blend", ""),
+	T2("GL_ONE", "", blendFuncDest),
+	T2("GL_ZERO", "", blendFuncDest),
+	T2("GL_DST_COLOR", "", blendFuncDest),
+	T2("GL_ONE_MINUS_DST_COLOR", "", blendFuncDest),
+	T2("GL_SRC_ALPHA", "", blendFuncDest),
+	T2("GL_ONE_MINUS_SRC_ALPHA", "", blendFuncDest),
+	T2("GL_DST_ALPHA", "", blendFuncDest),
+	T2("GL_ONE_MINUS_DST_ALPHA", "", blendFuncDest),
+	T2("GL_SRC_ALPHA_SATURATE", "", blendFuncDest)
+};
+
+static const ShaderEditToken stageDirectives[] =
+{
+	T2("map", "<texturePath>", specialTextureNames),
+	T("clampMap", "<texturePath>"),
+	T("animMap", "<frequency> <texture1> [texture2 ... texture8]"),
+	T2("blendFunc", "<func> OR <source> <dest>", blendFuncSrc),
+	T2("rgbGen", "<func>", rgbGenModes),
+	T2("alphaGen", "<func>", alphaGenModes),
+	T2("tcGen", "<source>", tcGenSources),
+	T2("tcMod", "<func>", tcModFuncs),
+	T2("depthFunc", "<depthComparison>", depthComparisons),
+	T("depthWrite", ""),
+	T("detail", ""),
+	T2("alphaFunc", "<alphaTest>", alphaTests)
+};
+
+#undef T
+#undef T2
+
+enum ShaderEditChar : char
+{
+	Comment = -128,
+	Uncomment,
+	Home
+};
+
+static bool IsValidShaderEditChar(char c)
+{
+	return
+		(c >= 32 && c <= 126) ||
+		c == '\n' ||
+		c == '\t';
+}
+
+static bool IsNonSpaceShaderEditChar(char c)
+{
+	return c >= 33 && c <= 126;
+}
+
+static int GetIndentation(const char* buffer, int bufferSize, int cursorPos)
+{
+	int indent = 0;
+	for(int i = 0; i < cursorPos; i++)
+	{
+		const char c = buffer[i];
+		if(c == '{')
+		{
+			indent++;
+		}
+		else if(c == '}')
+		{
+			indent--;
+		}
+	}
+
+	return indent;
+}
+
+static int GetLineStartIndex(const char* buffer, int i)
+{
+	for(; i >= 0; i--)
+	{
+		if(buffer[i] == '\n')
+		{
+			return i + 1;
+		}
+	}
+
+	return 0;
+}
+
+static void GetTextCursorCoords(vec2_t coords, int* outX, const char* buffer, int bufferSize, int cursorPos)
+{
+	const int l = (int)strlen(buffer);
+	if(l == 0)
+	{
+		coords[0] = 0.0f;
+		coords[1] = 0.0f;
+		return;
+	}
+
+	cursorPos = max(cursorPos, 0);
+	cursorPos = min(cursorPos, l - 1);
+	cursorPos = min(cursorPos, bufferSize - 1);
+
+	bool leadingSpace = true;
+	int leadingSpaceCount = 0;
+	int x = 0;
+	int y = 0;
+	for(int i = 0;; i++)
+	{
+		if(i >= cursorPos && !leadingSpace)
+		{
+			break;
+		}
+
+		const char c = buffer[i];
+		if(c == '\n')
+		{
+			leadingSpace = true;
+			leadingSpaceCount = 0;
+			x = 0;
+			y++;
+		}
+		else
+		{
+			if(leadingSpace)
+			{
+				if(c == ' ')
+				{
+					leadingSpaceCount++;
+				}
+				else
+				{
+					leadingSpace = false;
+				}
+			}
+			x++;
+		}
+	}
+
+	*outX = leadingSpaceCount;
+	coords[0] = x;
+	coords[1] = y;
+}
+
+static void CommentCode(ImGuiInputTextCallbackData* data)
+{
+	const int l = strlen(data->Buf);
+	int start = min(data->SelectionStart, data->SelectionEnd);
+	int end = max(data->SelectionStart, data->SelectionEnd);
+	if(data->SelectionStart == data->SelectionEnd)
+	{
+		start = data->CursorPos;
+		end = data->CursorPos;
+	}
+	if(end >= l)
+	{
+		end = l - 1;
+	}
+
+	for(int i = end; i >= start;)
+	{
+		const int prev = i;
+		i = GetLineStartIndex(data->Buf, i - 1);
+		if(data->Buf[i] != '/' || data->Buf[i + 1] != '/')
+		{
+			data->InsertChars(i, "//");
+		}
+		if(i == prev)
+		{
+			i--;
+		}
+		if(i <= 0)
+		{
+			break;
+		}
+	}
+}
+
+static void UncommentCode(ImGuiInputTextCallbackData* data)
+{
+	const int l = strlen(data->Buf);
+	int start = min(data->SelectionStart, data->SelectionEnd);
+	int end = max(data->SelectionStart, data->SelectionEnd);
+	if(data->SelectionStart == data->SelectionEnd)
+	{
+		start = data->CursorPos;
+		end = data->CursorPos;
+	}
+	if(end >= l)
+	{
+		end = l - 1;
+	}
+
+	for(int i = end; i >= start;)
+	{
+		const int prev = i;
+		i = GetLineStartIndex(data->Buf, i - 1);
+		if(data->Buf[i] == '/' && data->Buf[i + 1] == '/')
+		{
+			data->DeleteChars(i, 2);
+		}
+		if(i == prev)
+		{
+			i--;
+		}
+		if(i <= 0)
+		{
+			break;
+		}
+	}
+}
+
+static void ExtractShaderEditLine(const char* buffer, int bufferSize, int cursorPos)
+{
+	ShaderEditWindow& window = shaderEditWindow;
+
+	cursorPos = max(cursorPos, 0);
+	cursorPos = min(cursorPos, bufferSize - 1);
+	const int cursor = cursorPos;
+	int start = cursorPos - 1;
+	for(; start >= 0; start--)
+	{
+		const char c = buffer[start];
+		if(c == '\n')
+		{
+			start++;
+			break;
+		}
+	}
+	start = max(start, 0);
+	int end = cursorPos;
+	for(;; end++)
+	{
+		const char c = buffer[end];
+		if(c == '\n' || c == '\0')
+		{
+			end--;
+			break;
+		}
+	}
+
+	const int length = end - start + 1;
+	memcpy(window.currentLine, buffer + start, (size_t)length);
+	window.currentLine[length] = '\0';
+	window.currentLineCursor = cursor - start;
+}
+
+static int LengthOfCurrentLine(const char* string)
+{
+	int l = 0;
+	const char* s = string;
+	while(*s != '\0')
+	{
+		const char c = *s++;
+		if(c == '\n')
+		{
+			l = 0;
+		}
+		else
+		{
+			l++;
+		}
+	}
+
+	return l;
+}
+
+// returns true when handled
+static bool AutoCompleteShaderKeyword(ShaderEditWindow& window, ImGuiInputTextCallbackData* data)
+{
+	if(data->SelectionStart == data->SelectionEnd)
+	{
+		GetTextCursorCoords(window.cursorCoords, &window.currentLineX, data->Buf, data->BufSize, data->CursorPos);
+		window.validCursorCoords = true;
+	}
+	ExtractShaderEditLine(data->Buf, data->BufSize, data->CursorPos);
+	window.cursor = data->CursorPos;
+
+	const int indent = GetIndentation(window.code, sizeof(window.code), window.cursor);
+	if(indent < 1 || indent > 2)
+	{
+		return false;
+	}
+
+	Cmd_TokenizeString(window.currentLine);
+	const int tokenIndex = Cmd_ArgIndexFromOffset(window.currentLineCursor);
+	const int tokenCount = Cmd_Argc();
+	if(tokenCount <= 0 ||
+		tokenIndex < 0 ||
+		tokenIndex >= tokenCount)
+	{
+		return false;
+	}
+
+	const ShaderEditToken* patterns = globalDirectives;
+	int patternCount = ARRAY_LEN(globalDirectives);
+	if(indent == 2)
+	{
+		patterns = stageDirectives;
+		patternCount = ARRAY_LEN(stageDirectives);
+	}
+
+	struct CompletionMatch
+	{
+		const char* string;
+		int length;
+	};
+
+	CompletionMatch matches[64];
+	int matchCount = 0;
+	int minMatchLength = INT_MAX;
+	char patternString[64];
+	patternString[0] = '\0';
+	for(int t = 0; t <= tokenIndex; t++)
+	{
+		if(patterns == NULL || patternCount == 0)
+		{
+			break;
+		}
+
+		const char* const token = Cmd_Argv(t);
+
+		if(t != tokenIndex)
+		{
+			// when not processing the selected token, we only accept exact matches
+			for(int p = 0; p < patternCount; p++)
+			{
+				const ShaderEditToken& pattern = patterns[p];
+				if(!Q_stricmp(pattern.pattern, token))
+				{
+					patterns = pattern.tokens;
+					patternCount = pattern.tokenCount;
+					break;
+				}
+			}
+		}
+
+		// we're processing the selected token,
+		// which can either have an exact match or any number of partial matches
+		bool fullMatch = false;
+		for(int p = 0; p < patternCount; p++)
+		{
+			const ShaderEditToken& pattern = patterns[p];
+			if(!Q_stricmp(token, pattern.pattern))
+			{
+				Q_strncpyz(patternString, pattern.pattern, sizeof(patternString));
+				matchCount = 1;
+				fullMatch = true;
+				break;
+			}
+			if(matchCount < ARRAY_LEN(matches) &&
+				Com_Filter(token, pattern.pattern))
+			{
+				const int l = strlen(pattern.pattern);
+				CompletionMatch* match = &matches[matchCount++];
+				match->string = pattern.pattern;
+				match->length = l;
+				minMatchLength = min(minMatchLength, l);
+			}
+		}
+
+		if(!fullMatch && matchCount > 0)
+		{
+			int finalLength = minMatchLength;
+			for(int c = 0; c < minMatchLength; c++)
+			{
+				const char candidate = matches[0].string[c];
+				bool candidateValid = true;
+				for(int m = 1; m < matchCount; m++)
+				{
+					const CompletionMatch& match = matches[m];
+					if(match.string[c] != candidate)
+					{
+						candidateValid = false;
+						finalLength = c;
+						break;
+					}
+				}
+				if(!candidateValid)
+				{
+					break;
+				}
+			}
+
+			if(finalLength > 0)
+			{
+				finalLength = min(finalLength, (int)ARRAY_LEN(patternString) - 1);
+				for(int i = 0; i < finalLength; i++)
+				{
+					patternString[i] = matches[0].string[i];
+				}
+				patternString[finalLength] = '\0';
+			}
+		}
+	}
+
+	if(patternString[0] == '\0')
+	{
+		// we found nothing to replace the selected token with
+		return false;
+	}
+
+	const int wordOffset = window.currentLineCursor - Cmd_ArgOffset(tokenIndex);
+	const int tokenLength = strlen(Cmd_Argv(tokenIndex));
+	if(wordOffset >= 0 && wordOffset <= tokenLength)
+	{
+		// replace token with completion string (which might not be a full keyword)
+		data->CursorPos -= wordOffset;
+		data->DeleteChars(data->CursorPos, tokenLength);
+		data->InsertChars(data->CursorPos, patternString);
+
+		// insert a space if needed and move the cursor appropriately
+		if(matchCount == 1)
+		{
+			if(tokenIndex == tokenCount - 1)
+			{
+				if(data->Buf[data->CursorPos] == ' ')
+				{
+					data->CursorPos++;
+				}
+				else
+				{
+					data->InsertChars(data->CursorPos, " ");
+				}
+			}
+			else
+			{
+				const int wordStartDistance = Cmd_ArgOffset(tokenIndex + 1) - Cmd_ArgOffset(tokenIndex);
+				const int nextWordOffset = wordStartDistance - tokenLength;
+				if(nextWordOffset >= 0 &&
+					data->CursorPos + nextWordOffset <= data->BufSize)
+				{
+					data->CursorPos += nextWordOffset;
+				}
+			}
+		}
+	}
+
+	window.charCount = 0;
+
+	return true;
+}
+
 static int ShaderEditCallback(ImGuiInputTextCallbackData* data)
 {
-	data->InsertChars(data->CursorPos, "    ");
-	return 1;
+	ShaderEditWindow& window = shaderEditWindow;
+
+	if(data->EventFlag == ImGuiInputTextFlags_CallbackCompletion)
+	{
+		if(window.charCount < ARRAY_LEN(window.chars) - 1)
+		{
+			window.chars[window.charCount++] = '\t';
+		}
+		return 1;
+	};
+
+	if(data->EventFlag == ImGuiInputTextFlags_CallbackCharFilter)
+	{
+		// CTRL-V passes all characters through this too
+		if(IsValidShaderEditChar(data->EventChar) &&
+			window.charCount < ARRAY_LEN(window.chars) - 1)
+		{
+			window.chars[window.charCount++] = (char)data->EventChar;
+		}
+		return 1;
+	}
+
+	Q_assert(data->EventFlag == ImGuiInputTextFlags_CallbackAlways);
+	window.validCursorCoords = false;
+
+	// apply auto-completion
+	if(window.charCount == 1 && window.chars[0] == '\t')
+	{
+		if(AutoCompleteShaderKeyword(window, data))
+		{
+			return 0;
+		}
+	}
+
+	// move the caret to the first word after pressing home
+	if(window.charCount == 1 && window.chars[0] == ShaderEditChar::Home)
+	{
+		ExtractShaderEditLine(data->Buf, data->BufSize, data->CursorPos);
+		const char* s = window.currentLine;
+		int skipCount = 0;
+		while(*s != '\0')
+		{
+			const char c = *s++;
+			if(c == ' ')
+			{
+				skipCount++;
+			}
+			else
+			{
+				break;
+			}
+		}
+		data->CursorPos += skipCount;
+	}
+
+	// delete the selection if we started writing some text
+	if(window.charCount > 0 &&
+		data->SelectionStart != data->SelectionEnd)
+	{
+		int realCharCount = 0;
+		int commandCharCount = 0;
+		for(int i = 0; i < window.charCount; i++)
+		{
+			const char c = window.chars[i];
+			if(c < 0)
+			{
+				commandCharCount++;
+			}
+			else
+			{
+				realCharCount++;
+			}
+		}
+
+		if(realCharCount > 0 && commandCharCount == 0)
+		{
+			const int start = min(data->SelectionStart, data->SelectionEnd);
+			const int end = max(data->SelectionStart, data->SelectionEnd);
+			data->DeleteChars(start, end - start);
+		}
+	}
+
+	// insert characters and handle special commands
+	if(window.charCount > 0)
+	{
+		// analyze current line
+		int lineCharCount = 0;
+		int leadingSpaceCount = 0;
+		bool lineStarted = false;
+		for(int i = data->CursorPos - 1; i >= 0; i--)
+		{
+			const char c = window.code[i];
+			if(c == '\n')
+			{
+				break;
+			}
+			if(c == ' ')
+			{
+				leadingSpaceCount++;
+			}
+			else
+			{
+				lineStarted = true;
+				leadingSpaceCount = 0;
+			}
+			lineCharCount++;
+		}
+
+		char c[2] = { '\0', '\0' };
+		for(int i = 0; i < window.charCount; i++)
+		{
+			c[0] = window.chars[i];
+
+			// apply auto-formatting
+			if(!lineStarted && IsNonSpaceShaderEditChar(c[0]))
+			{
+				lineStarted = true;
+				const int spaceOffset = c[0] == '}' ? -4 : 0;
+				const int spaceCount = spaceOffset + GetIndentation(data->Buf, data->BufSize, data->CursorPos) * 4;
+				if(leadingSpaceCount > spaceCount)
+				{
+					const int count = leadingSpaceCount - spaceCount;
+					data->DeleteChars(data->CursorPos - count, count);
+				}
+				else if(leadingSpaceCount < spaceCount)
+				{
+					const int count = spaceCount - leadingSpaceCount;
+					for(int s = 0; s < count; s++)
+					{
+						data->InsertChars(data->CursorPos, " ");
+					}
+				}
+			}
+
+			if(c[0] == ShaderEditChar::Comment)
+			{
+				CommentCode(data);
+			}
+			else if(c[0] == ShaderEditChar::Uncomment)
+			{
+				UncommentCode(data);
+			}
+			else if(c[0] < 0)
+			{
+				// the remaining commands are not processed in this loop
+			}
+			else if(c[0] == '\n')
+			{
+				data->InsertChars(data->CursorPos, c);
+				const int tabCount = GetIndentation(data->Buf, data->BufSize, data->CursorPos);
+				for(int s = 0; s < tabCount; s++)
+				{
+					data->InsertChars(data->CursorPos, "    ");
+				}
+				const int spaceCount = tabCount * 4;
+				leadingSpaceCount = spaceCount;
+				lineCharCount = spaceCount;
+				lineStarted = false;
+			}
+			else if(c[0] == '\t')
+			{
+				const int targetLineCharCount = (lineCharCount & (~3)) + 4;
+				const int addCount = targetLineCharCount - lineCharCount;
+				for(int s = 0; s < addCount; s++)
+				{
+					data->InsertChars(data->CursorPos, " ");
+				}
+				if(!lineStarted && addCount > 0)
+				{
+					leadingSpaceCount += addCount;
+					lineCharCount = targetLineCharCount;
+				}
+			}
+			else if(c[0] == ' ')
+			{
+				if(lineStarted)
+				{
+					data->InsertChars(data->CursorPos, c);
+					lineCharCount++;
+				}
+			}
+			else
+			{
+				data->InsertChars(data->CursorPos, c);
+				lineCharCount++;
+			}
+		}
+		window.charCount = 0;
+	}
+
+	if(data->SelectionStart == data->SelectionEnd)
+	{
+		GetTextCursorCoords(window.cursorCoords, &window.currentLineX, data->Buf, data->BufSize, data->CursorPos);
+		window.validCursorCoords = true;
+	}
+
+	ExtractShaderEditLine(data->Buf, data->BufSize, data->CursorPos);
+
+	window.cursor = data->CursorPos;
+
+	return 0;
 }
 
 static void DrawShaderEdit()
 {
+	// handle the keyboard shortcut and delayed opening
+	static int delayedShaderOpen = -1;
+	if(delayedShaderOpen >= 0)
+	{
+		delayedShaderOpen--;
+	}
+	const bool mapLoaded = tr.world != NULL;
+	if(mapLoaded)
+	{
+		GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Edit Shader", "Ctrl+E", &shaderEditWindow.active);
+	}
+	if((mapLoaded && IsShortcutPressed(ImGuiKey_E)) || delayedShaderOpen == 0)
+	{
+		const bool isCheating = IsEditingAllowed();
+		if(isCheating && !tr.traceWorldShader)
+		{
+			tr.traceWorldShader = qtrue;
+			delayedShaderOpen = 4;
+		}
+		else if(
+			isCheating &&
+			tr.traceWorldShader &&
+			tr.tracedWorldShaderIndex >= 0 &&
+			tr.tracedWorldShaderIndex < tr.numShaders)
+		{
+			OpenShaderEdit(tr.shaders[tr.tracedWorldShaderIndex]);
+			delayedShaderOpen = -1;
+		}
+	}
+
+	// handle the window itself
 	ShaderEditWindow& window = shaderEditWindow;
 	const bool wasActive = window.active;
-	if(window.active)
+	shader_t* const shader = window.shader;
+	if(window.active && shader != NULL)
 	{
+		bool editing = false;
+		ImVec2 cursorPos;
+
+		ImRect hintClipRect;
+		bool hintClipRectValid = false;
+
 		if(ImGui::Begin(EDIT_WINDOW_NAME, &window.active, ImGuiWindowFlags_AlwaysAutoResize))
 		{
-			shader_t* shader = window.shader;
-			TitleText(shader->name);
-
-			if(IsCheating())
+			if(IsEditingAllowed())
 			{
+				static bool showOptions = false;
+				static bool showShortcuts = false;
+				static float scaleX = 0.0f;
+				static float scaleY = 0.0f;
+
+				const ImVec2 xSize = ImGui::CalcTextSize("X");
+				const ImVec2 minSize = ImVec2(xSize.x * 60.0f, xSize.y * 30.0f);
+				const ImVec2 maxSize = ImVec2(glConfig.vidWidth - 75.0f, glConfig.vidHeight - 250.0f);
+				const ImVec2 inputSize = ImVec2(lerp(minSize.x, maxSize.x, scaleX), lerp(minSize.y, maxSize.y, scaleY));
+
+				if(ImGui::CollapsingHeader("Show Options and Keyboard Shortcuts", NULL, ImGuiTreeNodeFlags_None))
+				{
+					ImGui::Separator();
+					ImGui::SliderFloat("Window size X", &scaleX, 0.0f, 1.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
+					ImGui::SliderFloat("Window size Y", &scaleY, 0.0f, 1.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
+					if(ImGui::Button("Maximize"))
+					{
+						ImGui::SetWindowPos(EDIT_WINDOW_NAME, ImVec2(25, 25), ImGuiCond_None);
+						scaleX = 1.0f;
+						scaleY = 1.0f;
+					}
+					ImGui::SameLine();
+					if(ImGui::Button("Minimize"))
+					{
+						scaleX = 0.0f;
+						scaleY = 0.0f;
+					}
+
+					ImGui::NewLine();
+					ImGui::Text("Ctrl-K/L: comment/uncomment code");
+					ImGui::Text("Ctrl-H  : toggle hinting");
+					ImGui::Separator();
+				}
+
 				ImGui::NewLine();
+				TitleText(shader->name);
+				ImGui::SameLine(inputSize.x - ImGui::CalcTextSize("Open Details").x);
+				if(ImGui::Button("Open Details"))
+				{
+					OpenShaderDetails(shader);
+				}
 
 				if(ImGui::IsWindowAppearing())
 				{
 					ImGui::SetKeyboardFocusHere();
 				}
-				const ImVec2 xSize = ImGui::CalcTextSize("X");
-				const ImVec2 inputSize = ImVec2(xSize.x * 60.0f, xSize.y * 30.0f);
+
+				// need to get the cursor position before drawing the text edit
+				// so we know where it's top left corner is
+				cursorPos = ImGui::GetWindowPos();
+				cursorPos.x += ImGui::GetCursorPos().x;
+				cursorPos.y += ImGui::GetCursorPos().y;
+
+				const int callbackFlags =
+					ImGuiInputTextFlags_CallbackCompletion |
+					ImGuiInputTextFlags_CallbackCharFilter |
+					ImGuiInputTextFlags_CallbackAlways;
 				ImGui::InputTextMultiline(
 					"##Shader Code", window.code, sizeof(window.code), inputSize,
-					ImGuiInputTextFlags_CallbackCompletion, &ShaderEditCallback);
+					callbackFlags, &ShaderEditCallback);
+
+				ImGuiContext& imguiContext = *GImGui;
+				const char* const multiLineName = va("%s/%s_%08X", imguiContext.CurrentWindow->Name, "##Shader Code", ImGui::GetID("##Shader Code"));
+				ImGuiWindow* const multiLineWindow = ImGui::FindWindowByName(multiLineName);
+				if(multiLineWindow != NULL)
+				{
+					cursorPos.y -= multiLineWindow->Scroll.y;
+					hintClipRect = multiLineWindow->InnerClipRect;
+					hintClipRectValid = true;
+				}
+
+				if(window.validCursorCoords)
+				{
+					// now we can apply the offset within the text
+					cursorPos.x += ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0f,
+						window.currentLine, window.currentLine + window.currentLineX).x;
+					cursorPos.y += (window.cursorCoords[1] + 1.5f) * ImGui::GetFontSize();
+					editing = true;
+				}
+
+				const bool ctrlDown = ImGui::IsKeyDown(ImGuiMod_Ctrl);
+				const bool shiftDown = ImGui::IsKeyDown(ImGuiMod_Shift);
+
+				if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_H, false))
+				{
+					ri.Cvar_Set(r_guiShaderEditHints->name, r_guiShaderEditHints->integer != 0 ? "0" : "1");
+				}
+
+				if(window.charCount < ARRAY_LEN(window.chars) - 1)
+				{
+					if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_K, false))
+					{
+						window.chars[window.charCount++] = ShaderEditChar::Comment;
+					}
+					else if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_L, false))
+					{
+						window.chars[window.charCount++] = ShaderEditChar::Uncomment;
+					}
+					else if(!ctrlDown && !shiftDown && ImGui::IsKeyPressed(ImGuiKey_Home, false))
+					{
+						window.chars[window.charCount++] = ShaderEditChar::Home;
+					}
+				}
 
 				ImGui::NewLine();
 				if(ImGui::Button("Apply Code"))
@@ -1023,11 +2043,142 @@ static void DrawShaderEdit()
 			}
 			else
 			{
+				TitleText(shader->name);
 				ImGui::Text("Enable cheats to use");
 			}
 		}
 
 		ImGui::End();
+
+		if(editing && r_guiShaderEditHints->integer != 0)
+		{
+			const int indent = GetIndentation(window.code, sizeof(window.code), window.cursor);
+			Cmd_TokenizeString(window.currentLine);
+			const int tokenIndex = Cmd_ContinuousArgIndexFromOffset(window.currentLineCursor);
+			const int tokenCount = Cmd_Argc();
+			if((indent == 1 || indent == 2) && tokenCount > 0)
+			{
+				window.toolTip[0] = '\0';
+
+				const ShaderEditToken* patterns = globalDirectives;
+				int patternCount = ARRAY_LEN(globalDirectives);
+				if(indent == 2)
+				{
+					patterns = stageDirectives;
+					patternCount = ARRAY_LEN(stageDirectives);
+				}
+				int printedArgCount = 0;
+				for(int t = 0; t < tokenCount; t++)
+				{
+					if(patterns == NULL || patternCount == 0)
+					{
+						break;
+					}
+
+					const char* token = Cmd_Argv(t);
+					if(t == tokenIndex)
+					{
+						int partialMatchCount = 0;
+						for(int p = 0; p < patternCount; p++)
+						{
+							const ShaderEditToken& pattern = patterns[p];
+							if(!Q_stricmp(token, pattern.pattern))
+							{
+								if(printedArgCount > 0)
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), " ");
+								}
+								Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.pattern);
+								if(pattern.HasValidDisplay())
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), " ");
+									Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.display);
+								}
+								printedArgCount++;
+								if(pattern.HasExtraLevel())
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), "\n");
+									Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.tokens[0].pattern);
+									for(int t2 = 1; t2 < pattern.tokenCount; t2++)
+									{
+										Q_strcat(window.toolTip, sizeof(window.toolTip), ",");
+										if(LengthOfCurrentLine(window.toolTip) >= 64)
+										{
+											Q_strcat(window.toolTip, sizeof(window.toolTip), "\n");
+										}
+										Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.tokens[t2].pattern);
+									}
+								}
+								break;
+							}
+							if(Com_Filter(token, pattern.pattern))
+							{
+								if(printedArgCount > 0 && partialMatchCount == 0)
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), " ");
+								}
+								if(partialMatchCount > 0)
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), ",");
+									if(LengthOfCurrentLine(window.toolTip) >= 64)
+									{
+										Q_strcat(window.toolTip, sizeof(window.toolTip), "\n");
+									}
+								}
+								Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.pattern);
+								partialMatchCount++;
+								printedArgCount++;
+							}
+						}
+					}
+					else
+					{
+						for(int p = 0; p < patternCount; p++)
+						{
+							const ShaderEditToken& pattern = patterns[p];
+							if(!Q_stricmp(pattern.pattern, token))
+							{
+								if(printedArgCount > 0)
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), " ");
+								}
+								Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.pattern);
+								if(!pattern.HasExtraLevel() && pattern.HasValidDisplay())
+								{
+									Q_strcat(window.toolTip, sizeof(window.toolTip), " ");
+									Q_strcat(window.toolTip, sizeof(window.toolTip), pattern.display);
+								}
+								patterns = pattern.tokens;
+								patternCount = pattern.tokenCount;
+								printedArgCount++;
+								break;
+							}
+						}
+					}
+				}
+
+				if(window.toolTip[0] != '\0')
+				{
+					bool draw = true;
+					if(hintClipRectValid)
+					{
+						if(cursorPos.y < hintClipRect.Min.y ||
+							cursorPos.y > hintClipRect.Max.y)
+						{
+							draw = false;
+						}
+					}
+
+					if(draw)
+					{
+						ImGui::SetNextWindowPos(cursorPos, ImGuiCond_Always);
+						ImGui::BeginTooltip();
+						ImGui::TextColored(ImVec4(1, 0.5f, 0, 1), window.toolTip);
+						ImGui::EndTooltip();
+					}
+				}
+			}
+		}
 	}
 
 	if(wasActive && !window.active)

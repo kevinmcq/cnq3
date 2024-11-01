@@ -110,6 +110,7 @@ struct image_t {
 	int		numShaders;			// number of shaders referencing this image
 	int		flags0;				// flags requested to be 0 by at least 1 shader
 	int		flags1;				// flags requested to be 1 by at least 1 shader
+	int		worldSurfaceRefCount;
 };
 
 
@@ -436,6 +437,8 @@ struct shader_t {
 	qbool isDynamic;				// at least one vertex attribute must be generated on the fly
 	qbool hasLightmapStage;
 	qbool isFog;
+
+	int worldSurfaceRefCount;
 
 	pipeline_t pipelines[MAX_SHADER_STAGES];
 	int numPipelines;
@@ -1118,6 +1121,7 @@ extern cvar_t	*r_shadingRate;			// variable-rate shading (VRS) mode
 extern cvar_t	*r_guiFont;				// Dear ImGui font
 extern cvar_t	*r_guiFontFile;			// Dear ImGui font, custom .ttf
 extern cvar_t	*r_guiFontHeight;		// Dear ImGui font, custom height
+extern cvar_t	*r_guiShaderEditHints;	// displays available keywords and syntax in the shader editor
 extern cvar_t	*r_fullbright;			// avoid lightmap pass
 extern cvar_t	*r_depthFade;			// fades marked shaders based on depth
 extern cvar_t	*r_dither;				// enables dithering

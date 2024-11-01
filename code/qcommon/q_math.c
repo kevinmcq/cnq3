@@ -126,6 +126,16 @@ float Q_crandom( int *seed )
 	return 2.0 * ( Q_random( seed ) - 0.5 );
 }
 
+float lerp( float a, float b, float t )
+{
+	return a * ( 1.0f - t ) + b * t;
+}
+
+float clamp( float x, float minVal, float maxVal )
+{
+	return min( max( x, minVal ), maxVal );
+}
+
 
 ///////////////////////////////////////////////////////////////
 

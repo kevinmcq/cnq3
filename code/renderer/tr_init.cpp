@@ -61,6 +61,7 @@ cvar_t	*r_shadingRate;
 cvar_t	*r_guiFont;
 cvar_t	*r_guiFontFile;
 cvar_t	*r_guiFontHeight;
+cvar_t	*r_guiShaderEditHints;
 cvar_t	*r_novis;
 cvar_t	*r_nocull;
 cvar_t	*r_nocurves;
@@ -613,6 +614,10 @@ static const cvarTableItem_t r_cvars[] =
 	{
 		&r_guiFontHeight, "r_guiFontHeight", "24", CVAR_ARCHIVE, CVART_INTEGER, "7", "48", "custom font height",
 		"GUI font height", CVARCAT_GUI, "Height of the custom font", "", NULL
+	},
+	{
+		&r_guiShaderEditHints, "r_guiShaderEditHints", "1", CVAR_ARCHIVE, CVART_BOOL, NULL, NULL, "enable shader editor hints",
+		"GUI shader editor hints", CVARCAT_GUI, "Displays available keywords and syntax", "", NULL
 	},
 
 	//

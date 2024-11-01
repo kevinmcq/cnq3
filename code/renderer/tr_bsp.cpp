@@ -1627,6 +1627,49 @@ qbool R_GetEntityToken( char* buffer, int size )
 }
 
 
+static void FixWorldSurfaceRefCounts()
+{
+	for ( int s = 0; s < s_worldData.numsurfaces; s++ ) {
+		shader_t* const shader = (shader_t*)s_worldData.surfaces[s].shader;
+		shader->worldSurfaceRefCount++;
+	}
+
+	for ( int s = 0; s < tr.numShaders; s++ ) {
+		shader_t* newShader = tr.shaders[s];
+		if ( newShader->worldSurfaceRefCount == 0 ) {
+			continue;
+		}
+
+		if ( newShader->isSky ) {
+			image_t** const boxes[2] = { (image_t**)newShader->sky.outerbox, (image_t**)newShader->sky.innerbox };
+			for ( int b = 0; b < 2; ++b ) {
+				image_t** const images = boxes[b];
+				if ( images == NULL ) {
+					continue;
+				}
+
+				for ( int i = 0; i < 6; ++i ) {
+					if ( images[i] != NULL ) {
+						images[i]->worldSurfaceRefCount++;
+					}
+				}
+			}
+		} else {
+			for ( int ss = 0; ss < newShader->numStages; ++ss ) {
+				shaderStage_t* const newStage = newShader->stages[ss];
+				const int numImages = max( newStage->bundle.numImageAnimations, 1 );
+				for ( int i = 0; i < numImages; ++i ) {
+					image_t* const image = newStage->bundle.image[i];
+					if ( image != NULL ) {
+						image->worldSurfaceRefCount++;
+					}
+				}
+			}
+		}
+	}
+}
+
+
 // called directly from cgame
 
 void RE_LoadWorldMap( const char* name )
@@ -1678,6 +1721,9 @@ void RE_LoadWorldMap( const char* name )
 	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY] );
 	R_LoadEntities( &header->lumps[LUMP_ENTITIES] );
 	R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID] );
+
+	FixWorldSurfaceRefCounts();
+
 	renderPipeline->ProcessWorld( s_worldData );
 
 	s_worldData.dataSize = (byte*)ri.Hunk_Alloc( 0, h_low ) - startMarker;

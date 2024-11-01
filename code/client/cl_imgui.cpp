@@ -415,7 +415,7 @@ static void ImGUI_ApplyTheme()
 	colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.24f);
 	colors[ImGuiCol_FrameBg] = ImVec4(0.05f, 0.05f, 0.05f, 0.54f);
 	colors[ImGuiCol_FrameBgHovered] = ImVec4(0.19f, 0.19f, 0.19f, 0.54f);
-	colors[ImGuiCol_FrameBgActive] = ImVec4(0.40f, 0.44f, 0.46f, 1.00f);
+	colors[ImGuiCol_FrameBgActive] = ImVec4(0.25f, 0.25f, 0.25f, 1.00f);
 	colors[ImGuiCol_TitleBg] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
 	colors[ImGuiCol_TitleBgActive] = ImVec4(0.12f, 0.12f, 0.12f, 1.00f);
 	colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
@@ -460,8 +460,8 @@ static void ImGUI_ApplyTheme()
 	colors[ImGuiCol_NavWindowingDimBg] = ImVec4(1.00f, 0.00f, 0.00f, 0.20f);
 	colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.00f, 0.00f, 0.10f, 0.35f);
 
-	const ImVec4 hover(0.49f, 0.75f, 0.75f, 0.35f);
-	const ImVec4 active(0.49f, 1.00f, 1.00f, 0.55f);
+	const ImVec4 hover(0.25f, 0.375f, 0.375f, 0.35f);
+	const ImVec4 active(0.25f, 0.50f, 0.50f, 0.35f);
 	colors[ImGuiCol_HeaderHovered] = hover;
 	colors[ImGuiCol_HeaderActive] = active;
 	colors[ImGuiCol_TabHovered] = hover;

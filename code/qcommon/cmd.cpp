@@ -381,6 +381,19 @@ int Cmd_ArgIndexFromOffset( int offset )
 }
 
 
+int Cmd_ContinuousArgIndexFromOffset( int offset )
+{
+	int index = -1;
+	for (int i = 0; i < cmd_argc; ++i) {
+		const int start = cmd_argoffsets[i];
+		if (offset >= start)
+			index = i;
+	}
+
+	return index;
+}
+
+
 const char* Cmd_Args()
 {
 	return Cmd_ArgsFrom(1);
