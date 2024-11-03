@@ -27,7 +27,6 @@ cbuffer RootConstants : register(b0)
 	uint textureIndex;
 	uint samplerIndex;
 	float mipIndex;
-	float colorScale;
 };
 
 struct VIn
@@ -58,8 +57,7 @@ float4 ps(VOut input) : SV_Target
 {
 	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
 	SamplerState sampler0 = SamplerDescriptorHeap[samplerIndex];
-	float4 color = float4(colorScale.xxx, 1);
-	float4 result = input.col * color * texture0.SampleLevel(sampler0, input.uv, mipIndex);
+	float4 result = input.col * texture0.SampleLevel(sampler0, input.uv, mipIndex);
 
 	return result;
 }

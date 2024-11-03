@@ -256,6 +256,18 @@ private:
 	HDescriptorTable inverseToneMapDescriptorTable;
 };
 
+struct Blitter
+{
+	void Init();
+	void SetInputTexture(HTexture source);
+	void Blit(HTexture renderTarget);
+
+private:
+	HPipeline pipeline;
+	HRootSignature rootSignature;
+	HDescriptorTable descriptorTable;
+};
+
 struct SMAA
 {
 	void Init();
@@ -333,8 +345,6 @@ struct GRP : IRenderPipeline
 
 	uint32_t CreatePSO(CachedPSO& cache, const char* name);
 
-	void UpdateReadbackTexture();
-
 	UI ui;
 	World world;
 	MipMapGenerator mipMapGen;
@@ -343,8 +353,8 @@ struct GRP : IRenderPipeline
 	PostProcess post;
 	SMAA smaa;
 	Nuklear nuklear;
+	Blitter blitter;
 	float frameSeed;
-	bool updateReadbackTexture;
 
 	HTexture renderTarget;
 	TextureFormat::Id renderTargetFormat;

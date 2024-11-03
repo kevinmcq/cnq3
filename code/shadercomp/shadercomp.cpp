@@ -384,6 +384,7 @@ void ProcessGRP()
 	CompileGraphics("ui.h", "ui.hlsl", "ui");
 	CompileGraphics("depth_pre_pass.h", "depth_pre_pass.hlsl", "zpp");
 	CompileGraphics("dynamic_light.h", "dynamic_light.hlsl", "dl");
+	CompileGraphics("blit.h", "blit.hlsl", "blit");
 	CompileVertexShader("fog.h", "fog_inside.hlsl", "fog");
 	CompilePixelShader("fog_inside.h", "fog_inside.hlsl", "fog_inside");
 	CompilePixelShader("fog_outside.h", "fog_outside.hlsl", "fog_outside");

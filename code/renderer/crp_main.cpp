@@ -687,8 +687,8 @@ void CRP::EndFrame()
 	volumetricLight.DrawGUI();
 	vdbManager.DrawGUI();
 	im3d.DrawGUI();
-	imgui.Draw(renderTarget);
 	toneMap.DrawToneMap();
+	imgui.Draw(renderTarget);
 	magnifier.Draw();
 	BlitRenderTarget(GetSwapChainTexture(), "Blit to Swap Chain");
 	BlitRenderTarget(readbackRenderTarget, "Blit to Readback Texture");

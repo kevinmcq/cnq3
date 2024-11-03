@@ -216,7 +216,7 @@ void GRP::Init()
 	ui.Init(false, ShaderByteCode(g_ui_vs), ShaderByteCode(g_ui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
 	world.Init();
 	mipMapGen.Init(false, ShaderByteCode(g_mip_1_cs), ShaderByteCode(g_mip_2_cs), ShaderByteCode(g_mip_3_cs));
-	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), renderTargetFormat, descriptorTable, &rootSignatureDesc);
+	const HTexture fontAtlas = imgui.Init(false, ShaderByteCode(g_imgui_vs), ShaderByteCode(g_imgui_ps), TextureFormat::R8G8B8A8_UNorm, descriptorTable, &rootSignatureDesc);
 	const uint32_t fontAtlasSRV = RegisterTexture(fontAtlas);
 	imgui.RegisterFontAtlas(fontAtlasSRV);
 	im3d.Init(false, im3dShaders, renderTargetFormat);
@@ -224,6 +224,8 @@ void GRP::Init()
 	post.Init();
 	post.SetToneMapInput(renderTarget);
 	smaa.Init(); // must be after post
+	blitter.Init();
+	blitter.SetInputTexture(readbackRenderTarget);
 
 	srp.firstInit = false;
 }
@@ -266,23 +268,17 @@ void GRP::BeginFrame()
 
 void GRP::EndFrame()
 {
+	// issue ImGUI calls
 	srp.DrawGUI();
 	im3d.DrawGUI();
-	imgui.Draw(renderTarget);
-	post.Draw("Post-process", GetSwapChainTexture());
+
+	// now using a R8G8B8A8 UNorm render target
+	post.Draw("Post-process", readbackRenderTarget);
+	imgui.Draw(readbackRenderTarget);
+	blitter.Blit(GetSwapChainTexture());
+
 	world.EndFrame();
-	UpdateReadbackTexture();
 	srp.EndFrame();
-}
-
-void GRP::UpdateReadbackTexture()
-{
-	if(!updateReadbackTexture)
-	{
-		return;
-	}
-
-	post.Draw("Readback post-process", readbackRenderTarget);
 }
 
 void GRP::CreateTexture(image_t* image, int mipCount, int width, int height)
@@ -603,10 +599,8 @@ uint32_t GRP::CreatePSO(CachedPSO& cache, const char* name)
 	return index;
 }
 
-void GRP::ExecuteRenderCommands(const byte* data, bool readbackRequested)
+void GRP::ExecuteRenderCommands(const byte* data, bool /*readbackRequested*/)
 {
-	updateReadbackTexture = readbackRequested;
-
 	for(;;)
 	{
 		const int commandId = ((const renderCommandBase_t*)data)->commandId;

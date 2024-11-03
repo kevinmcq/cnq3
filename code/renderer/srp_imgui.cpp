@@ -41,7 +41,6 @@ struct ImGUIPixelRC
 	uint32_t texture;
 	uint32_t sampler;
 	float mip;
-	float colorScale;
 };
 
 #pragma pack(pop)
@@ -59,7 +58,7 @@ HTexture ImGUI::Init(bool ddhi_, const ShaderByteCode& vs, const ShaderByteCode&
 	if(srp.firstInit)
 	{
 		io.BackendRendererUserData = this;
-		io.BackendRendererName = "CNQ3 Direct3D 12";
+		io.BackendRendererName = "CNQ3";
 		io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;  // We can honor the ImDrawCmd::VtxOffset field, allowing for large meshes.
 
 		for(int i = 0; i < FrameCount; i++)
@@ -213,6 +212,10 @@ void ImGUI::Draw(HTexture renderTarget)
 	const uint32_t vertexStride = sizeof(ImDrawVert);
 	static_assert(sizeof(ImDrawIdx) == 4, "uint32 indices expected!");
 
+	CmdBeginBarrier();
+	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
+	CmdEndBarrier();
+
 	CmdBindRenderTargets(1, &renderTarget, NULL);
 	if(!ddhi)
 	{
@@ -259,7 +262,6 @@ void ImGUI::Draw(HTexture renderTarget)
 			pixelRC.texture = (uint32_t)cmd->TextureId & 0xFFFF;
 			pixelRC.sampler = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 			pixelRC.mip = (float)(((uint32_t)cmd->TextureId >> 16) & 0xFFFF);
-			pixelRC.colorScale = tr.identityLight;
 			if(ddhi)
 			{
 				CmdSetGraphicsRootConstants(sizeof(vertexRC), sizeof(pixelRC), &pixelRC);

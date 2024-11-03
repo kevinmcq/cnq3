@@ -147,6 +147,7 @@
     <ClCompile Include="..\..\code\renderer\crp_transp_draw.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_transp_resolve.cpp" />
     <ClCompile Include="..\..\code\renderer\crp_volumetric_light.cpp" />
+    <ClCompile Include="..\..\code\renderer\grp_blit.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_geometry.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_main.cpp" />
     <ClCompile Include="..\..\code\renderer\grp_post.cpp" />
@@ -392,6 +393,9 @@
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\crp\wireframe_normals.hlsl">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </FxCompile>
+    <FxCompile Include="..\..\code\renderer\shaders\grp\blit.hlsl">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </FxCompile>
     <FxCompile Include="..\..\code\renderer\shaders\grp\depth_pre_pass.hlsl">

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -34,17 +34,11 @@ struct VOut
 
 #if VERTEX_SHADER
 
-cbuffer RootConstants
-{
-	float scaleX;
-	float scaleY;
-};
-
 VOut vs(uint id : SV_VertexID)
 {
 	VOut output;
-	output.position.x = scaleX * ((float)(id / 2) * 4.0 - 1.0);
-	output.position.y = scaleY * ((float)(id % 2) * 4.0 - 1.0);
+	output.position.x = (float)(id / 2) * 4.0 - 1.0;
+	output.position.y = (float)(id % 2) * 4.0 - 1.0;
 	output.position.z = 0.0;
 	output.position.w = 1.0;
 	output.texCoords.x = (float)(id / 2) * 2.0;

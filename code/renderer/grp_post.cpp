@@ -28,12 +28,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #pragma pack(push, 4)
 
-struct GammaVertexRC
-{
-	float scaleX;
-	float scaleY;
-};
-
 struct GammaPixelRC
 {
 	float invGamma;
@@ -69,7 +63,6 @@ void PostProcess::Init()
 	{
 		RootSignatureDesc desc("tone map");
 		desc.usingVertexBuffers = false;
-		desc.constants[ShaderStage::Vertex].byteCount = sizeof(GammaVertexRC);
 		desc.constants[ShaderStage::Pixel].byteCount = sizeof(GammaPixelRC);
 		desc.samplerCount = 1;
 		desc.samplerVisibility = ShaderStages::PixelBit;
@@ -135,76 +128,22 @@ void PostProcess::Draw(const char* renderPassName, HTexture renderTarget)
 	CmdTextureBarrier(renderTarget, ResourceStates::RenderTargetBit);
 	CmdEndBarrier();
 
-	float vsX = 1.0f; // vertex shader scale factors
-	float vsY = 1.0f;
-	float srX = 1.0f; // scissor rectangle scale factors
-	float srY = 1.0f;
-	if(r_fullscreen->integer == 1 && r_mode->integer == VIDEOMODE_UPSCALE)
-	{
-		if(r_blitMode->integer == BLITMODE_CENTERED)
-		{
-			vsX = (float)glConfig.vidWidth / (float)glInfo.winWidth;
-			vsY = (float)glConfig.vidHeight / (float)glInfo.winHeight;
-		}
-		else if(r_blitMode->integer == BLITMODE_ASPECT)
-		{
-			const float ars = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
-			const float ard = (float)glInfo.winWidth / (float)glInfo.winHeight;
-			if(ard > ars)
-			{
-				vsX = ars / ard;
-				vsY = 1.0f;
-				srX = (float)glInfo.winHeight / (float)glConfig.vidHeight;
-				srY = srX;
-			}
-			else
-			{
-				vsX = 1.0f;
-				vsY = ard / ars;
-				srX = (float)glInfo.winWidth / (float)glConfig.vidWidth;
-				srY = srX;
-			}
-		}
-	}
-
-	if(vsX != 1.0f || vsY != 1.0f)
-	{
-		CmdClearColorTarget(renderTarget, colorBlack);
-
-		const int x = (glInfo.winWidth - glInfo.winWidth * vsX) / 2.0f;
-		const int y = (glInfo.winHeight - glInfo.winHeight * vsY) / 2.0f;
-		CmdSetViewport(0, 0, glInfo.winWidth, glInfo.winHeight);
-		CmdSetScissor(x, y, glConfig.vidWidth * srX, glConfig.vidHeight * srY);
-	}
-	else
-	{
-		CmdSetViewportAndScissor(0, 0, glInfo.winWidth, glInfo.winHeight);
-	}
-
-	GammaVertexRC vertexRC = {};
-	vertexRC.scaleX = vsX;
-	vertexRC.scaleY = vsY;
-
 	GammaPixelRC pixelRC = {};
 	pixelRC.invGamma = 1.0f / r_gamma->value;
 	pixelRC.brightness = r_brightness->value;
 	pixelRC.greyscale = r_greyscale->value;
 
+	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 	CmdBindRenderTargets(1, &renderTarget, NULL);
 	CmdBindPipeline(toneMapPipeline);
 	CmdBindRootSignature(toneMapRootSignature);
 	CmdBindDescriptorTable(toneMapRootSignature, toneMapDescriptorTable);
-	CmdSetRootConstants(toneMapRootSignature, ShaderStage::Vertex, &vertexRC);
 	CmdSetRootConstants(toneMapRootSignature, ShaderStage::Pixel, &pixelRC);
 	CmdDraw(3, 0);
 }
 
 void PostProcess::ToneMap()
 {
-	GammaVertexRC vertexRC = {};
-	vertexRC.scaleX = 1.0f;
-	vertexRC.scaleY = 1.0f;
-
 	GammaPixelRC pixelRC = {};
 	pixelRC.invGamma = 1.0f / r_gamma->value;
 	pixelRC.brightness = r_brightness->value;
@@ -213,7 +152,6 @@ void PostProcess::ToneMap()
 	CmdBindPipeline(toneMapPipeline);
 	CmdBindRootSignature(toneMapRootSignature);
 	CmdBindDescriptorTable(toneMapRootSignature, toneMapDescriptorTable);
-	CmdSetRootConstants(toneMapRootSignature, ShaderStage::Vertex, &vertexRC);
 	CmdSetRootConstants(toneMapRootSignature, ShaderStage::Pixel, &pixelRC);
 	CmdDraw(3, 0);
 }

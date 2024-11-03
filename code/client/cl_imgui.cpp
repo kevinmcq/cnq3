@@ -471,6 +471,19 @@ static void ImGUI_ApplyTheme()
 	colors[ImGuiCol_SeparatorHovered] = hover;
 	colors[ImGuiCol_SeparatorActive] = hover;
 
+	const float brightness = 2.0f;
+	const float gamma = 1.3f;
+	for(int i = 0; i < ImGuiCol_COUNT; i++)
+	{
+		colors[i].x = min(powf(colors[i].x * brightness, gamma), 1.0f);
+		colors[i].y = min(powf(colors[i].y * brightness, gamma), 1.0f);
+		colors[i].z = min(powf(colors[i].z * brightness, gamma), 1.0f);
+		Q_assert(colors[i].x >= 0.0f && colors[i].x <= 1.0f);
+		Q_assert(colors[i].y >= 0.0f && colors[i].y <= 1.0f);
+		Q_assert(colors[i].z >= 0.0f && colors[i].z <= 1.0f);
+		Q_assert(colors[i].w >= 0.0f && colors[i].w <= 1.0f);
+	}
+
 	ImGuiStyle& style = ImGui::GetStyle();
 	style.WindowPadding = ImVec2(8.00f, 8.00f);
 	style.FramePadding = ImVec2(5.00f, 2.00f);

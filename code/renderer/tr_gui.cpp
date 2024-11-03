@@ -231,11 +231,6 @@ static ImVec4 GetColorFromCPMACode(char colorCode)
 	return color;
 }
 
-static float InverseToneMap(float x)
-{
-	return powf(x / r_brightness->value, r_gamma->value);
-}
-
 static bool CPMAColorCodeButton(const char* title, const char* id, char& currentColor)
 {
 	const char* const popupId = va("##color_popup_%s", id);
@@ -278,10 +273,7 @@ static bool CPMAColorCodeButton(const char* title, const char* id, char& current
 
 				const char colorCode = row[x];
 				const ImGuiColorEditFlags buttonFlags = ImGuiColorEditFlags_InputRGB | ImGuiColorEditFlags_NoAlpha;
-				ImVec4 color = GetColorFromCPMACode(colorCode);
-				color.x = InverseToneMap(color.x);
-				color.y = InverseToneMap(color.y);
-				color.z = InverseToneMap(color.z);
+				const ImVec4 color = GetColorFromCPMACode(colorCode);
 				if(ImGui::ColorButton(va("%c", colorCode), color, buttonFlags))
 				{
 					currentColor = colorCode;
