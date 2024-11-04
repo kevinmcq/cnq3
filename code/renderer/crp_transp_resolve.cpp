@@ -53,6 +53,7 @@ void TranspResolve::Init()
 	desc.AddRenderTarget(0, crp.renderTargetFormat);
 	noVolPipeline = CreateGraphicsPipeline(desc);
 
+	desc.name = "OIT VL Resolve";
 	desc.pixelShader = ShaderByteCode(g_transp_resolve_vol_ps);
 	volPipeline = CreateGraphicsPipeline(desc);
 }
