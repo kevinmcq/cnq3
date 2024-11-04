@@ -493,6 +493,7 @@ void VolumetricLight::Init()
 
 	{
 		GraphicsPipelineDesc desc("VL Extinction Viz");
+		desc.shortLifeTime = true;
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.vertexShader.Set(g_vl_debug_extinction_vs);
 		desc.pixelShader.Set(g_vl_debug_extinction_ps);
@@ -507,6 +508,7 @@ void VolumetricLight::Init()
 
 	{
 		GraphicsPipelineDesc desc("VL Sun Shadow Viz");
+		desc.shortLifeTime = true;
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.vertexShader.Set(g_vl_debug_shadow_sun_vs);
 		desc.pixelShader.Set(g_vl_debug_shadow_sun_ps);
@@ -521,6 +523,7 @@ void VolumetricLight::Init()
 
 	{
 		GraphicsPipelineDesc desc("VL Ambient Viz");
+		desc.shortLifeTime = true;
 		desc.rootSignature = RHI_MAKE_NULL_HANDLE();
 		desc.vertexShader.Set(g_vl_debug_ambient_vs);
 		desc.pixelShader.Set(g_vl_debug_ambient_ps);
