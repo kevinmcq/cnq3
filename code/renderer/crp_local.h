@@ -291,7 +291,7 @@ private:
 struct GBufferViz
 {
 	void Init();
-	void DrawGUI();
+	void DrawVizAndGUI(HTexture renderTarget);
 
 private:
 	struct GBufferTexture

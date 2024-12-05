@@ -680,14 +680,14 @@ void CRP::EndFrame()
 		return;
 	}
 
+	toneMap.DrawToneMap();
 	srp.DrawGUI();
-	gbufferViz.DrawGUI();
 	magnifier.DrawGUI();
+	gbufferViz.DrawVizAndGUI(crp.GetReadRenderTarget());
 	sunlightEditor.DrawGUI();
 	volumetricLight.DrawGUI();
 	vdbManager.DrawGUI();
 	im3d.DrawGUI();
-	toneMap.DrawToneMap();
 	imgui.Draw(renderTarget);
 	magnifier.Draw();
 	BlitRenderTarget(GetSwapChainTexture(), "Blit to Swap Chain");

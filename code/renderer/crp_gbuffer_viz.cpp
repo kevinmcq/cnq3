@@ -82,7 +82,7 @@ void GBufferViz::Init()
 	}
 }
 
-void GBufferViz::DrawGUI()
+void GBufferViz::DrawVizAndGUI(HTexture renderTarget)
 {
 	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Show G-Buffer", "", &windowActive);
 
@@ -90,8 +90,6 @@ void GBufferViz::DrawGUI()
 	{
 		return;
 	}
-
-	const HTexture renderTarget = crp.GetReadRenderTarget();
 
 	if(textureIndex == GBufferTexture::Depth)
 	{
