@@ -643,7 +643,7 @@ solution "cnq3"
 			AddSourcesAndHeaders("shadercomp")
 			postbuildcommands { "$(TargetPath)" }
 			ApplyProjectSettings(true)
-			links { "Shlwapi" }
+			links { "Shlwapi", "Winmm" }
 
 		project "renderer"
 
