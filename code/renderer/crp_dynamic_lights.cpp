@@ -41,6 +41,7 @@ struct DenoiseRC
 {
 	vec3_t lightPosition;
 	uint32_t textureIndex;
+	uint32_t vshadowValid;
 	uint32_t vshadowTextureIndex;
 	uint32_t vshadowSamplerIndex;
 	float vshadowWorldScale;
@@ -129,6 +130,7 @@ void DynamicLights::DrawPointLight(const dlight_t& light)
 		DenoiseRC rc = {};
 		VectorCopy(light.origin, rc.lightPosition);
 		rc.textureIndex = GetTextureIndexSRV(crp.sunlightTexture);
+		rc.vshadowValid = crp_volLight->integer != 0 ? 1 : 0;
 		rc.vshadowTextureIndex = GetTextureIndexSRV(crp.volumetricLight.pointShadowTexture);
 		rc.vshadowSamplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Linear);
 		rc.vshadowWorldScale = crp.volumetricLight.pointShadowVolumeScale;

@@ -30,6 +30,7 @@ cbuffer RootConstants
 {
 	float3 lightPosition;
 	uint textureIndex;
+	uint vshadowValid;
 	uint vshadowTextureIndex;
 	uint vshadowSamplerIndex;
 	float vshadowWorldScale;
@@ -40,8 +41,6 @@ float4 ps(VOut input) : SV_Target
 	SceneView scene = GetSceneView();
 	Texture2D shadingPositionTexture = ResourceDescriptorHeap[scene.shadingPositionTextureIndex];
 	Texture2D texture0 = ResourceDescriptorHeap[textureIndex];
-	Texture3D<float> vshadowTexture = ResourceDescriptorHeap[vshadowTextureIndex];
-	SamplerState vshadowSampler = SamplerDescriptorHeap[vshadowSamplerIndex];
 	int2 textureMax = GetTextureSize(texture0) - int2(1, 1);
 
 	int2 tcFrag = int2(input.position.xy);
@@ -94,9 +93,15 @@ float4 ps(VOut input) : SV_Target
 		accum /= weightSum;
 	}
 
-	float3 vshadowTC = AABoxWorldSpaceToTC(positionFrag, lightPosition, GetTextureSize(vshadowTexture), vshadowWorldScale);
-	float transmittance = vshadowTexture.SampleLevel(vshadowSampler, vshadowTC, 0);
-	accum *= transmittance;
+	// only apply the volumetric shadow map when volumetric lighting is enabled
+	if(vshadowValid != 0u)
+	{
+		Texture3D<float> vshadowTexture = ResourceDescriptorHeap[vshadowTextureIndex];
+		SamplerState vshadowSampler = SamplerDescriptorHeap[vshadowSamplerIndex];
+		float3 vshadowTC = AABoxWorldSpaceToTC(positionFrag, lightPosition, GetTextureSize(vshadowTexture), vshadowWorldScale);
+		float transmittance = vshadowTexture.SampleLevel(vshadowSampler, vshadowTC, 0);
+		accum *= transmittance;
+	}
 
 	float4 result = float4(accum, 0);
 
