@@ -157,7 +157,7 @@ local function ApplyProjectSettings(outputExe)
 
 	filter "configurations:debug"
 		defines { "DEBUG", "_DEBUG" }
-		flags { }
+		flags { "MultiProcessorCompile" }
 
 	filter "configurations:release"
 		defines { "NDEBUG" }
