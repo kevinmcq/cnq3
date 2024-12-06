@@ -484,7 +484,10 @@ static const cvarTableItem_t r_cvars[] =
 		"Force default shader", CVARCAT_GRAPHICS | CVARCAT_DEBUGGING, "Forces it on all world surfaces except the sky", ""
 	},
 	{
-		&r_normalSmoothing, "r_normalSmoothing", "1", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "compute smooth vertex normals",
+		// This option really needs to be disabled by default because:
+		// 1. A single mesh can be split into multiple surfaces, which screws everything up at the edges.
+		// 2. A lot of UGC contains duplicated vertices with slight offsets when it really shouldn't.
+		&r_normalSmoothing, "r_normalSmoothing", "0", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "compute smooth vertex normals",
 		"Smooth vertex normals", CVARCAT_GRAPHICS, "Computes brand new vertex normals", ""
 	},
 	{

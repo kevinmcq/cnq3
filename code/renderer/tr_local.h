@@ -1167,8 +1167,8 @@ extern	cvar_t	*r_debugSort;
 extern	cvar_t	*r_debugUI;
 extern	cvar_t	*r_debugInput;
 
-extern cvar_t	*r_normalSmoothing;
-extern cvar_t	*r_normalAreaWeight;
+extern	cvar_t	*r_normalSmoothing;
+extern	cvar_t	*r_normalAreaWeight;
 
 
 void  R_NoiseInit();
