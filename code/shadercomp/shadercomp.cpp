@@ -757,6 +757,7 @@ void ProcessBuildGRP()
 	targetPS = "ps_6_0";
 	targetCS = "cs_6_0";
 
+	CompileVertexShader("depth_pre_pass.h", "depth_pre_pass.hlsl", "zpp");
 	CompileVertexShader("fog.h", "fog_inside.hlsl", "fog");
 	CompilePixelShader(1, "fog_inside.h", "fog_inside.hlsl", "fog_inside");
 	CompilePixelShader(1, "fog_outside.h", "fog_outside.hlsl", "fog_outside");
@@ -777,7 +778,6 @@ void ProcessBuildGRP()
 	CompileGraphics(1, "imgui.h", "imgui.hlsl", "imgui");
 	CompileGraphics(1, "nuklear.h", "nuklear.hlsl", "nuklear");
 	CompileGraphics(1, "ui.h", "ui.hlsl", "ui");
-	CompileGraphics(1, "depth_pre_pass.h", "depth_pre_pass.hlsl", "zpp");
 	CompileGraphics(1, "dynamic_light.h", "dynamic_light.hlsl", "dl");
 	CompileGraphics(1, "blit.h", "blit.hlsl", "blit");
 	CompileGraphics(1, "im3d_points.h", "im3d.hlsl", "im3d_points", 1, 1, "-D POINTS=1", "-D POINTS=1");

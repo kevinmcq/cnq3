@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -21,8 +21,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 // depth pre-pass
 
 
-#if VERTEX_SHADER
-
 cbuffer RootConstants
 {
 	matrix modelViewMatrix;
@@ -35,14 +33,3 @@ float4 vs(float4 position : POSITION) : SV_Position
 
 	return mul(projectionMatrix, positionVS);
 }
-
-#endif
-
-
-#if PIXEL_SHADER
-
-void ps()
-{
-}
-
-#endif

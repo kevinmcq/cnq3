@@ -163,7 +163,7 @@ void World::Init()
 			// it wouldn't make sense going any further instead of trying a visibility buffer approach
 			GraphicsPipelineDesc desc("Z pre-pass", zppRootSignature);
 			desc.vertexShader = ShaderByteCode(g_zpp_vs);
-			desc.pixelShader = ShaderByteCode(g_zpp_ps);
+			// @NOTE: we don't have a pixel shader
 			desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
 			desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
 			desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
