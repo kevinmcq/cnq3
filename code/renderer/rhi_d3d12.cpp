@@ -3209,6 +3209,8 @@ namespace RHI
 
 	bool Init(const InitDesc& initDesc)
 	{
+		ri.Printf(PRINT_DEVELOPER, "RHI: %s\n", rhi.device == NULL ? "full init" : "partial init");
+
 		Sys_V_Init();
 
 		if(rhi.device != NULL)
@@ -3816,6 +3818,8 @@ namespace RHI
 		{
 			destroyWindow = true;
 		}
+
+		ri.Printf(PRINT_DEVELOPER, "RHI: %s\n", destroyWindow ? "full shutdown" : "partial shutdown");
 
 		if(rhi.frameBegun)
 		{
