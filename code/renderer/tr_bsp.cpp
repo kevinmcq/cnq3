@@ -224,11 +224,10 @@ static void R_LoadLightmaps( const lump_t* l )
 }
 
 
-static void R_GetLightmapTransform( int* number, vec2_t scale, vec2_t bias )
+static void R_GetLightmapTransform( int* number, vec2_t scale, vec2_t bias, qbool* isBrokenOut = NULL )
 {
 	const int i = *number;
-
-	if ( i >= 0 ) {
+	if ( i >= 0 && i < MAX_LIGHTMAPS ) {
 		scale[0] = lightmapScale[0];
 		scale[1] = lightmapScale[1];
 		bias[0] = lightmapBiases[i][0];
@@ -239,9 +238,16 @@ static void R_GetLightmapTransform( int* number, vec2_t scale, vec2_t bias )
 		scale[1] = 1.0f;
 		bias[0] = 0.0f;
 		bias[1] = 0.0f;
-		if ( *number <= LIGHTMAP_2D || *number >= tr.numLightmaps )
-			*number = LIGHTMAP_BROKEN;
 	}
+
+	qbool isBroken = qfalse;
+	if ( *number <= LIGHTMAP_2D || *number >= tr.numLightmaps ) {
+		*number = LIGHTMAP_NONE;
+		isBroken = qtrue;
+	}
+
+	if ( isBrokenOut != NULL )
+		*isBrokenOut = isBroken;
 }
 
 
@@ -333,8 +339,10 @@ static void ParseFace( const dsurface_t* ds, const drawVert_t* verts, msurface_t
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 	int lightmapNum = LittleLong( ds->lightmapNum );
 	vec2_t lmScale, lmBias;
-	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias );
+	qbool isLightmapBroken;
+	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias, &isLightmapBroken );
 	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	shader->isLightmapBroken = isLightmapBroken;
 	surf->shader = shader;
 	R_SaveLightmapTransform( shader, lmScale, lmBias );
 
@@ -419,8 +427,10 @@ static void ParseMesh( const dsurface_t* ds, const drawVert_t* verts, msurface_t
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 	int lightmapNum = LittleLong(ds->lightmapNum);
 	vec2_t lmScale, lmBias;
-	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias );
+	qbool isLightmapBroken;
+	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias, &isLightmapBroken );
 	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	shader->isLightmapBroken = isLightmapBroken;
 	surf->shader = shader;
 	R_SaveLightmapTransform( shader, lmScale, lmBias );
 

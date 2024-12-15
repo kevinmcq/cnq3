@@ -2792,9 +2792,9 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 	stages[0].type = ST_DIFFUSE;
 	stages[0].bundle.image[0] = image;
 
-	if ( shader.lightmapIndex == LIGHTMAP_BROKEN ) {
-		stages[0].rgbGen = CGEN_VERTEX;
-		stages[0].alphaGen = AGEN_VERTEX;
+	if ( shader.isLightmapBroken ) {
+		stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+		stages[0].alphaGen = AGEN_SKIP;
 		stages[0].stateBits = GLS_DEFAULT;
 	} else if ( shader.lightmapIndex == LIGHTMAP_NONE ) {
 		// dynamic colors at vertexes
@@ -3024,12 +3024,13 @@ void R_ShaderInfo_f()
 		const char* type;
 		if ( sh->vlApplied ) {
 			type = "vertex-lit surface";
+		} else if ( sh->isLightmapBroken ) {
+			type = "broken lit surface";
 		} else {
 			switch ( sh->lightmapIndex ) {
-				case LIGHTMAP_BROKEN:    type = "broken lit surface"; break;
-				case LIGHTMAP_2D:        type = "UI element";         break;
-				case LIGHTMAP_NONE:      type = "opaque surface";     break;
-				default:                 type = "lit surface";        break;
+				case LIGHTMAP_2D:   type = "UI element";     break;
+				case LIGHTMAP_NONE: type = "opaque surface"; break;
+				default:            type = "lit surface";    break;
 			}
 		}
 		ri.Printf( PRINT_ALL, "shader has no code (type: %s)\n", type );

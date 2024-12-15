@@ -323,7 +323,6 @@ typedef struct {
 } shaderStage_t;
 
 
-#define LIGHTMAP_BROKEN		-4		// invalid data in the .bsp file
 #define LIGHTMAP_2D			-3		// shader is for 2D rendering
 #define LIGHTMAP_BY_VERTEX	-2		// pre-lit triangle models
 #define LIGHTMAP_NONE		-1
@@ -368,6 +367,7 @@ struct pipeline_t {
 struct shader_t {
 	char		name[MAX_QPATH];		// game path, including extension
 	int			lightmapIndex;			// for a shader to match, both name and lightmapIndex must match
+	qbool		isLightmapBroken;		// was the lightmap index broken in the .bsp file?
 
 	int			index;					// this shader == tr.shaders[index]
 	int			sortedIndex;			// this shader == tr.sortedShaders[sortedIndex]
