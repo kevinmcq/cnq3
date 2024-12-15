@@ -1042,6 +1042,32 @@ void World::DrawSceneView(const drawSceneViewCommand_t& cmd)
 			}
 		}
 
+		// skip the fog caps of the fog box we're inside of
+		// we should also skip the interior facing fog caps of other fogs when inside a fog box
+		// seeing the inside of a fog from another fog is exceedingly rare, so we don't bother
+		if(ds >= opaqueCount &&
+			shader->isFog &&
+			drawSurf->fogIndex >= 1 &&
+			drawSurf->fogIndex < tr.world->numfogs)
+		{
+			const fog_t& fog = tr.world->fogs[drawSurf->fogIndex];
+			bool inside = true;
+			for(int a = 0; a < 3; ++a)
+			{
+				if(backEnd.viewParms.orient.origin[a] < fog.bounds[0][a] ||
+					backEnd.viewParms.orient.origin[a] > fog.bounds[1][a])
+				{
+					inside = false;
+					break;
+				}
+			}
+
+			if(inside)
+			{
+				continue;
+			}
+		}
+
 		const bool hasStaticGeo = HasStaticGeo(drawSurf->staticGeoChunk, shader);
 		const bool staticChanged = hasStaticGeo != oldHasStaticGeo;
 		const bool shaderChanged = shader != oldShader;

@@ -539,13 +539,14 @@ struct drawSurf_t {
 	int						index;		// transparent surface's registration order
 	float					shaderSort;	// transparent surface's shader sort
 	int						shaderNum;	// unsorted shader index, for when we need to do fix-ups
-	float					greyscale;  // how monochrome to draw all the stages
+	float					greyscale;	// how monochrome to draw all the stages
 	int						staticGeoChunk;
 	int						zppFirstIndex;
 	int						zppIndexCount;
 	float					radiusOverZ;
 	int						uniqueEntityId;
 	float					motionBlurScale;
+	int						fogIndex;	// 0 is invalid
 };
 
 void R_TessellateSurface( const surfaceType_t* surfType );
@@ -733,7 +734,6 @@ struct msurface_t {
 	const surfaceType_t* data; // any of srf*_t
 };
 
-
 #define CONTENTS_NODE -1
 
 struct mnode_t {
@@ -759,6 +759,8 @@ typedef struct {
 	msurface_t	*firstSurface;
 	int			numSurfaces;
 } bmodel_t;
+
+#define FOG_NONE 0
 
 typedef struct {
 	char		name[MAX_QPATH];		// ie: maps/tim_dm2.bsp
@@ -1180,7 +1182,8 @@ void R_AddMD3Surfaces( trRefEntity_t *e );
 
 void R_AddPolygonSurfaces();
 
-void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int uniqueEntityId, float mblurScale, int staticGeoChunk = 0, int zppFirstIndex = 0, int zppIndexCount = 0, float radiusOverZ = 666.0f );
+void R_AddDrawSurf( const surfaceType_t* surface, const shader_t* shader, int fogIndex, int uniqueEntityId,
+	float mblurScale, int staticGeoChunk = 0, int zppFirstIndex = 0, int zppIndexCount = 0, float radiusOverZ = 666.0f );
 void R_AddLitSurf( const surfaceType_t* surface, const shader_t* shader, int staticGeoChunk );
 void R_AddRTSurf( const surfaceType_t* surface, const shader_t* shader );
 uint64_t R_ComposeSort( int entityNum, const shader_t* shader, int staticGeoChunk );
