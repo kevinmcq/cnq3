@@ -3190,8 +3190,8 @@ namespace RHI
 	static void DrawGUI()
 	{
 		static bool resourcesActive = false;
-		ToggleBooleanWithShortcut(resourcesActive, ImGuiKey_R);
-		GUI_AddMainMenuItem(GUI_MainMenu::Info, "RHI Resources", "Ctrl+R", &resourcesActive);
+		ToggleBooleanWithShortcut(resourcesActive, ImGuiKey_R, ShortcutOptions::Global);
+		GUI_AddMainMenuItem(GUI_MainMenu::Info, "RHI Resources", "Ctrl+Shift+R", &resourcesActive);
 		if(resourcesActive)
 		{
 			if(ImGui::Begin("Direct3D 12 RHI", &resourcesActive))

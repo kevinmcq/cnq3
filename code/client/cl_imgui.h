@@ -28,14 +28,25 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "../implot/implot.h"
 
 
+// global requires shift key down, local requires shift up
+struct ShortcutOptions
+{
+	enum Flags
+	{
+		None = 0,
+		Local = 0,
+		Global = 1 << 0
+	};
+};
+
 bool BeginTable(const char* name, int count);
 void TableHeader(int count, ...);
 void TableRow(int count, ...);
 void TableRow2(const char* item0, bool item1);
 void TableRow2(const char* item0, int item1);
 void TableRow2(const char* item0, float item1, const char* format = "%g");
-bool IsShortcutPressed(ImGuiKey key);
-void ToggleBooleanWithShortcut(bool& value, ImGuiKey key);
+bool IsShortcutPressed(ImGuiKey key, ShortcutOptions::Flags flags);
+void ToggleBooleanWithShortcut(bool& value, ImGuiKey key, ShortcutOptions::Flags flags);
 void RadioButton(int* value, float titleWidth, const char* title, int count, ...); // count (const char* name, int value) pairs
 void SaveFileDialog_Open(const char* folder, const char* extension);
 bool SaveFileDialog_Do(); // true when the user clicked the save button

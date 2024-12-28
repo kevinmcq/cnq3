@@ -86,6 +86,6 @@ void Magnifier::Draw()
 
 void Magnifier::DrawGUI()
 {
-	ToggleBooleanWithShortcut(magnifierActive, ImGuiKey_M);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Magnifier", "Ctrl+M", &magnifierActive);
+	ToggleBooleanWithShortcut(magnifierActive, ImGuiKey_M, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Magnifier", "Ctrl+Shift+M", &magnifierActive);
 }

@@ -736,8 +736,8 @@ void World::DrawGUI()
 #endif
 
 	static bool active = false;
-	ToggleBooleanWithShortcut(active, ImGuiKey_W);
-	GUI_AddMainMenuItem(GUI_MainMenu::Info, "World rendering", "Ctrl+W", &active);
+	ToggleBooleanWithShortcut(active, ImGuiKey_W, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Info, "World rendering", "Ctrl+Shift+W", &active);
 	if(active)
 	{
 		if(ImGui::Begin("World", &active, ImGuiWindowFlags_AlwaysAutoResize))

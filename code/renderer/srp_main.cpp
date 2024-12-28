@@ -363,8 +363,8 @@ void SRP::DrawGUI()
 	}
 
 	static bool breakdownActive = false;
-	ToggleBooleanWithShortcut(breakdownActive, ImGuiKey_F);
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame breakdown", "Ctrl+F", &breakdownActive);
+	ToggleBooleanWithShortcut(breakdownActive, ImGuiKey_F, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame breakdown", "Ctrl+Shift+F", &breakdownActive);
 	if(breakdownActive)
 	{
 		if(ImGui::Begin("Frame breakdown", &breakdownActive, ImGuiWindowFlags_AlwaysAutoResize))
@@ -427,8 +427,8 @@ void SRP::DrawGUI()
 	}
 
 	static bool graphsActive = false;
-	ToggleBooleanWithShortcut(graphsActive, ImGuiKey_G);
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame time graphs", "Ctrl+G", &graphsActive);
+	ToggleBooleanWithShortcut(graphsActive, ImGuiKey_G, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Frame time graphs", "Ctrl+Shift+G", &graphsActive);
 	if(graphsActive)
 	{
 		const int windowFlags =

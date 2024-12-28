@@ -597,8 +597,8 @@ static void DrawImageToolTip(const image_t* image)
 static void DrawImageList()
 {
 	static bool listActive = false;
-	ToggleBooleanWithShortcut(listActive, ImGuiKey_I);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Image Explorer", "Ctrl+I", &listActive);
+	ToggleBooleanWithShortcut(listActive, ImGuiKey_I, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Image Explorer", "Ctrl+Shift+I", &listActive);
 	if(listActive)
 	{
 		if(ImGui::Begin("Image Explorer", &listActive))
@@ -767,8 +767,8 @@ static void DrawImageWindow()
 static void DrawShaderList()
 {
 	static bool listActive = false;
-	ToggleBooleanWithShortcut(listActive, ImGuiKey_S);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Shader Explorer", "Ctrl+S", &listActive);
+	ToggleBooleanWithShortcut(listActive, ImGuiKey_S, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Shader Explorer", "Ctrl+Shift+S", &listActive);
 	if(listActive)
 	{
 		if(ImGui::Begin("Shader Explorer", &listActive))
@@ -1007,6 +1007,7 @@ static void DrawShaderWindow()
 						}
 						OpenShaderEdit(shader);
 					}
+					ImGui::Text("Use Ctrl+Shift+E to edit the shader under the crosshair.");
 				}
 			}
 		}
@@ -1866,11 +1867,7 @@ static void DrawShaderEdit()
 		delayedShaderOpen--;
 	}
 	const bool mapLoaded = tr.world != NULL;
-	if(mapLoaded)
-	{
-		GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Edit Shader", "Ctrl+E", &shaderEditWindow.active);
-	}
-	if((mapLoaded && IsShortcutPressed(ImGuiKey_E)) || delayedShaderOpen == 0)
+	if((mapLoaded && IsShortcutPressed(ImGuiKey_E, ShortcutOptions::Global)) || delayedShaderOpen == 0)
 	{
 		const bool isCheating = IsEditingAllowed();
 		if(isCheating && !tr.traceWorldShader)
@@ -1934,8 +1931,8 @@ static void DrawShaderEdit()
 					}
 
 					ImGui::NewLine();
-					ImGui::Text("Ctrl-K/L: comment/uncomment code");
-					ImGui::Text("Ctrl-H  : toggle hinting");
+					ImGui::Text("Ctrl+K/L: Comment/uncomment code");
+					ImGui::Text("Ctrl+H  : Toggle hinting");
 					ImGui::Separator();
 				}
 
@@ -1985,21 +1982,20 @@ static void DrawShaderEdit()
 					editing = true;
 				}
 
-				const bool ctrlDown = ImGui::IsKeyDown(ImGuiMod_Ctrl);
-				const bool shiftDown = ImGui::IsKeyDown(ImGuiMod_Shift);
-
-				if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_H, false))
+				if(IsShortcutPressed(ImGuiKey_H, ShortcutOptions::Local))
 				{
 					ri.Cvar_Set(r_guiShaderEditHints->name, r_guiShaderEditHints->integer != 0 ? "0" : "1");
 				}
 
 				if(window.charCount < ARRAY_LEN(window.chars) - 1)
 				{
-					if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_K, false))
+					const bool ctrlDown = ImGui::IsKeyDown(ImGuiMod_Ctrl);
+					const bool shiftDown = ImGui::IsKeyDown(ImGuiMod_Shift);
+					if(IsShortcutPressed(ImGuiKey_K, ShortcutOptions::Local))
 					{
 						window.chars[window.charCount++] = ShaderEditChar::Comment;
 					}
-					else if(ctrlDown && ImGui::IsKeyPressed(ImGuiKey_L, false))
+					else if(IsShortcutPressed(ImGuiKey_L, ShortcutOptions::Local))
 					{
 						window.chars[window.charCount++] = ShaderEditChar::Uncomment;
 					}
@@ -2928,8 +2924,8 @@ static void DrawSettings()
 
 	static bool active = false;
 	static bool restartNeeded = false;
-	ToggleBooleanWithShortcut(active, ImGuiKey_O);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Client Settings", "Ctrl+O", &active);
+	ToggleBooleanWithShortcut(active, ImGuiKey_O, ShortcutOptions::Global);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Client Settings", "Ctrl+Shift+O", &active);
 	if(active)
 	{
 		const ImGuiWindowFlags flags =

@@ -87,14 +87,17 @@ void TableRow2(const char* item0, float item1, const char* format)
 	TableRow(2, item0, va(format, item1));
 }
 
-bool IsShortcutPressed(ImGuiKey key)
+bool IsShortcutPressed(ImGuiKey key, ShortcutOptions::Flags flags)
 {
-	return ImGui::IsKeyDown(ImGuiMod_Ctrl) && ImGui::IsKeyPressed(key, false);
+	const bool globalShortcut = (flags & ShortcutOptions::Global) != 0;
+	const bool shiftStateOK = globalShortcut == ImGui::IsKeyDown(ImGuiMod_Shift);
+
+	return ImGui::IsKeyDown(ImGuiMod_Ctrl) && shiftStateOK && ImGui::IsKeyPressed(key, false);
 }
 
-void ToggleBooleanWithShortcut(bool& value, ImGuiKey key)
+void ToggleBooleanWithShortcut(bool& value, ImGuiKey key, ShortcutOptions::Flags flags)
 {
-	if(IsShortcutPressed(key))
+	if(IsShortcutPressed(key, flags))
 	{
 		value = !value;
 	}
