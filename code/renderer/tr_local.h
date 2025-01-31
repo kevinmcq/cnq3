@@ -471,10 +471,7 @@ struct skin_t {
 typedef struct {
 	int			originalBrushNumber;
 	vec3_t		bounds[2];
-
-	unsigned	colorInt;				// in packed byte format
-	float		tcScale;				// texture coordinate vector scales
-	fogParms_t	parms;
+	shader_t*	shader;
 
 	// for clipping distance in fog when outside
 	qbool		hasSurface;

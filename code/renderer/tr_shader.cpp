@@ -2652,6 +2652,7 @@ qbool R_EditShader( shader_t* sh, const shader_t* original, const char* shaderTe
 	}
 
 	FinishShader( sh );
+	sh->isFog = original->isFog;
 
 	Q_strncpyz( sh->name, original->name, sizeof( sh->name ) );
 	sh->index = original->index;

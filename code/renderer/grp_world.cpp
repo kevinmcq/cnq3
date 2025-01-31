@@ -1263,6 +1263,7 @@ void World::DrawFog()
 		}
 
 		const fog_t& fog = tr.world->fogs[f];
+		const fogParms_t& parms = fog.shader->fogParms;
 
 		FogVertexRC vertexRC = {};
 		memcpy(vertexRC.modelViewMatrix, backEnd.viewParms.world.modelMatrix, sizeof(vertexRC.modelViewMatrix));
@@ -1272,8 +1273,8 @@ void World::DrawFog()
 		CmdSetRootConstants(fogRootSignature, ShaderStage::Vertex, &vertexRC);
 
 		FogPixelRC pixelRC = {};
-		VectorScale(fog.parms.color, tr.identityLight, pixelRC.colorDepth);
-		pixelRC.colorDepth[3] = fog.parms.depthForOpaque;
+		VectorScale(parms.color, tr.identityLight, pixelRC.colorDepth);
+		pixelRC.colorDepth[3] = parms.depthForOpaque;
 		CmdSetRootConstants(fogRootSignature, ShaderStage::Pixel, &pixelRC);
 
 		CmdDrawIndexed(36, 0, 0);
@@ -1287,6 +1288,7 @@ void World::DrawFog()
 		CmdBindDescriptorTable(fogRootSignature, fogDescriptorTable);
 
 		const fog_t& fog = tr.world->fogs[insideIndex];
+		const fogParms_t& parms = fog.shader->fogParms;
 
 		FogVertexRC vertexRC = {};
 		memcpy(vertexRC.modelViewMatrix, backEnd.viewParms.world.modelMatrix, sizeof(vertexRC.modelViewMatrix));
@@ -1296,8 +1298,8 @@ void World::DrawFog()
 		CmdSetRootConstants(fogRootSignature, ShaderStage::Vertex, &vertexRC);
 
 		FogPixelRC pixelRC = {};
-		VectorScale(fog.parms.color, tr.identityLight, pixelRC.colorDepth);
-		pixelRC.colorDepth[3] = fog.parms.depthForOpaque;
+		VectorScale(parms.color, tr.identityLight, pixelRC.colorDepth);
+		pixelRC.colorDepth[3] = parms.depthForOpaque;
 		CmdSetRootConstants(fogRootSignature, ShaderStage::Pixel, &pixelRC);
 
 		CmdDrawIndexed(36, 0, 0);

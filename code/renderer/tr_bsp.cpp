@@ -1438,19 +1438,6 @@ static void R_LoadPlanes( const lump_t* l )
 }
 
 
-static unsigned ColorBytes4( float r, float g, float b, float a )
-{
-	unsigned i;
-
-	( (byte *)&i )[0] = r * 255;
-	( (byte *)&i )[1] = g * 255;
-	( (byte *)&i )[2] = b * 255;
-	( (byte *)&i )[3] = a * 255;
-
-	return i;
-}
-
-
 static void R_LoadFogs( const lump_t* l, const lump_t* brushesLump, const lump_t* sidesLump )
 {
 	const dfog_t* fogs = ReadLump<dfog_t>( l, &s_worldData.numfogs );
@@ -1511,15 +1498,7 @@ static void R_LoadFogs( const lump_t* l, const lump_t* brushesLump, const lump_t
 		shader_t* shader = R_FindShader( fogs->shader, LIGHTMAP_NONE, FINDSHADER_MIPRAWIMAGE_BIT );
 		shader->isFog = qtrue;
 
-		out->parms = shader->fogParms;
-
-		out->colorInt = ColorBytes4(
-			shader->fogParms.color[0] * tr.identityLight,
-			shader->fogParms.color[1] * tr.identityLight,
-			shader->fogParms.color[2] * tr.identityLight,
-			1.0 );
-
-		out->tcScale = 1.0f / (8 * max( 1.0f, shader->fogParms.depthForOpaque ));
+		out->shader = shader;
 
 		// set the gradient vector
 		sideNum = LittleLong( fogs->visibleSide );

@@ -771,7 +771,8 @@ void VolumetricLight::ProcessWorld(world_t& world)
 			const float transmittanceThreshold = 1.0 / 256.0f;
 			const float lnThreshold = logf(transmittanceThreshold);
 			const fog_t& q3fog = world.fogs[f];
-			const float distance = q3fog.parms.depthForOpaque;
+			const fogParms_t& q3parms = q3fog.shader->fogParms;
+			const float distance = q3parms.depthForOpaque;
 			const float extinction = -lnThreshold / distance;
 
 			Fog& fog = fogs[fogCount++];
@@ -783,7 +784,7 @@ void VolumetricLight::ProcessWorld(world_t& world)
 			}
 			fog.extinction = extinction;
 			fog.albedo = 0.75f;
-			VectorCopy(q3fog.parms.color, fog.scatterColor);
+			VectorCopy(q3parms.color, fog.scatterColor);
 			fog.emissive = 0.0f;
 			VectorSet(fog.emissiveColor, 1, 1, 1);
 			fog.anisotropy = 0.0f;
