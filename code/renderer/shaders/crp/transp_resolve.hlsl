@@ -162,7 +162,7 @@ float3 BlendInScatteredLight(float4 srcColor, float3 dstColor, uint blendBits)
 	}
 
 	uint dstBlend = blendBits & GLS_DSTBLEND_BITS;
-	float3 dstContrib = BlendDest(srcColor, float4(dstColor, 1), dstBlend).rgb;
+	float3 dstContrib = dstColor * BlendFactorDest(srcColor, float4(dstColor, 1), dstBlend).rgb;
 	float3 result = srcContrib + dstContrib;
 
 	return result;
