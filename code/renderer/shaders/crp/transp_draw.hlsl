@@ -92,7 +92,7 @@ bool IsFragmentUseless(uint blendBits, float4 color)
 	{
 		return true;
 	}
-	if((blendBits == GLS_BLEND_STD_ALPHA || blendBits == GLS_BLEND_PMUL_ALPHA) &&
+	if(blendBits == GLS_BLEND_STD_ALPHA &&
 		color.a < epsilon)
 	{
 		return true;
