@@ -1116,6 +1116,10 @@ static void DrawShaderWindow()
 			{
 				ImGui::Text(shaderPath);
 			}
+			else
+			{
+				ImGui::Text("This shader was auto-generated");
+			}
 
 			const bool isReplaced = IsReplacedShader(shader->index);
 			const bool isCheating = IsEditingAllowed();

@@ -3259,6 +3259,10 @@ void R_InitShaders()
 
 const char* R_GetShaderPath( const shader_t* sh )
 {
+	if ( !sh->explicitlyDefined ) {
+		return NULL;
+	}
+
 	const int fileIndex = sh->fileIndex;
 	if ( fileIndex < 0 || fileIndex >= s_numShaderFiles ) {
 		return NULL;
