@@ -632,7 +632,6 @@ namespace RHI
 
 		byte persStringData[64 << 10];
 		byte tempStringData[64 << 10];
-		char adapterName[256];
 		LinearAllocator persStringAllocator;
 		LinearAllocator tempStringAllocator;
 		UploadManager upload;
@@ -1469,6 +1468,11 @@ namespace RHI
 		return true;
 	}
 
+	static uint64_t GetU64FromLuid(LUID luid)
+	{
+		return ((uint64_t)luid.HighPart << 32) | (uint64_t)luid.LowPart;
+	}
+
 	static void CreateAdapterList()
 	{
 		IDXGIAdapter1* adapter = NULL;
@@ -1485,6 +1489,15 @@ namespace RHI
 				Q_strncpyz(gpu.name, GetUTF8String(desc.Description, "???"), sizeof(gpu.name));
 			}
 			COM_RELEASE(adapter);
+		}
+
+		rhiInfo.adapterCount = min(rhi.gpuCount, (uint32_t)ARRAY_LEN(rhiInfo.adapters));
+		for(uint32_t g = 0; g < rhi.gpuCount; g++)
+		{
+			const GPU& gpu = rhi.gpus[g];
+			RHIAdapter& rhiAdapter = rhiInfo.adapters[g];
+			Q_strncpyz(rhiAdapter.name, gpu.name, sizeof(rhiAdapter.name));
+			rhiAdapter.uniqueId = GetU64FromLuid(gpu.uniqueId);
 		}
 	}
 
@@ -2921,7 +2934,7 @@ namespace RHI
 	{
 		if(BeginTable("Capabilities", 2))
 		{
-			TableRow(2, "Adapter", rhi.adapterName);
+			TableRow(2, "Adapter", rhiInfo.activeAdapter.name);
 			TableRow(2, "Driver version", rhi.umdVersionString);
 
 			D3D12_FEATURE_DATA_D3D12_OPTIONS options0 = { 0 };
@@ -3392,7 +3405,8 @@ namespace RHI
 				adapterNamePtr = adapterName;
 			}
 			ri.Printf(PRINT_ALL, "Selected graphics adapter: %s\n", adapterNamePtr);
-			Q_strncpyz(rhi.adapterName, adapterNamePtr, sizeof(rhi.adapterName));
+			Q_strncpyz(rhiInfo.activeAdapter.name, adapterNamePtr, sizeof(rhiInfo.activeAdapter.name));
+			rhiInfo.activeAdapter.uniqueId = GetU64FromLuid(desc.AdapterLuid);
 		}
 		UpdateGPUIndexRangeAndHelp();
 
@@ -3784,11 +3798,10 @@ namespace RHI
 		glInfo.maxAnisotropy = 16;
 		glInfo.depthFadeSupport = qtrue;
 
-		Q_strncpyz(glConfig.vendor_string, rhi.adapterName, sizeof(glConfig.vendor_string));
+		Q_strncpyz(glConfig.vendor_string, rhiInfo.activeAdapter.name, sizeof(glConfig.vendor_string));
 		Q_strncpyz(glConfig.renderer_string, "Direct3D 12", sizeof(glConfig.renderer_string));
 
 		Q_strncpyz(rhiInfo.name, "Direct3D 12", sizeof(rhiInfo.name));
-		Q_strncpyz(rhiInfo.adapter, rhi.adapterName, sizeof(rhiInfo.adapter));
 		rhiInfo.hasTearing = rhi.isTearingSupported;
 		rhiInfo.hasBaseVRS = rhi.baseVRSSupport;
 		rhiInfo.hasExtendedVRS = rhi.extendedVRSSupport;

@@ -218,6 +218,7 @@ static void R_LoadLightmaps( const lump_t* l )
 	}
 
 	tr.numLightmaps = numAtlases;
+	tr.numFileLightmaps = numFileLightmaps;
 	lightmapsPerAtlas = numTilesPerAtlas;
 	lightmapScale[0] = scaleX;
 	lightmapScale[1] = scaleY;

@@ -718,22 +718,10 @@ void World::RestartBatch()
 
 void World::DrawGUI()
 {
-#if defined(ENABLE_GUI)
 	if(tr.world == NULL)
 	{
 		return;
 	}
-
-#if 0
-	CmdBeginBarrier();
-	CmdTextureBarrier(depthTexture, ResourceStates::DepthReadBit);
-	CmdEndBarrier();
-	if(ImGui::Begin("depth", NULL, ImGuiWindowFlags_AlwaysAutoResize))
-	{
-		ImGui::Image((ImTextureID)depthTextureIndex, ImVec2(640, 360));
-	}
-	ImGui::End();
-#endif
 
 	static bool active = false;
 	ToggleBooleanWithShortcut(active, ImGuiKey_W, ShortcutOptions::Global);
@@ -742,42 +730,77 @@ void World::DrawGUI()
 	{
 		if(ImGui::Begin("World", &active, ImGuiWindowFlags_AlwaysAutoResize))
 		{
-			ImGui::Checkbox("Depth Pre-Pass", &drawPrePass);
-			ImGui::SliderInt("Pre-pass Max Triangles", &zppMaxTriangleCount, 1, 256);
-			ImGui::SliderFloat("Pre-pass Min Radius", &zppMinRadiusOverZ, 1.0f / 256.0f, 256.0f / 256.0f);
+#if defined(_DEBUG)
+			ImGui::Checkbox("Depth Pre-Pass (ZPP)", &drawPrePass);
+			ImGui::Indent();
+			ImGui::SliderInt("ZPP Max Triangles", &zppMaxTriangleCount, 1, 256);
+			ImGui::SliderFloat("ZPP Min Radius", &zppMinRadiusOverZ, 1.0f / 256.0f, 256.0f / 256.0f);
+			ImGui::Unindent();
+			ImGui::BeginGroup();
 			ImGui::Checkbox("Draw Dynamic", &drawDynamic);
 			ImGui::Checkbox("Draw Transparents", &drawTransparents);
 			ImGui::Checkbox("Draw Fog", &drawFog);
+			ImGui::EndGroup();
+			ImGui::SameLine();
+			ImGui::BeginGroup();
 			ImGui::Checkbox("Draw Sky", &drawSky);
 			ImGui::Checkbox("Draw Clouds", &drawClouds);
 			ImGui::Checkbox("Force Dynamic", &forceDynamic);
+			ImGui::EndGroup();
+			ImGui::NewLine();
+#endif
 
-			ImGui::Text("PSO count: %d", (int)grp.psoCount);
-			ImGui::Text("PSO changes: %d", psoChangeCount);
-			ImGui::Text("ZPP triangles: %d", zppDrawnTriangleCount);
+			if(BeginTable("Stats", 2))
+			{
+				TableRow(2, "LM BSP tiles", va("%d", tr.numFileLightmaps));
+				TableRow(2, "LM texture atlases", va("%d", tr.numLightmaps));
+				TableRow(2, "PSO total count", va("%d", (int)grp.psoCount));
+				TableRow(2, "PSO frames changes", va("%d", psoChangeCount));
+				TableRow(2, "ZPP drawn triangles", va("%d", zppDrawnTriangleCount));
 
-#if 0
+				ImGui::EndTable();
+			}
+
+			ImGui::NewLine();
 			vec3_t axis[3];
-			R_CameraAxisVectorsFromMatrix(axis[0], axis[1], axis[2], backEnd.viewParms.world.modelMatrix);
+			R_CameraAxisVectorsFromMatrix(tr.currViewMatrix, axis[0], axis[1], axis[2]);
 			const char* axisNames[] = { "X", "Y", "Z", };
+			ImGui::Text("Camera Axis");
+			ImGui::SameLine();
+			if(ImGui::Button("Copy##CameraAxis"))
+			{
+				Sys_SetClipboardData(va("%s\n%s\n%s",
+					v3tos(axis[0]), v3tos(axis[1]), v3tos(axis[2])));
+			}
 			for(int a = 0; a < 3; ++a)
 			{
-				ImGui::Text("%s: %s", axisNames[a], v3tos(axis[a]));
+				ImGui::Text("%s: % .7f, % .7f, % .7f", axisNames[a], axis[a][0], axis[a][1], axis[a][2]);
 			}
 
+			ImGui::NewLine();
 			vec3_t cameraPos;
-			R_CameraPositionFromMatrix(cameraPos, backEnd.viewParms.world.modelMatrix);
-			ImGui::Text("Camera Position: %s", v3tos(cameraPos));
+			R_CameraPositionFromMatrix(tr.currViewMatrix, cameraPos);
+			ImGui::Text("Camera Position");
+			ImGui::SameLine();
+			if(ImGui::Button("Copy##CameraPosition"))
+			{
+				Sys_SetClipboardData(v3tos(cameraPos));
+			}
+			ImGui::Text("%15.7f, %15.7f, %15.7f", cameraPos[0], cameraPos[1], cameraPos[2]);
 
+			ImGui::NewLine();
+			if(tr.world->numfogs > 1)
+			{
+				ImGui::Text("Fog Planes");
+			}
 			for(int f = 1; f < tr.world->numfogs; ++f)
 			{
-				ImGui::Text("Fog: %s", v4tos(tr.world->fogs[f].surface));
+				const fog_t* const fog = &tr.world->fogs[f];
+				ImGui::Text("%2d: %s", f, fog->hasSurface ? v4tos(fog->surface) : "no surface");
 			}
-#endif
 		}
 		ImGui::End();
 	}
-#endif
 }
 
 void World::ProcessWorld(world_t& world)

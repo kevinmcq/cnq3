@@ -653,8 +653,10 @@ static void DrawImageList()
 			{
 				ImGui::Text("Surface type");
 				ImGui::RadioButton("All surfaces", &imageFilter, ImageFilter::None);
-				ImGui::RadioButton("World only", &imageFilter, ImageFilter::World);
-				ImGui::RadioButton("Non-world only", &imageFilter, ImageFilter::NonWorld);
+				ImGui::SameLine();
+				ImGui::RadioButton("World", &imageFilter, ImageFilter::World);
+				ImGui::SameLine();
+				ImGui::RadioButton("Non-world", &imageFilter, ImageFilter::NonWorld);
 			}
 
 			if(BeginTable("Images", 1))
@@ -993,12 +995,17 @@ static void DrawShaderList()
 			if(tr.world != NULL)
 			{
 				ImGui::Text("Surface type");
+				ImGui::BeginGroup();
 				ImGui::RadioButton("All surfaces", &shaderFilter, ShaderFilter::None);
-				ImGui::RadioButton("World only", &shaderFilter, ShaderFilter::World);
+				ImGui::RadioButton("Skybox", &shaderFilter, ShaderFilter::Skybox);
+				ImGui::RadioButton("Fog", &shaderFilter, ShaderFilter::Fog);
+				ImGui::EndGroup();
+				ImGui::SameLine();
+				ImGui::BeginGroup();
+				ImGui::RadioButton("World", &shaderFilter, ShaderFilter::World);
+				ImGui::RadioButton("Non-world", &shaderFilter, ShaderFilter::NonWorld);
 				ImGui::RadioButton("Non-lightmapped world", &shaderFilter, ShaderFilter::NonLightmappedWorld);
-				ImGui::RadioButton("Non-world only", &shaderFilter, ShaderFilter::NonWorld);
-				ImGui::RadioButton("Skybox only", &shaderFilter, ShaderFilter::Skybox);
-				ImGui::RadioButton("Fog only", &shaderFilter, ShaderFilter::Fog);
+				ImGui::EndGroup();
 			}
 
 			if(BeginTable("Shaders", 1))
@@ -3309,6 +3316,39 @@ void R_ShutDownGUI()
 
 void RE_DrawMainMenuBarInfo()
 {
+	if(ImGui::BeginMenu("Pipeline"))
+	{
+		bool selected = r_pipeline->integer == 0;
+		if(ImGui::MenuItem("Gameplay", NULL, selected) && !selected)
+		{
+			Cbuf_AddText("r_pipeline 0\nvid_restart\n");
+		}
+		selected = r_pipeline->integer == 1;
+		if(ImGui::MenuItem("Cinematic", NULL, selected) && !selected)
+		{
+			Cbuf_AddText("r_pipeline 1\nvid_restart\n");
+		}
+		ImGui::EndMenu();
+	}
+
+	if(rhiInfo.adapterCount > 1)
+	{
+		if(ImGui::BeginMenu("GPU"))
+		{
+			for(uint32_t a = 0; a < rhiInfo.adapterCount; a++)
+			{
+				const RHIAdapter& adapter = rhiInfo.adapters[a];
+				bool selected = adapter.uniqueId == rhiInfo.activeAdapter.uniqueId;
+				if(ImGui::MenuItem(adapter.name, NULL, selected) && !selected)
+				{
+					Cbuf_AddText(va("r_gpuIndex %d\nvid_restart\n", (int)a + 1));
+				}
+			}
+			
+			ImGui::EndMenu();
+		}
+	}
+
 	static uint32_t frameTimes[16];
 	static uint32_t frameCount = 0;
 	static int displayedFPS = 0;
@@ -3337,7 +3377,7 @@ void RE_DrawMainMenuBarInfo()
 	const char* const pipeline = r_pipeline->integer == PIPELINE_CINEMATIC ? "CRP" : "GRP";
 	const char* const info = va(
 		"%s | %s | %s | %3d FPS",
-		pipeline, rhiInfo.adapter, Com_FormatBytes(rhiInfo.allocatedByteCount), displayedFPS);
+		pipeline, rhiInfo.activeAdapter.name, Com_FormatBytes(rhiInfo.allocatedByteCount), displayedFPS);
 	const float offset = ImGui::GetWindowWidth() - ImGui::CalcTextSize("___").x - ImGui::CalcTextSize(info).x;
 	ImGui::SameLine(offset);
 	ImGui::Text(info);

@@ -955,6 +955,7 @@ typedef struct {
 	shader_t*		scratchShader;	// used for cinematic playback
 
 	int						numLightmaps;
+	int						numFileLightmaps;
 	image_t					*lightmaps[MAX_LIGHTMAPS];
 
 	trRefEntity_t			*currentEntity;
@@ -1779,11 +1780,19 @@ struct RHIExport
 
 extern RHIExport rhie;
 
-struct RHIInfo
+struct RHIAdapter
 {
 	char name[MAX_QPATH];
-	char adapter[MAX_QPATH];
+	uint64_t uniqueId;
+};
+
+struct RHIInfo
+{
+	RHIAdapter adapters[16];
+	RHIAdapter activeAdapter;
+	char name[MAX_QPATH];
 	uint64_t allocatedByteCount;
+	uint32_t adapterCount;
 	qbool hasTearing;
 	qbool hasBaseVRS;
 	qbool hasExtendedVRS;

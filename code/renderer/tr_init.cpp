@@ -301,7 +301,7 @@ void RB_TakeVideoFrameCmd( const videoFrameCommand_t *cmd )
 static void GfxInfo_f()
 {
 	ri.Printf(PRINT_ALL, "RHI:                    %s\n", rhiInfo.name);
-	ri.Printf(PRINT_ALL, "Adapter:                %s\n", rhiInfo.adapter);
+	ri.Printf(PRINT_ALL, "Adapter:                %s\n", rhiInfo.activeAdapter.name);
 	ri.Printf(PRINT_ALL, "  Tearing support:      %s\n", rhiInfo.hasTearing ? "YES" : "NO");
 	ri.Printf(PRINT_ALL, "  Base VRS support:     %s\n", rhiInfo.hasBaseVRS ? "YES" : "NO");
 	ri.Printf(PRINT_ALL, "  Extended VRS support: %s\n", rhiInfo.hasExtendedVRS ? "YES" : "NO");
