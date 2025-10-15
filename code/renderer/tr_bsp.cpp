@@ -240,9 +240,11 @@ static void R_GetLightmapTransform( int* number, vec2_t scale, vec2_t bias, qboo
 		bias[1] = 0.0f;
 	}
 
+	// When a map is compiled without lighting,
+	// we often get lightmap index -3 (LIGHTMAP_2D) for map surfaces.
 	qbool isBroken = qfalse;
 	if ( *number <= LIGHTMAP_2D || *number >= tr.numLightmaps ) {
-		*number = LIGHTMAP_NONE;
+		*number = LIGHTMAP_NONE; // makes sure lightmaps get replaced by tr.whiteImage in explicit shaders
 		isBroken = qtrue;
 	}
 
@@ -298,7 +300,7 @@ static void R_LoadVisibility( const lump_t* l )
 ///////////////////////////////////////////////////////////////
 
 
-static shader_t* ShaderForShaderNum( int shaderNum, int lightmapNum )
+static shader_t* ShaderForShaderNum( int shaderNum, int lightmapNum, qbool isLightmapBroken )
 {
 	shaderNum = LittleLong( shaderNum );
 	if ( shaderNum < 0 || shaderNum >= s_worldData.numShaders )
@@ -309,6 +311,8 @@ static shader_t* ShaderForShaderNum( int shaderNum, int lightmapNum )
 	int flags = FINDSHADER_MIPRAWIMAGE_BIT;
 	if ( r_vertexLight->integer != 0 || lightmapNum == LIGHTMAP_BY_VERTEX )
 		flags |= FINDSHADER_VERTEXLIGHT_BIT;
+	if ( isLightmapBroken )
+		flags |= FINDSHADER_BROKENLMIDX_BIT;
 	shader_t* shader = R_FindShader( dsh->shader, lightmapNum, flags );
 
 	if ( r_singleShader->integer && !shader->isSky )
@@ -341,8 +345,7 @@ static void ParseFace( const dsurface_t* ds, const drawVert_t* verts, msurface_t
 	vec2_t lmScale, lmBias;
 	qbool isLightmapBroken;
 	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias, &isLightmapBroken );
-	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
-	shader->isLightmapBroken = isLightmapBroken;
+	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum, isLightmapBroken );
 	surf->shader = shader;
 	R_SaveLightmapTransform( shader, lmScale, lmBias );
 
@@ -429,8 +432,7 @@ static void ParseMesh( const dsurface_t* ds, const drawVert_t* verts, msurface_t
 	vec2_t lmScale, lmBias;
 	qbool isLightmapBroken;
 	R_GetLightmapTransform( &lightmapNum, lmScale, lmBias, &isLightmapBroken );
-	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
-	shader->isLightmapBroken = isLightmapBroken;
+	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, lightmapNum, isLightmapBroken );
 	surf->shader = shader;
 	R_SaveLightmapTransform( shader, lmScale, lmBias );
 
@@ -482,7 +484,7 @@ static void ParseTriSurf( const dsurface_t* ds, const drawVert_t* verts, msurfac
 {
 	int i, j;
 
-	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, LIGHTMAP_BY_VERTEX );
+	shader_t* const shader = ShaderForShaderNum( ds->shaderNum, LIGHTMAP_BY_VERTEX, qfalse );
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 	surf->shader = shader;
 

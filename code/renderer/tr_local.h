@@ -1271,6 +1271,7 @@ qhandle_t RE_RegisterShaderFromImage( const char* name, image_t* image );
 
 #define FINDSHADER_MIPRAWIMAGE_BIT 1
 #define FINDSHADER_VERTEXLIGHT_BIT 2
+#define FINDSHADER_BROKENLMIDX_BIT 4 // broken lightmap index
 
 shader_t	*R_FindShader( const char *name, int lightmapIndex, int flags );
 const shader_t* R_GetShaderByHandle( qhandle_t hShader );

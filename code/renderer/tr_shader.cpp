@@ -2509,6 +2509,7 @@ static shader_t* FinishShader( shader_t* sh = NULL )
 			}
 		}
 	} else if (
+		!shader.isLightmapBroken &&
 		r_lightmap->integer &&
 		( shader.contentFlags & CONTENTS_TRANSLUCENT ) == 0 &&
 		shader.sort <= SS_OPAQUE ) {
@@ -2535,7 +2536,9 @@ static shader_t* FinishShader( shader_t* sh = NULL )
 			shader.lightingStages[ST_DIFFUSE] = 0; // for working dynamic lights
 			shader.lightingStages[ST_LIGHTMAP] = 0;
 		}
-	} else if ( r_lightmap->integer ) {
+	} else if (
+		!shader.isLightmapBroken &&
+		r_lightmap->integer ) {
 		// now we deal with r_lightmap on a non-opaque shader
 		// first    stage must have: alphaFunc, depthWrite, blendFunc replace
 		// lightmap stage must have: depthFunc equal
@@ -2708,7 +2711,7 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 	}
 
 	// use (fullbright) vertex lighting if the bsp file doesn't have lightmaps
-	if ( lightmapIndex >= 0 && lightmapIndex >= tr.numLightmaps )
+	if ( lightmapIndex >= 0 && (lightmapIndex >= tr.numLightmaps || tr.numLightmaps <= 0) )
 		flags |= FINDSHADER_VERTEXLIGHT_BIT;
 
 	COM_StripExtension(name, strippedName, sizeof(strippedName));
@@ -2734,6 +2737,7 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 	Com_Memset( &stages, 0, sizeof( stages ) );
 	Q_strncpyz(shader.name, strippedName, sizeof(shader.name));
 	shader.lightmapIndex = lightmapIndex;
+	shader.isLightmapBroken = ( flags & FINDSHADER_BROKENLMIDX_BIT ) != 0;
 	for ( int i = 0 ; i < MAX_SHADER_STAGES ; i++ ) {
 		stages[i].texMods = texMods[i];
 	}
@@ -2794,6 +2798,7 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 	stages[0].bundle.image[0] = image;
 
 	if ( shader.isLightmapBroken ) {
+		// bright diffuse when the lightmap is unusable or missing
 		stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
 		stages[0].alphaGen = AGEN_SKIP;
 		stages[0].stateBits = GLS_DEFAULT;
@@ -2815,7 +2820,7 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 		stages[0].stateBits = GLS_DEFAULT;
 		shader.vlWanted = qtrue;
 		shader.vlApplied = qtrue;
-	} else {
+	} else if ( shader.lightmapIndex >= 0 && shader.lightmapIndex < tr.numLightmaps ) {
 		// two pass lightmap
 		stages[0].rgbGen = CGEN_IDENTITY;
 		stages[0].stateBits = GLS_DEFAULT;
@@ -2825,6 +2830,11 @@ shader_t* R_FindShader( const char *name, int lightmapIndex, int flags )
 		stages[1].bundle.image[0] = tr.lightmaps[shader.lightmapIndex];
 		stages[1].rgbGen = CGEN_IDENTITY;	// lightmaps are scaled on creation for identitylight
 		stages[1].stateBits = GLS_DEFAULT | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+	} else {
+		// bright diffuse when the lightmap is unusable or missing
+		stages[0].rgbGen = CGEN_IDENTITY_LIGHTING;
+		stages[0].alphaGen = AGEN_SKIP;
+		stages[0].stateBits = GLS_DEFAULT;
 	}
 
 	return FinishShader();
