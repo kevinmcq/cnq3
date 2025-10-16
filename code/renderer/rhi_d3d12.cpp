@@ -975,19 +975,28 @@ namespace RHI
 
 		Buffer& userBuffer = rhi.buffers.Get(userHBuffer);
 		Buffer& uploadBuffer = rhi.buffers.Get(uploadHBuffer);
+		const bool useUploadBuffer = userBuffer.desc.memoryUsage == MemoryUsage::GPU && rhi.umaPool == NULL;
 		Q_assert(!userBuffer.uploading);
 		if(byteCount == 0)
 		{
 			Q_assert(destByteOffset == 0);
 			destByteOffset = 0;
-			byteCount = min(userBuffer.desc.byteCount, uploadBuffer.desc.byteCount);
+			if(useUploadBuffer)
+			{
+				// don't map a full static buffer if it's bigger than the upload buffer!
+				Q_assert(userBuffer.desc.byteCount <= uploadBuffer.desc.byteCount);
+				byteCount = min(userBuffer.desc.byteCount, uploadBuffer.desc.byteCount);
+			}
+			else
+			{
+				byteCount = userBuffer.desc.byteCount;
+			}
 		}
 		Q_assert(destByteOffset + byteCount <= userBuffer.desc.byteCount);
 
 		uint8_t* mapped = NULL;
 		Q_assert(userBuffer.desc.memoryUsage != MemoryUsage::Readback);
-		if(userBuffer.desc.memoryUsage == MemoryUsage::GPU &&
-			rhi.umaPool == NULL)
+		if(useUploadBuffer)
 		{
 			WaitToStartUploading(byteCount);
 
@@ -1006,7 +1015,7 @@ namespace RHI
 		}
 		else
 		{
-			mapped = (uint8_t*)MapBuffer(userHBuffer);
+			mapped = (uint8_t*)MapBuffer(userHBuffer) + destByteOffset;
 			Q_assert(mapped != NULL);
 		}
 
