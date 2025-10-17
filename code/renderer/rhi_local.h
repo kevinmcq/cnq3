@@ -747,6 +747,9 @@ namespace RHI
 	void DestroyBufferDelayed(HBuffer buffer);
 	uint8_t* MapBuffer(HBuffer buffer);
 	void UnmapBuffer(HBuffer buffer);
+#if defined(_DEBUG)
+	uint32_t GetBufferByteCount(HBuffer buffer);
+#endif
 
 	HTexture CreateTexture(const TextureDesc& desc);
 	void DestroyTexture(HTexture texture);

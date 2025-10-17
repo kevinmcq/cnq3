@@ -4275,6 +4275,13 @@ namespace RHI
 		buffer.mapped = false;
 	}
 
+#if defined(_DEBUG)
+	uint32_t GetBufferByteCount(HBuffer buffer)
+	{
+		return rhi.buffers.Get(buffer).desc.byteCount;
+	}
+#endif
+
 	HTexture CreateTexture(const TextureDesc& rhiDesc)
 	{
 		Q_assert(rhiDesc.width > 0);

@@ -87,41 +87,119 @@ void GeoBuffers::EndUpload()
 
 void GeoBuffers::UploadBase()
 {
+#if defined(_DEBUG)
+	for(int b = 0; b < ARRAY_LEN(baseVertexBuffers); ++b)
+	{
+		const GeometryBuffer& buffer = baseVertexBuffers[b];
+		Q_assert(buffer.byteCount == RHI::GetBufferByteCount(buffer.buffer));
+	}
+
+	for(int b = 1; b < ARRAY_LEN(baseVertexBuffers); ++b)
+	{
+		const GeometryBuffer& b0 = baseVertexBuffers[0];
+		const GeometryBuffer& bi = baseVertexBuffers[b];
+		Q_assert(bi.batchFirst == b0.batchFirst);
+		Q_assert(bi.batchCount == b0.batchCount);
+		Q_assert(bi.totalCount * bi.stride == bi.byteCount);
+	}
+#endif
+
 	indexBuffer.Upload();
 
 	const uint32_t batchOffset = baseVertexBuffers[0].batchFirst + baseVertexBuffers[0].batchCount;
 
-	float* pos = (float*)baseVertexBuffers[BaseBufferId::Position].mapped + 3 * batchOffset;
-	for(int v = 0; v < tess.numVertexes; ++v)
+#if defined(_DEBUG)
 	{
-		pos[0] = tess.xyz[v][0];
-		pos[1] = tess.xyz[v][1];
-		pos[2] = tess.xyz[v][2];
-		pos += 3;
+		static int prevFrameCount = -1;
+		static uint32_t nextBatchStart = 0;
+		if(tr.frameCount == prevFrameCount)
+		{
+			Q_assert(batchOffset >= nextBatchStart);
+			nextBatchStart = batchOffset + tess.numVertexes;
+		}
+		else
+		{
+			prevFrameCount = tr.frameCount;
+			nextBatchStart = tess.numVertexes;
+		}
 	}
 
-	float* nor = (float*)baseVertexBuffers[BaseBufferId::Normal].mapped + 3 * batchOffset;
-	for(int v = 0; v < tess.numVertexes; ++v)
+	for(int b = 0; b < ARRAY_LEN(baseVertexBuffers); ++b)
 	{
-		nor[0] = tess.normal[v][0];
-		nor[1] = tess.normal[v][1];
-		nor[2] = tess.normal[v][2];
-		nor += 3;
+		const GeometryBuffer& buffer = baseVertexBuffers[b];
+		const uint64_t byteOffset = batchOffset * buffer.stride;
+		const uint64_t byteCount = tess.numVertexes * buffer.stride;
+		Q_assert(byteOffset + byteCount <= UINT32_MAX);
+		Q_assert(byteOffset + byteCount <= buffer.totalCount);
+	}
+#endif
+
+	{
+		const GeometryBuffer& buffer = baseVertexBuffers[BaseBufferId::Position];
+		const size_t stride = 3 * sizeof(float);
+		Q_assert(buffer.stride == stride);
+		float* pos = (float*)(buffer.mapped + batchOffset * stride);
+		Q_assert((uint8_t*)pos + tess.numVertexes * stride <= buffer.mapped + buffer.byteCount);
+		for(int v = 0; v < tess.numVertexes; ++v)
+		{
+			pos[0] = tess.xyz[v][0];
+			pos[1] = tess.xyz[v][1];
+			pos[2] = tess.xyz[v][2];
+			pos += 3;
+		}
+	}
+
+	{
+		const GeometryBuffer& buffer = baseVertexBuffers[BaseBufferId::Normal];
+		const size_t stride = 3 * sizeof(float);
+		Q_assert(buffer.stride == stride);
+		float* nor = (float*)(buffer.mapped + batchOffset * stride);
+		Q_assert((uint8_t*)nor + tess.numVertexes * stride <= buffer.mapped + buffer.byteCount);
+		for(int v = 0; v < tess.numVertexes; ++v)
+		{
+			nor[0] = tess.normal[v][0];
+			nor[1] = tess.normal[v][1];
+			nor[2] = tess.normal[v][2];
+			nor += 3;
+		}
 	}
 }
 
 void GeoBuffers::UploadStage(uint32_t svarsIndex)
 {
+#if defined(_DEBUG)
+	for(int b = 1; b < ARRAY_LEN(stageVertexBuffers); ++b)
+	{
+		const GeometryBuffer& b0 = stageVertexBuffers[0];
+		const GeometryBuffer& bi = stageVertexBuffers[b];
+		Q_assert(bi.batchFirst == b0.batchFirst);
+		Q_assert(bi.batchCount == b0.batchCount);
+		Q_assert(bi.totalCount * bi.stride == bi.byteCount);
+	}
+#endif
+
 	const uint32_t batchOffset = stageVertexBuffers[0].batchFirst + stageVertexBuffers[0].batchCount;
 	const stageVars_t& sv = tess.svars[svarsIndex];
 
-	uint8_t* const tcBuffer = stageVertexBuffers[StageBufferId::TexCoords].mapped;
-	float* tc = (float*)tcBuffer + 2 * batchOffset;
-	memcpy(tc, &sv.texcoords[0], tess.numVertexes * sizeof(vec2_t));
+	{
+		const GeometryBuffer& buffer = stageVertexBuffers[StageBufferId::TexCoords];
+		const size_t stride = 2 * sizeof(float);
+		Q_assert(buffer.stride == stride);
+		uint8_t* const tc = buffer.mapped + batchOffset * stride;
+		const size_t copyByteCount = tess.numVertexes * stride;
+		Q_assert(tc + copyByteCount <= buffer.mapped + buffer.byteCount);
+		memcpy(tc, &sv.texcoords[0], copyByteCount);
+	}
 
-	uint8_t* const colBuffer = stageVertexBuffers[StageBufferId::Color].mapped;
-	uint32_t* col = (uint32_t*)colBuffer + batchOffset;
-	memcpy(col, &sv.colors[0], tess.numVertexes * sizeof(color4ub_t));
+	{
+		const GeometryBuffer& buffer = stageVertexBuffers[StageBufferId::Color];
+		const size_t stride = 4 * sizeof(uint8_t);
+		Q_assert(buffer.stride == stride);
+		uint8_t* const col = buffer.mapped + batchOffset * stride;
+		const size_t copyByteCount = tess.numVertexes * stride;
+		Q_assert(col + copyByteCount <= buffer.mapped + buffer.byteCount);
+		memcpy(col, &sv.colors[0], copyByteCount);
+	}
 }
 
 void GeoBuffers::EndBaseBatch(uint32_t vertexCount)
@@ -141,13 +219,18 @@ bool GeoBuffers::CanAdd(uint32_t vertexCount, uint32_t indexCount, uint32_t stag
 
 void GeoBuffers::DrawStage(uint32_t vertexCount, uint32_t indexCount)
 {
-	const uint32_t vertexOffset = stageVertexBuffers[0].batchFirst - baseVertexBuffers[0].batchFirst;
 	uint32_t byteOffsets[BaseBufferId::Count + StageBufferId::Count] = {};
-	byteOffsets[BaseBufferId::Count + StageBufferId::TexCoords] = vertexOffset * sizeof(vec2_t);
-	byteOffsets[BaseBufferId::Count + StageBufferId::Color] = vertexOffset * sizeof(color4ub_t);
+	for(int b = 0; b < ARRAY_LEN(baseVertexBuffers); ++b)
+	{
+		byteOffsets[b] = baseVertexBuffers[b].batchFirst * vertexBufferStrides[b];
+	}
+	for(int b = 0; b < ARRAY_LEN(stageVertexBuffers); ++b)
+	{
+		byteOffsets[BaseBufferId::Count + b] = stageVertexBuffers[b].batchFirst * vertexBufferStrides[BaseBufferId::Count + b];
+	}
 	CmdBindVertexBuffers(ARRAY_LEN(vertexBuffers), vertexBuffers, vertexBufferStrides, byteOffsets);
 
-	CmdDrawIndexed(indexCount, indexBuffer.batchFirst, baseVertexBuffers[0].batchFirst);
+	CmdDrawIndexed(indexCount, indexBuffer.batchFirst, 0);
 
 	// @NOTE: must happen after the final vertex buffer byte offsets have been computed
 	stageVertexBuffers[StageBufferId::TexCoords].EndBatch(vertexCount);
