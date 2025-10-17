@@ -1170,6 +1170,8 @@ extern	cvar_t	*r_debugInput;
 extern	cvar_t	*r_normalSmoothing;
 extern	cvar_t	*r_normalAreaWeight;
 
+extern	cvar_t	*r_dred;
+
 
 void  R_NoiseInit();
 double R_NoiseGet4f( double x, double y, double z, double t );

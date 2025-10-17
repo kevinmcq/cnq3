@@ -45,6 +45,8 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #endif
 #include "d3d12/dxcapi.h"
 #include <dwmapi.h> // for DwmGetCompositionTimingInfo
+#include <inttypes.h> // for PRIx64
+#include <strsafe.h> // for StringCchPrintfA
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
 #if defined(RHI_ENABLE_NVAPI)
@@ -543,7 +545,7 @@ namespace RHI
 	struct RHIPrivate
 	{
 		bool initialized;
-
+		bool dredRequested;
 		ID3D12Debug* debug; // can be NULL
 		ID3D12InfoQueue* infoQueue; // can be NULL
 #if defined(D3D_DEBUG)
@@ -736,11 +738,20 @@ namespace RHI
 		return systemErrorStr;
 	}
 
+	static void DRED_CreateReport();
 	static bool Check(HRESULT hr, const char* function)
 	{
 		if(SUCCEEDED(hr))
 		{
 			return true;
+		}
+
+		if(hr == DXGI_ERROR_DEVICE_REMOVED ||
+			hr == DXGI_ERROR_DEVICE_RESET ||
+			hr == DXGI_ERROR_DEVICE_HUNG ||
+			hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR)
+		{
+			DRED_CreateReport();
 		}
 
 		// fatal error mode always on for now
@@ -751,6 +762,286 @@ namespace RHI
 		}
 		ri.Error(ERR_FATAL, "'%s' failed with code 0x%08X (%s)\n", function, (unsigned int)hr, errorMessage);
 		return false;
+	}
+
+	static const char* DRED_GetAutoBreadcrumbOpString(D3D12_AUTO_BREADCRUMB_OP op)
+	{
+		switch(op)
+		{
+			case D3D12_AUTO_BREADCRUMB_OP_SETMARKER: return "SetMarker";
+			case D3D12_AUTO_BREADCRUMB_OP_BEGINEVENT: return "BeginEvent";
+			case D3D12_AUTO_BREADCRUMB_OP_ENDEVENT: return "EndEvent";
+			case D3D12_AUTO_BREADCRUMB_OP_DRAWINSTANCED: return "DrawInstanced";
+			case D3D12_AUTO_BREADCRUMB_OP_DRAWINDEXEDINSTANCED: return "DrawIndexedInstanced";
+			case D3D12_AUTO_BREADCRUMB_OP_EXECUTEINDIRECT: return "ExecuteIndirect";
+			case D3D12_AUTO_BREADCRUMB_OP_DISPATCH: return "Dispatch";
+			case D3D12_AUTO_BREADCRUMB_OP_COPYBUFFERREGION: return "CopyBufferRegion";
+			case D3D12_AUTO_BREADCRUMB_OP_COPYTEXTUREREGION: return "CopyTextureRegion";
+			case D3D12_AUTO_BREADCRUMB_OP_COPYRESOURCE: return "CopyResource";
+			case D3D12_AUTO_BREADCRUMB_OP_COPYTILES: return "CopyTiles";
+			case D3D12_AUTO_BREADCRUMB_OP_RESOLVESUBRESOURCE: return "ResolveSubresource";
+			case D3D12_AUTO_BREADCRUMB_OP_CLEARRENDERTARGETVIEW: return "ClearRenderTargerView";
+			case D3D12_AUTO_BREADCRUMB_OP_CLEARUNORDEREDACCESSVIEW: return "ClearUnorderedAccessView";
+			case D3D12_AUTO_BREADCRUMB_OP_CLEARDEPTHSTENCILVIEW: return "ClearDepthStencilView";
+			case D3D12_AUTO_BREADCRUMB_OP_RESOURCEBARRIER: return "ResourceBarrier";
+			case D3D12_AUTO_BREADCRUMB_OP_EXECUTEBUNDLE: return "ExecuteBundle";
+			case D3D12_AUTO_BREADCRUMB_OP_PRESENT: return "Present";
+			case D3D12_AUTO_BREADCRUMB_OP_RESOLVEQUERYDATA: return "ResolveQueryData";
+			case D3D12_AUTO_BREADCRUMB_OP_BEGINSUBMISSION: return "BeginSubmission";
+			case D3D12_AUTO_BREADCRUMB_OP_ENDSUBMISSION: return "EndSubmission";
+			case D3D12_AUTO_BREADCRUMB_OP_DECODEFRAME: return "DecodeFrame";
+			case D3D12_AUTO_BREADCRUMB_OP_PROCESSFRAMES: return "ProcessDrames";
+			case D3D12_AUTO_BREADCRUMB_OP_ATOMICCOPYBUFFERUINT: return "AtomicCopyBufferUint";
+			case D3D12_AUTO_BREADCRUMB_OP_ATOMICCOPYBUFFERUINT64: return "AtomicCopyBufferUint64";
+			case D3D12_AUTO_BREADCRUMB_OP_RESOLVESUBRESOURCEREGION: return "ResolveSubresourceRegion";
+			case D3D12_AUTO_BREADCRUMB_OP_WRITEBUFFERIMMEDIATE: return "WriteBufferImmediate";
+			case D3D12_AUTO_BREADCRUMB_OP_DECODEFRAME1: return "DecodeFrame1";
+			case D3D12_AUTO_BREADCRUMB_OP_SETPROTECTEDRESOURCESESSION: return "SetProtectedResourceSession";
+			case D3D12_AUTO_BREADCRUMB_OP_DECODEFRAME2: return "DecodeFrame2";
+			case D3D12_AUTO_BREADCRUMB_OP_PROCESSFRAMES1: return "ProcessFrames1";
+			case D3D12_AUTO_BREADCRUMB_OP_BUILDRAYTRACINGACCELERATIONSTRUCTURE: return "BuildRaytracingAccelerationStructure";
+			case D3D12_AUTO_BREADCRUMB_OP_EMITRAYTRACINGACCELERATIONSTRUCTUREPOSTBUILDINFO: return "EmitRaytracingAccelerationStructurePostbuildInfo";
+			case D3D12_AUTO_BREADCRUMB_OP_COPYRAYTRACINGACCELERATIONSTRUCTURE: return "CopyRaytracingAccelerationStructure";
+			case D3D12_AUTO_BREADCRUMB_OP_DISPATCHRAYS: return "DispatchRays";
+			case D3D12_AUTO_BREADCRUMB_OP_INITIALIZEMETACOMMAND: return "InitializeMetaCommand";
+			case D3D12_AUTO_BREADCRUMB_OP_EXECUTEMETACOMMAND: return "ExecuteMetacommand";
+			case D3D12_AUTO_BREADCRUMB_OP_ESTIMATEMOTION: return "EstimateMotion";
+			case D3D12_AUTO_BREADCRUMB_OP_RESOLVEMOTIONVECTORHEAP: return "ResolveMotionVectorHeap";
+			case D3D12_AUTO_BREADCRUMB_OP_SETPIPELINESTATE1: return "SetPipelineState1";
+			case D3D12_AUTO_BREADCRUMB_OP_INITIALIZEEXTENSIONCOMMAND: return "InitializeExtensionCommand";
+			case D3D12_AUTO_BREADCRUMB_OP_EXECUTEEXTENSIONCOMMAND: return "ExecuteExtensionCommand";
+			default: return "???";
+		}
+	}
+
+	static const char* DRED_GetAllocationTypeString(D3D12_DRED_ALLOCATION_TYPE type)
+	{
+		switch(type)
+		{
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_QUEUE: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_ALLOCATOR: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_PIPELINE_STATE: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_LIST: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_FENCE: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_DESCRIPTOR_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_QUERY_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_SIGNATURE: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_PIPELINE_LIBRARY: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_DECODER: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_PROCESSOR: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_RESOURCE: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_PASS: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_CRYPTOSESSION: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_CRYPTOSESSIONPOLICY: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_PROTECTEDRESOURCESESSION: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_DECODER_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_POOL: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_COMMAND_RECORDER: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_STATE_OBJECT: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_METACOMMAND: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_SCHEDULINGGROUP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_MOTION_ESTIMATOR: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_MOTION_VECTOR_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_EXTENSION_COMMAND: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_ENCODER: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_VIDEO_ENCODER_HEAP: return "";
+			case D3D12_DRED_ALLOCATION_TYPE_INVALID: return "";
+			default: return "???";
+		}
+	}
+
+	static const char* DRED_GetDeviceStateString(D3D12_DRED_DEVICE_STATE state)
+	{
+		switch(state)
+		{
+			case D3D12_DRED_DEVICE_STATE_UNKNOWN: return "unknown";
+			case D3D12_DRED_DEVICE_STATE_HUNG: return "hung";
+			case D3D12_DRED_DEVICE_STATE_FAULT: return "state fault";
+			case D3D12_DRED_DEVICE_STATE_PAGEFAULT: return "page fault";
+			default: return va("%d (enum value)", (int)state);
+		}
+	}
+
+	static bool CreateDirectoryIfNeeded(const char* path)
+	{
+		const BOOL success = CreateDirectoryA(path, NULL);
+		if(success)
+		{
+			return true;
+		}
+
+		return GetLastError() == ERROR_ALREADY_EXISTS;
+	}
+
+	static void DRED_CreateReport()
+	{
+		static int recursion = 0;
+
+		if(!rhi.dredRequested)
+		{
+			return;
+		}
+
+		if(recursion > 0)
+		{
+			ri.Printf(PRINT_ERROR, "DRED: Recursive call detected\n");
+			return;
+		}
+		recursion++;
+
+		// First try to create "%temp%/cnq3_crash", then ".cnq3_crash".
+		// If both fail, just use the current directory.
+		char* const tempPath = getenv("TEMP");
+		const char* reportPath = va("%s\\cnq3_crash", tempPath);
+		if(tempPath == NULL || !CreateDirectoryIfNeeded(reportPath))
+		{
+			reportPath = ".cnq3_crash";
+			if(!CreateDirectoryIfNeeded(reportPath))
+			{
+				reportPath = ".";
+			}
+		}
+
+		SYSTEMTIME time;
+		GetSystemTime(&time);
+		char filePath[MAX_PATH];
+		StringCchPrintfA(
+			filePath, sizeof(filePath), "%s\\cnq3_gpu_crash_%04d.%02d.%02d_%02d.%02d.%02d.txt",
+			reportPath, time.wYear, time.wMonth, time.wDay,
+			time.wHour, time.wMinute, time.wSecond);
+		
+		FILE* const file = fopen(filePath, "w");
+		if(file == NULL)
+		{
+			ri.Printf(PRINT_ERROR, "DRED: Failed to open %s\n", filePath);
+			return;
+		}
+
+		ID3D12DeviceRemovedExtendedData2* dred = NULL;
+		D3D(rhi.device->QueryInterface(IID_PPV_ARGS(&dred)));
+		if(dred == NULL)
+		{
+			ri.Printf(PRINT_ERROR, "DRED: Failed to query ID3D12DeviceRemovedExtendedData2\n");
+			return;
+		}
+
+		const D3D12_DRED_DEVICE_STATE state = dred->GetDeviceState();
+		if(rhiInfo.activeAdapter.name[0] != '\0')
+		{
+			fprintf(file, "GPU name: %s\n", rhiInfo.activeAdapter.name);
+		}
+		fprintf(file, "GPU state: %s\n\n", DRED_GetDeviceStateString(state));
+		fflush(file);
+
+		D3D12_DRED_PAGE_FAULT_OUTPUT2 pageFault = {};
+		HRESULT hr = dred->GetPageFaultAllocationOutput2(&pageFault);
+		if(SUCCEEDED(hr))
+		{
+			fprintf(file, "==== PAGE FAULT ====\n\n");
+
+			if(pageFault.PageFaultVA != NULL)
+			{
+				fprintf(file, "No page fault information available\n\n");
+			}
+			else
+			{
+				// @TODO: figure out what resources actually map to the page fault address
+
+				fprintf(file, "Address: 0x%016" PRIx64 "\n", (uint64_t)pageFault.PageFaultVA);
+				
+				const D3D12_DRED_ALLOCATION_NODE1* existing = pageFault.pHeadExistingAllocationNode;
+				while(existing)
+				{
+					fprintf(file, "Existing allocation: %s (%s)\n",
+						DRED_GetAllocationTypeString(existing->AllocationType),
+						existing->ObjectNameA);
+					existing = existing->pNext;
+				}
+
+				const D3D12_DRED_ALLOCATION_NODE1* freed = pageFault.pHeadRecentFreedAllocationNode;
+				while(freed)
+				{
+					fprintf(file, "Freed allocation: %s (%s)\n",
+						DRED_GetAllocationTypeString(freed->AllocationType),
+						freed->ObjectNameA);
+					freed = freed->pNext;
+				}
+
+				fprintf(file, "\n\n");
+			}
+		}
+		else
+		{
+			fprintf(file, "Failed to query D3D12_DRED_PAGE_FAULT_OUTPUT2: %s\n\n", GetSystemErrorString(hr));
+		}
+		fflush(file);
+
+		D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1 breadcrumbs = {};
+		hr = dred->GetAutoBreadcrumbsOutput1(&breadcrumbs);
+		if(SUCCEEDED(hr))
+		{
+			fprintf(file, "==== EXECUTION LOG ====\n");
+
+			const D3D12_AUTO_BREADCRUMB_NODE1* node = breadcrumbs.pHeadAutoBreadcrumbNode;
+			while(node != NULL)
+			{
+				const UINT32 count = node->BreadcrumbCount;
+				const UINT32 lastValue = *node->pLastBreadcrumbValue;
+				const bool hasCrashed = count != lastValue;
+				fprintf(file, "\nCrash: %s\n", hasCrashed ? "YES" : "NO");
+
+				const UINT32 realCount = count % 65536;
+				for(UINT32 b = 0; b < realCount; b++)
+				{
+					fprintf(file, "%5d. %s %s",
+						(int)b,
+						b < lastValue ? "OK" : "??",
+						DRED_GetAutoBreadcrumbOpString(node->pCommandHistory[b]));
+					for(UINT c = 0; c < node->BreadcrumbContextsCount; c++)
+					{
+						if(node->pBreadcrumbContexts[c].BreadcrumbIndex == b)
+						{
+							char contextStringUTF8[256];
+							if(WideCharToMultiByte(
+								CP_UTF8, 0, node->pBreadcrumbContexts[c].pContextString, -1,
+								contextStringUTF8, sizeof(contextStringUTF8), NULL, NULL) > 0)
+							{
+								fprintf(file, ": %s", contextStringUTF8);
+							}
+							else
+							{
+								fprintf(file, ": ???");
+							}
+							break;
+						}
+					}
+					fprintf(file, "\n");
+				}
+
+				node = node->pNext;
+			}
+		}
+		else
+		{
+			fprintf(file, "Failed to query D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1: %s\n\n", GetSystemErrorString(hr));
+		}
+		fflush(file);
+
+		fclose(file);
+		ri.Printf(PRINT_ERROR, "GPU crash information written to: %s\n", filePath);
+		ri.Printf(PRINT_ERROR, "GPU state: %s\n", DRED_GetDeviceStateString(state));
+
+		if(IsDebuggerPresent())
+		{
+			__debugbreak();
+		}
+
+		ShellExecuteA(NULL, "open", filePath, NULL, NULL, SHOW_OPENWINDOW);
+
+		COM_RELEASE(dred);
+
+		recursion--;
 	}
 
 	static const char* GetUTF8String(const WCHAR* wideStr, const char* defaultUTF8Str)
@@ -1632,6 +1923,7 @@ namespace RHI
 
 		if(presentError == PE_DEVICE_REMOVED)
 		{
+			DRED_CreateReport();
 			ri.Error(ERR_FATAL, "Direct3D device was removed! Reason: %s\n", GetDeviceRemovedReasonString(deviceRemovedReason));
 		}
 		else if(presentError == PE_DEVICE_RESET)
@@ -3394,6 +3686,28 @@ namespace RHI
 #else
 		D3D(CreateDXGIFactory1(IID_PPV_ARGS(&rhi.factory)));
 #endif
+
+		{
+#if defined(D3D_DEBUG)
+			const bool useDRED = true;
+#else
+			const bool useDRED = r_dred->integer != 0;
+#endif
+			ID3D12DeviceRemovedExtendedDataSettings1* dredSettings;
+			if(useDRED && SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings))))
+			{
+				dredSettings->SetBreadcrumbContextEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+				dredSettings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+				dredSettings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+				dredSettings->SetWatsonDumpEnablement(D3D12_DRED_ENABLEMENT_FORCED_OFF);
+				COM_RELEASE(dredSettings);
+				rhi.dredRequested = true;
+			}
+			else
+			{
+				rhi.dredRequested = false;
+			}
+		}
 
 		CreateAdapterList();
 		if(r_gpuIndex->integer > 0)

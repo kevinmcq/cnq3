@@ -119,6 +119,8 @@ cvar_t	*r_debugInput;
 cvar_t	*r_normalSmoothing;
 cvar_t	*r_normalAreaWeight;
 
+cvar_t	*r_dred;
+
 // these limits apply to the sum of all scenes in a frame:
 // the main view, all the 3D icons, and even the console etc
 #define DEFAULT_MAX_POLYS		8192
@@ -493,6 +495,10 @@ static const cvarTableItem_t r_cvars[] =
 	{
 		&r_normalAreaWeight, "r_normalAreaWeight", "1", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "weights normals by area",
 		"Normal area weighting", CVARCAT_GRAPHICS, "Weights vertex normals by area", ""
+	},
+	{
+		&r_dred, "r_dred", "0", CVAR_TEMP | CVAR_LATCH, CVART_BOOL, NULL, NULL, "enables Direct3D 12 DRED",
+		"Direct3D 12 DRED", CVARCAT_GRAPHICS, "Enables GPU crash diagnostics", "This lowers performance"
 	},
 
 	//
