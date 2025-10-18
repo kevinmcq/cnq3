@@ -29,6 +29,10 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "compshaders/crp/particles_simulate.h"
 
 
+// @TODO:
+#define ENABLE_PARTICLE_SYSTEM 0
+
+
  // @TODO:
 #if 0
 static const uint32_t EmitterParticleCount = 5;
@@ -86,6 +90,7 @@ struct GPSSimulateRC
 
 void ParticleSystem::Init()
 {
+#if ENABLE_PARTICLE_SYSTEM
 	Q_assert(EmitterParticleCount <= MAX_PARTICLES);
 
 	clearPipeline = CreateComputePipeline("GPS Clear", ShaderByteCode(g_particles_clear_cs));
@@ -137,10 +142,12 @@ void ParticleSystem::Init()
 
 	needsClearing = true;
 	liveBufferReadIndex = 0;
+#endif
 }
 
 void ParticleSystem::Draw()
 {
+#if ENABLE_PARTICLE_SYSTEM
 #if 1 // @TODO: shouldn't be necessary once cgame is adding the emitters
 	if(tr.world == NULL)
 	{
@@ -252,4 +259,5 @@ void ParticleSystem::Draw()
 
 		liveBufferReadIndex ^= 1;
 	}
+#endif
 }
