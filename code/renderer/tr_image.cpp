@@ -224,7 +224,9 @@ static void Upload32( image_t* image, unsigned int* data )
 	if ( r_roundImagesDown->integer && scaled_height > image->height )
 		scaled_height >>= 1;
 
-	if ( scaled_width != image->width || scaled_height != image->height ) {
+	// resampling to power of two sizes is never necessary when no mips must be generated
+	if ( !(image->flags & IMG_NOMIPMAP) &&
+		(scaled_width != image->width || scaled_height != image->height) ) {
 		byte* resampled;
 		R_ResampleImage( &resampled, scaled_width, scaled_height, (const byte*)data, image->width, image->height, image->wrapClampMode );
 		data = (unsigned int*)resampled;

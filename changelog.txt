@@ -163,6 +163,8 @@ chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCov
   replaced r_textureMode with r_lego <0|1> (default: 0) to enable nearest-neighbor texture filtering
   replaced r_shownormals with crp_debugNormals <0|1> (default: 0) to draw vertex normals
 
+chg: textures created with a single mip level are no longer resampled to fit power of two dimensions
+
 
 30 Oct 23 - 1.53
 
