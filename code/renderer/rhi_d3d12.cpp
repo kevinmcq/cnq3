@@ -2514,7 +2514,7 @@ namespace RHI
 		}
 	}
 
-	static void GetMonitorRefreshRate()
+	static void UpdateMonitorRefreshRateInfo()
 	{
 		DWM_TIMING_INFO info = {};
 		info.cbSize = sizeof(info);
@@ -2526,14 +2526,17 @@ namespace RHI
 		{
 			rhie.monitorFrameDurationMS = 0.0f;
 		}
+	}
 
+	static void UpdateTargetFrameRateInfo()
+	{
 		if(r_vsync->integer == 0)
 		{
 			const float maxFPS = ri.Cvar_Get("com_maxfps", "125", CVAR_ARCHIVE)->value;
 			rhie.targetFrameDurationMS = 1000.0f / maxFPS;
-			
+
 		}
-		else if(rhie.monitorFrameDurationMS  > 0.0f)
+		else if(rhie.monitorFrameDurationMS > 0.0f)
 		{
 			rhie.targetFrameDurationMS = rhie.monitorFrameDurationMS;
 		}
@@ -3611,7 +3614,8 @@ namespace RHI
 				rhi.readback.ResizeIfNeeded();
 			}
 
-			GetMonitorRefreshRate();
+			UpdateMonitorRefreshRateInfo();
+			UpdateTargetFrameRateInfo();
 
 			rhi.tempStringAllocator.Clear();
 
@@ -3963,7 +3967,8 @@ namespace RHI
 			GrabSwapChainTextures();
 		}
 
-		GetMonitorRefreshRate();
+		UpdateMonitorRefreshRateInfo();
+		UpdateTargetFrameRateInfo();
 
 		for(UINT f = 0; f < FrameCount; ++f)
 		{
@@ -4285,6 +4290,7 @@ namespace RHI
 
 		rhi.beforeRenderingUS = Sys_Microseconds();
 
+		UpdateTargetFrameRateInfo();
 		WaitForSwapChain();
 
 		{
