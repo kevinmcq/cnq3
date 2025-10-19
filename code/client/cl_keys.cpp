@@ -201,6 +201,9 @@ static const keyname_t keynames[] =
 };
 
 
+static int Key_StringToKeynum( const char* str );
+
+
 /*
 =============================================================================
 
@@ -456,6 +459,23 @@ static void Field_KeyDownEvent( field_t *edit, int key )
 }
 
 
+// returns the first argument without the leading (back)slash
+static const char* Cmd_FirstArg()
+{
+	if ( Cmd_Argc() < 1 )
+		return NULL;
+
+	const char* name = Cmd_Argv( 0 );
+	if ( name[0] == '\\' || name[0] == '/' )
+		name++;
+
+	if ( name[0] == '\0' )
+		return NULL;
+
+	return name;
+}
+
+
 /*
 =============================================================================
 
@@ -587,15 +607,33 @@ static void Console_Key( int key )
 		return;
 	}
 
-	// ctrl-i = insert CVar's current value
+	// ctrl-i = insert CVar's current value or key binding's current value
 	if ( keys[K_CTRL].down && tolower(key) == 'i' ) {
-		Field_InsertValue( &g_consoleField, qfalse );
+		const char* const name = Cmd_FirstArg();
+		if ( name != NULL ) {
+			const cvar_t* const cvar = Cvar_FindVar( name );
+			if ( cvar != NULL ) {
+				Field_InsertCVarValue( &g_consoleField, cvar, qfalse );
+			} else if ( Cmd_Argc() >= 2 && !Q_stricmp(name, "bind") ) {
+				const char* const keyName = Cmd_Argv(1);
+				const int keyIndex = Key_StringToKeynum( keyName );
+				if ( keyIndex >= 0 ) {
+					Field_InsertBindCommand( &g_consoleField, keyName, Key_GetBinding( keyIndex ) );
+				}
+			}
+		}
 		return;
 	}
 
 	// ctrl-d = insert CVar's default value
 	if ( keys[K_CTRL].down && tolower(key) == 'd' ) {
-		Field_InsertValue( &g_consoleField, qtrue );
+		const char* const name = Cmd_FirstArg();
+		if ( name != NULL ) {
+			const cvar_t* const cvar = Cvar_FindVar( name );
+			if ( cvar != NULL ) {
+				Field_InsertCVarValue( &g_consoleField, cvar, qtrue );
+			}
+		}
 		return;
 	}
 

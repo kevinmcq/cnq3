@@ -4,6 +4,9 @@ See the end of this file for known issues.
 
 DD Mmm YY - 1.54
 
+add: the Ctrl-I console shortcut will also insert the current key binding
+  e.g. "bind MOUSE1" -> Ctrl-I -> "\bind MOUSE1 +attack"
+
 add: in_qwerty <0|1> (default: 1) forces the QWERTY layout for key bindings
   0 - uses your active regional layout (such as AZERTY, QWERTZ, etc.)
   1 - uses the QWERTY layout

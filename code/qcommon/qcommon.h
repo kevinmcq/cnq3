@@ -822,7 +822,8 @@ typedef struct {
 
 void Field_Clear( field_t *edit );
 void Field_AutoComplete( field_t *edit, qbool insertBackslash ); // should only be called by Console_Key
-void Field_InsertValue( field_t *edit, qbool defaultValue );
+void Field_InsertCVarValue( field_t *edit, const cvar_t* cvar, qbool defaultValue );
+void Field_InsertBindCommand( field_t *edit, const char* key, const char* command );
 
 typedef void (*fieldCallback_t)( const char* );
 typedef void (*fieldCompletionHandler_t)( fieldCallback_t );

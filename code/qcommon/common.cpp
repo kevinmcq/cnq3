@@ -3183,28 +3183,24 @@ void Field_AutoCompleteKeyName( fieldCallback_t callback )
 #endif
 
 
-void Field_InsertValue( field_t *edit, qbool defaultValue )
+void Field_InsertCVarValue( field_t *edit, const cvar_t* cvar, qbool defaultValue )
 {
-	if ( Cmd_Argc() < 1 )
-		return;
-
-	const char* name = Cmd_Argv( 0 );
-	if ( name[0] == '\\' || name[0] == '/' )
-		name++;
-
-	if ( name[0] == '\0' )
-		return;
-
-	const cvar_t* const cvar = Cvar_FindVar( name );
-	if ( !cvar )
-		return;
-
 	const char* const valueString = defaultValue ? cvar->resetString : cvar->string;
 	const qbool quotesNeeded = valueString[0] == '\0' || strchr( valueString, ' ' ) != NULL;
-	const char* const quotes = quotesNeeded ? "\"" : "";
-	Com_sprintf( edit->buffer, sizeof( edit->buffer ), "\\%s %s", cvar->name, quotes );
+	const char* const quote = quotesNeeded ? "\"" : "";
+	Com_sprintf( edit->buffer, sizeof( edit->buffer ), "\\%s %s", cvar->name, quote );
 	edit->cursor = strlen( edit->buffer );
-	Q_strcat( edit->buffer, sizeof( edit->buffer ), va( "%s%s", valueString, quotes ) );
+	Q_strcat( edit->buffer, sizeof( edit->buffer ), va( "%s%s", valueString, quote ) );
+}
+
+
+void Field_InsertBindCommand( field_t *edit, const char* key, const char* command )
+{
+	const qbool quotesNeeded = command[0] == '\0' || strchr( command , ' ') != NULL;
+	const char* const quote = quotesNeeded ? "\"" : "";
+	Com_sprintf( edit->buffer, sizeof( edit->buffer ), "\\bind %s %s", key, quote );
+	edit->cursor = strlen( edit->buffer );
+	Q_strcat( edit->buffer, sizeof( edit->buffer ), va("%s%s", command, quote) );
 }
 
 
