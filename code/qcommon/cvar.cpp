@@ -55,6 +55,12 @@ static depCvar_t cvar_depVars[] = {
 };
 
 
+// "-Wnan-infinity-disabled" is irrelevant when used with values parsed from strings
+#if defined(__clang__)
+#pragma clang diagnostic ignored "-Wnan-infinity-disabled"
+#endif
+
+
 static long Cvar_Hash( const char* s )
 {
 	long hash = 0;
