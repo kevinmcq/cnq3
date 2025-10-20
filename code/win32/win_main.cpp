@@ -138,8 +138,8 @@ const char* Sys_Cwd()
 {
 	static char cwd[MAX_OSPATH];
 
-	_getcwd( cwd, sizeof( cwd ) - 1 );
-	cwd[MAX_OSPATH-1] = 0;
+	if( _getcwd( cwd, sizeof( cwd ) - 1 ) == NULL )
+		return "";
 
 	return cwd;
 }
@@ -1085,8 +1085,8 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	NET_Init();
 
 	char cwd[MAX_OSPATH];
-	_getcwd( cwd, sizeof(cwd) );
-	Com_Printf( "Working directory: %s\n", cwd );
+	if ( _getcwd( cwd, sizeof( cwd ) - 1 ) != NULL )
+		Com_Printf( "Working directory: %s\n", cwd );
 
 	// hide the early console since we've reached the point where we
 	// have a working graphics subsystem
