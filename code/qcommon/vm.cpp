@@ -434,7 +434,6 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc ) {
 		VM_Free( vm );
 		FS_FreeFile( header );
 		Com_Error( ERR_FATAL, "%s", errorMsg );
-		return NULL;
 	}
 
 	dataLength = header->dataLength + header->litLength + header->bssLength;
@@ -877,7 +876,6 @@ vm_t *VM_Restart( vm_t *vm ) {
 
 	if( ( header = VM_LoadQVM( vm, qfalse ) ) == NULL ) {
 		Com_Error( ERR_DROP, "VM_Restart failed" );
-		return NULL;
 	}
 
 	// free the original file
@@ -917,7 +915,6 @@ vm_t *VM_Create( vmIndex_t index, syscall_t systemCalls, vmInterpret_t interpret
 	if ( vm->name ) {
 		if ( vm->index != index ) {
 			Com_Error( ERR_FATAL, "VM_Create: bad allocated vm index %i", vm->index );
-			return NULL;
 		}
 		return vm;
 	}

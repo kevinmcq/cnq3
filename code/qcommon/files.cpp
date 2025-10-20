@@ -1288,7 +1288,6 @@ int FS_Seek( fileHandle_t f, long offset, int origin )
 {
 	if ( !fs_searchpaths ) {
 		Com_Error( ERR_FATAL, "Filesystem call made without initialization\n" );
-		return -1;
 	}
 
 	if (fsh[f].zipFile == qtrue) {
@@ -1300,7 +1299,6 @@ int FS_Seek( fileHandle_t f, long offset, int origin )
 		if( offset < 0 || origin == FS_SEEK_END ) {
 			Com_Error( ERR_FATAL, "Negative offsets and FS_SEEK_END not implemented "
 					"for FS_Seek on pk3 file contents\n" );
-			return -1;
 		}
 
 		switch( origin ) {
@@ -1320,7 +1318,6 @@ int FS_Seek( fileHandle_t f, long offset, int origin )
 
 			default:
 				Com_Error( ERR_FATAL, "Bad origin in FS_Seek\n" );
-				return -1;
 				break;
 		}
 	}
@@ -3233,10 +3230,8 @@ Handle based file calls for virtual machines
 */
 
 int FS_FOpenFileByMode( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
-	int		r;
-	qbool	sync;
-
-	sync = qfalse;
+	int r = 0;
+	qbool sync = qfalse;
 
 	switch( mode ) {
 	case FS_READ:
@@ -3260,7 +3255,6 @@ int FS_FOpenFileByMode( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
 		break;
 	default:
 		Com_Error( ERR_FATAL, "FS_FOpenFileByMode: bad mode" );
-		return -1;
 	}
 
 	if (!f) {

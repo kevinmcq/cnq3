@@ -513,6 +513,7 @@ void CM_LoadMap( const char* name, qbool clientload, unsigned* checksum )
 //=======================================================================
 
 
+UNREACHABLE_BEGIN
 const cmodel_t* CM_ClipHandleToModel( clipHandle_t handle )
 {
 	if ( handle < 0 )
@@ -526,11 +527,12 @@ const cmodel_t* CM_ClipHandleToModel( clipHandle_t handle )
 
 	if ( handle < MAX_SUBMODELS )
 		Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i < %i < %i", cm.numSubModels, handle, MAX_SUBMODELS );
-
-	Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i", handle + MAX_SUBMODELS );
+	else
+		Com_Error( ERR_DROP, "CM_ClipHandleToModel: bad handle %i", handle + MAX_SUBMODELS );
 
 	return NULL;
 }
+UNREACHABLE_END
 
 
 clipHandle_t CM_InlineModel( int index )

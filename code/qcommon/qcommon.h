@@ -1364,4 +1364,31 @@ static T AlignDown( T value, T alignment )
 }
 
 
+// Clang must be checked for first: it can define __GNUC__ and _MSC_VER
+// wrapping return statements in a single macro is not enough:
+// the end of the functions must be included for at least MSVC
+#if defined(__clang__)
+	#define UNREACHABLE_BEGIN \
+		_Pragma("clang diagnostic push") \
+		_Pragma("clang diagnostic ignored \"-Wunreachable-code\"")
+	#define UNREACHABLE_END \
+		_Pragma("clang diagnostic pop")
+#elif defined(__GNUC__)
+	#define UNREACHABLE_BEGIN \
+		_Pragma("gcc diagnostic push") \
+		_Pragma("gcc diagnostic ignored \"-Wunreachable-code\"")
+	#define UNREACHABLE_END \
+		_Pragma("gcc diagnostic pop")
+#elif defined(_MSC_VER)
+	#define UNREACHABLE_BEGIN \
+		__pragma(warning(push)) \
+		__pragma(warning(disable:4702))
+	#define UNREACHABLE_END \
+		__pragma(warning(pop))
+#else
+	#define UNREACHABLE_BEGIN
+	#define UNREACHABLE_END
+#endif
+
+
 #endif // _QCOMMON_H_

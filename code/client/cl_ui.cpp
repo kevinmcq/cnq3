@@ -789,6 +789,7 @@ static qbool CL_UI_GetValue( char* value, int valueSize, const char* key )
 
 // the ui module is making a system call
 
+UNREACHABLE_BEGIN
 static intptr_t CL_UISystemCalls( intptr_t* args )
 {
 	switch( args[0] ) {
@@ -1162,11 +1163,12 @@ static intptr_t CL_UISystemCalls( intptr_t* args )
 		return 0;
 
 	default:
-		Com_Error( ERR_DROP, "Bad UI system trap: %i", args[0] );
+		Com_Error( ERR_DROP, "Bad UI system trap: %p", (void*)args[0] );
 	}
 
 	return 0;
 }
+UNREACHABLE_END
 
 
 void CL_ShutdownUI()

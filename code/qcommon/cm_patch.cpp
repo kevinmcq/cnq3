@@ -600,6 +600,7 @@ static int CM_GridPlane( int gridPlanes[MAX_GRID_SIZE][MAX_GRID_SIZE][2], int i,
 CM_EdgePlaneNum
 ==================
 */
+UNREACHABLE_BEGIN
 static int CM_EdgePlaneNum( cGrid_t *grid, int gridPlanes[MAX_GRID_SIZE][MAX_GRID_SIZE][2], int i, int j, int k ) {
 	float	*p1, *p2;
 	vec3_t		up;
@@ -653,6 +654,7 @@ static int CM_EdgePlaneNum( cGrid_t *grid, int gridPlanes[MAX_GRID_SIZE][MAX_GRI
 	Com_Error( ERR_DROP, "CM_EdgePlaneNum: bad k" );
 	return -1;
 }
+UNREACHABLE_END
 
 /*
 ===================

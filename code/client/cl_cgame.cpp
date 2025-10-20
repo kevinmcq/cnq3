@@ -231,12 +231,10 @@ static qbool CL_GetServerCommand( int serverCommandNumber )
 		if ( clc.demoplaying )
 			return qfalse;
 		Com_Error( ERR_DROP, "CL_GetServerCommand: a reliable command was cycled out" );
-		return qfalse;
 	}
 
 	if ( serverCommandNumber > clc.serverCommandSequence ) {
 		Com_Error( ERR_DROP, "CL_GetServerCommand: requested a command not received" );
-		return qfalse;
 	}
 
 	const int index = serverCommandNumber & (MAX_RELIABLE_COMMANDS - 1);
@@ -392,6 +390,7 @@ static qbool CL_CG_GetValue( char* value, int valueSize, const char* key )
 
 // the cgame module is making a system call
 
+UNREACHABLE_BEGIN
 static intptr_t CL_CgameSystemCalls( intptr_t *args )
 {
 	switch( args[0] ) {
@@ -738,10 +737,11 @@ static intptr_t CL_CgameSystemCalls( intptr_t *args )
 		return FS_GetFileList( VMA(1), VMA(2), VMA(3), args[4] );
 
 	default:
-		Com_Error( ERR_DROP, "Bad cgame system trap: %i", args[0] );
+		Com_Error( ERR_DROP, "Bad cgame system trap: %p", (void*)args[0] );
 	}
 	return 0;
 }
+UNREACHABLE_END
 
 
 static void CL_SetMaxFPS( int maxFPS )

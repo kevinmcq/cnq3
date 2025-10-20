@@ -264,6 +264,7 @@ static qbool SV_G_GetValue( char* value, int valueSize, const char* key )
 
 // the game module is making a system call
 
+UNREACHABLE_BEGIN
 static intptr_t SV_GameSystemCalls( intptr_t* args )
 {
 	switch( args[0] ) {
@@ -835,10 +836,11 @@ static intptr_t SV_GameSystemCalls( intptr_t* args )
 		return 0;
 
 	default:
-		Com_Error( ERR_DROP, "Bad game system trap: %i", args[0] );
+		Com_Error( ERR_DROP, "Bad game system trap: %p", (void*)args[0] );
 	}
 	return -1;
 }
+UNREACHABLE_END
 
 
 ///////////////////////////////////////////////////////////////

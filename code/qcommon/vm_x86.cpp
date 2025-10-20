@@ -276,6 +276,7 @@ static void EmitPtr( const void *ptr )
 }
 
 
+UNREACHABLE_BEGIN
 static int Hex( int c )
 {
 	if ( c >= '0' && c <= '9' ) {
@@ -293,6 +294,7 @@ static int Hex( int c )
 
 	return 0;
 }
+UNREACHABLE_END
 
 
 static void EmitString( const char *string )
@@ -2138,9 +2140,8 @@ __compile:
 			break;
 
 		default:
-			Com_Error( ERR_FATAL, "VM_CompileX86: bad opcode %02X", ci->op );
 			VM_FreeBuffers();
-			return qfalse;
+			Com_Error( ERR_FATAL, "VM_CompileX86: bad opcode %02X", ci->op );
 		}
 
 		pop1 = (opcode_t)ci->op;
@@ -2225,7 +2226,6 @@ __compile:
 		if ( !VirtualProtect( vm->codeBase.ptr, vm->allocSize, PAGE_EXECUTE_READ, &oldProtect ) ) {
 			VM_Destroy_Compiled( vm );
 			Com_Error( ERR_FATAL, "VM_CompileX86: VirtualProtect failed" );
-			return qfalse;
 		}
 	}
 #endif
@@ -2257,13 +2257,11 @@ static void *VM_Alloc_Compiled(vm_t *vm, int codeLength, int tableLength)
 	void* const ptr = VirtualAlloc(NULL, length, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 	if ( !ptr ) {
 		Com_Error( ERR_FATAL, "VM_CompileX86: VirtualAlloc failed" );
-		return NULL;
 	}
 #else
 	void* const ptr = malloc( length );
 	if ( !ptr ) {
 		Com_Error( ERR_FATAL, "VM_CompileX86: malloc failed" );
-		return NULL;
 	}
 #endif
 	vm->codeBase.ptr = (byte*)ptr;
