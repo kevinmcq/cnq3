@@ -416,13 +416,17 @@ int PC_StringizeTokens(token_t *tokens, token_t *token)
 	token->type = TT_STRING;
 	token->whitespace_p = NULL;
 	token->endwhitespace_p = NULL;
-	token->string[0] = '\0';
-	strcat(token->string, "\"");
+	token->string[0] = '\"';
+	int totalwritten = 1;
 	for (token_t *t = tokens; t; t = t->next)
 	{
-		strncat(token->string, t->string, MAX_TOKEN - strlen(token->string));
+		int tokenlength = strlen(t->string);
+		if (totalwritten + tokenlength + 2 > sizeof(t->string)) return qfalse;
+		memcpy(token->string + totalwritten, t->string, tokenlength);
+		totalwritten += tokenlength;
 	} //end for
-	strncat(token->string, "\"", MAX_TOKEN - strlen(token->string));
+	token->string[totalwritten + 0] = '\"';
+	token->string[totalwritten + 1] = '\0';
 	return qtrue;
 } //end of the function PC_StringizeTokens
 //============================================================================
@@ -927,7 +931,7 @@ int PC_Directive_include(source_t *source)
 				break;
 			} //end if
 			if (token.type == TT_PUNCTUATION && *token.string == '>') break;
-			strncat(path, token.string, MAX_PATH);
+			Q_strcat(path, sizeof(path), token.string);
 		} //end while
 		if (*token.string != '>')
 		{
