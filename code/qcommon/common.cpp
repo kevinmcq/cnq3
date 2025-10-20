@@ -3541,7 +3541,12 @@ printHelpResult_t Com_PrintHelp( const char* name, printf_t print, qbool printNo
 
 static const char* Com_GetCompilerInfo()
 {
-#if defined( _MSC_VER )
+	// Clang must be checked for first: it can define __GNUC__ and _MSC_VER
+#if defined( __clang__ )
+	return va( "Clang %d.%d.%d", __clang_major__, __clang_minor__, __clang_patchlevel__ );
+#elif defined( __GNUC__ )
+	return va( "GCC %d.%d.%d", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__ );
+#elif defined( _MSC_VER )
 	typedef struct {
 		int mscVer;
 		const char* title;
@@ -3613,11 +3618,6 @@ static const char* Com_GetCompilerInfo()
 	}
 
 	return info;
-// the Clang check needs to be above the GCC check because Clang also defines __GNUC__
-#elif defined( __clang__ )
-	return va( "Clang %d.%d.%d", __clang_major__, __clang_minor__, __clang_patchlevel__ );
-#elif defined( __GNUC__ )
-	return va( "GCC %d.%d.%d", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__ );
 #else
 	return "Unknown compiler";
 #endif
