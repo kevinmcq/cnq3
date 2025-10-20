@@ -1987,7 +1987,7 @@ static void Com_Rand_f( void )
 
 static void Com_Crash_f( void )
 {
-	*(int*)0 = 0x12345678;
+	*(volatile int*)0 = 0x12345678;
 }
 
 
