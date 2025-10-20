@@ -63,13 +63,14 @@ void WIN_EndTimePeriod()
 }
 
 
-#define MEM_THRESHOLD 96*1024*1024
-
 qbool Sys_LowPhysicalMemory()
 {
-	MEMORYSTATUS stat;
-	GlobalMemoryStatus( &stat );
-	return (stat.dwTotalPhys <= MEM_THRESHOLD);
+	MEMORYSTATUSEX stat;
+	stat.dwLength = sizeof( stat );
+	if ( GlobalMemoryStatusEx( &stat ) == 0 )
+		return qfalse; // optimistic when unsure...
+	
+	return stat.ullAvailPhys <= DWORDLONG( 96 << 20 );
 }
 
 
