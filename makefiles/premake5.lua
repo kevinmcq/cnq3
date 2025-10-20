@@ -237,8 +237,7 @@ local function ApplyProjectSettings(outputExe)
 		{
 			"-Wno-unused-parameter",
 			"-Wno-write-strings",
-			"-Wno-parentheses",
-			"-Wno-parentheses-equality"
+			"-Wno-parentheses"
 		}
 		linkoptions { "" }
 
@@ -249,6 +248,17 @@ local function ApplyProjectSettings(outputExe)
 	filter { "action:gmake", "configurations:release" }
 		buildoptions { "-g1" }
 		linkoptions { "" }
+
+	--[[ sadly, none of this generates valid makefile directives
+	-- toolset: clang, gcc, msc
+
+	filter { "toolset:clang" }
+		buildoptions { "-Wno-parentheses-equality" }
+
+	-- "-Wnan-infinity-disabled"" is irrelevant when used with values parsed from strings
+	filter { "toolset:clang", string.format("files:%s/qcommon/cvar.cpp", path_src) }
+		buildoptions { "-Wno-nan-infinity-disabled" }
+	--]]
 
 	filter { }
 
