@@ -69,7 +69,7 @@ qbool Sys_LowPhysicalMemory()
 	stat.dwLength = sizeof( stat );
 	if ( GlobalMemoryStatusEx( &stat ) == 0 )
 		return qfalse; // optimistic when unsure...
-	
+
 	return stat.ullAvailPhys <= DWORDLONG( 96 << 20 );
 }
 
@@ -651,7 +651,7 @@ static void S_Frame()
 	if ( g_wv.forceUnmute ) {
 		WIN_S_Mute( qfalse );
 		return;
-	}	
+	}
 
 	qbool mute = qfalse;
 	if ( s_autoMute->integer == AMM_UNFOCUSED ) {
@@ -699,7 +699,7 @@ static BOOL CALLBACK WIN_MonitorEnumCallback( HMONITOR hMonitor, HDC hdcMonitor,
 
 	if ( g_wv.monitorCount >= MAX_MONITOR_COUNT )
 		return FALSE;
-	
+
 	return TRUE;
 }
 
