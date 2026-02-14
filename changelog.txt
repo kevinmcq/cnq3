@@ -130,11 +130,6 @@ add: Cinematic Rendering Pipeline commands
   cin_freezeFrame freezes the rendered frame (minus ImGUI and tone map) and G-Buffer for inspection
   cin_freezeFrameMB freezes the rendered frame (minus ImGUI, tone map and motion blur)
 
-fix: allocating enough memory for 4K screenshots and video captures
-
-fix: the new demo player now drops zombie snapshots and snapshots from before a server time rewind
-  these problematic snapshots happen right before and after gamestate changes
-
 chg: dropped 32-bit support
 
 chg: dropped Linux/FreeBSD client
@@ -167,6 +162,13 @@ chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCov
   replaced r_shownormals with crp_debugNormals <0|1> (default: 0) to draw vertex normals
 
 chg: textures created with a single mip level are no longer resampled to fit power of two dimensions
+
+fix: the viewlog CVar is no longer cheat-protected
+
+fix: allocating enough memory for 4K screenshots and video captures
+
+fix: the new demo player now drops zombie snapshots and snapshots from before a server time rewind
+  these problematic snapshots happen right before and after gamestate changes
 
 
 30 Oct 23 - 1.53
