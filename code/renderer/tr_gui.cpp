@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -2912,14 +2912,8 @@ static void DrawCVarNoValue(cvar_t* cvar)
 	DrawCVarToolTip(cvar);
 }
 
-static void DrawCVar(const char* cvarName)
+static void DrawCVar(cvar_t* cvar)
 {
-	cvar_t* cvar = Cvar_FindVar(cvarName);
-	if(cvar == NULL)
-	{
-		return;
-	}
-
 	DrawCVarNoValue(cvar);
 	ImGui::TableSetColumnIndex(1);
 	DrawCVarValue(cvar);
@@ -3180,7 +3174,7 @@ static bool DrawCVarTable(bool* restartNeeded, const char* title, int categoryMa
 					}
 				}
 
-				DrawCVar(var->name);
+				DrawCVar(var);
 				if(var->latchedString != NULL)
 				{
 					*restartNeeded = true;
