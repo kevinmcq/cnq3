@@ -33,8 +33,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <io.h>
 #include <conio.h>
 #include <malloc.h>
-#include <VersionHelpers.h>
 #include "../renderdoc/renderdoc_app.h"
+
+
+#ifndef STATUS_SUCCESS
+#define STATUS_SUCCESS 0x00000000
+#endif
 
 
 WinVars_t g_wv;
@@ -558,17 +562,65 @@ static void Sys_Net_Restart_f( void )
 }
 
 
+static void ValidateWindowsVersion()
+{
+	typedef LONG NTSTATUS;
+	typedef NTSTATUS (WINAPI* RtlGetVersionFPtr)( PRTL_OSVERSIONINFOW );
+
+	Cvar_Get( "sys_windows", "unknown", CVAR_ROM );
+
+	RTL_OSVERSIONINFOW version;
+	const char* errorMessage = "unknown issue";
+
+	const HMODULE module = GetModuleHandleA( "ntdll.dll" );
+	if ( module == NULL ) {
+		errorMessage = "failed to open ntdll.dll";
+		goto failed_check;
+	}
+
+	const RtlGetVersionFPtr RtlGetVersion = (RtlGetVersionFPtr)GetProcAddress( module, "RtlGetVersion" );
+	if ( RtlGetVersion == NULL ) {
+		errorMessage = "failed to locate RtlGetVersion";
+		goto failed_check;
+	}
+
+	version = {};
+	version.dwOSVersionInfoSize = sizeof( version );
+	if ( RtlGetVersion(&version) != STATUS_SUCCESS ) {
+		errorMessage = "RtlGetVersion failed";
+		goto failed_check;
+	}
+
+	const char* const versionString = va( "%d.%d.%d",
+		(int)version.dwMajorVersion,
+		(int)version.dwMinorVersion,
+		(int)version.dwBuildNumber );
+	Com_Printf( "Windows version: %s\n", versionString );
+	Cvar_Get( "sys_windows", versionString, CVAR_ROM );
+
+	const qbool isSupported =
+		(version.dwMajorVersion == 10 && version.dwMinorVersion == 0 && version.dwBuildNumber >= 19045) ||
+		(version.dwMajorVersion == 10 && version.dwMinorVersion >= 1) ||
+		(version.dwMajorVersion >= 11);
+	if ( !isSupported )
+		Sys_Error( "%s requires Windows 10 22H2 (10.0.19045) or later", Q3_VERSION );
+	return;
+
+failed_check:
+	Com_Printf( "^1ERROR: Failed to check Windows version: %s\n", errorMessage );
+}
+
+
 // called after the common systems (cvars, files, etc) are initialized
 void Sys_Init()
 {
+	ValidateWindowsVersion();
+
 	// make sure the timer is high precision, otherwise NT gets 18ms resolution
 	WIN_BeginTimePeriod();
 
 	Cmd_AddCommand( "net_restart", Sys_Net_Restart_f );
 	Cmd_SetHelp( "net_restart", "restarts the network system" );
-
-	if ( !IsWindowsVistaOrGreater() )
-		Sys_Error( "%s requires Windows Vista or later", Q3_VERSION );
 
 	Cvar_Set( "arch", "winnt" );
 }

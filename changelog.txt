@@ -134,7 +134,7 @@ chg: dropped 32-bit support
 
 chg: dropped Linux/FreeBSD client
 
-chg: Windows support is limited to 10 and 11
+chg: the Windows builds require Windows 10 22H2 (10.0.19045) or later
 
 chg: reworked renderer with 2 new rendering pipelines
   - removed all the Direct3D 11 and OpenGL code, now using Direct3D 12
