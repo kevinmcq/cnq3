@@ -143,10 +143,13 @@ static qbool GLW_CreateWindow()
 			currentRect.bottom - currentRect.top != glInfo.winHeight ||
 			fullScreen != glInfo.winFullscreen)
 		{
-			SetWindowLongPtrA(g_wv.hWnd, GWL_STYLE, style);
-			SetWindowLongPtrA(g_wv.hWnd, GWL_EXSTYLE, exstyle);
-			MoveWindow(g_wv.hWnd, x, y, w, h, TRUE);
-			
+			// MSDN: "Certain window data is cached, so changes you make using SetWindowLongPtr
+			// will not take effect until you call the SetWindowPos function."
+			const qbool topmost = (exstyle & WS_EX_TOPMOST) != 0;
+			SetWindowLongPtrA(g_wv.hWnd, GWL_STYLE, (LONG_PTR)style);
+			SetWindowLongPtrA(g_wv.hWnd, GWL_EXSTYLE, (LONG_PTR)exstyle);
+			SetWindowPos(g_wv.hWnd, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, x, y, w, h, SWP_SHOWWINDOW);
+
 			ri.Printf(PRINT_DEVELOPER, "...window already present, window was adjusted\n");
 		} 
 		else 

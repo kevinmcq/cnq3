@@ -165,6 +165,9 @@ chg: textures created with a single mip level are no longer resampled to fit pow
 
 fix: the viewlog CVar is no longer cheat-protected
 
+fix: full-screen toggles wouldn't always apply the new topmost window setting correctly
+  this would prevent alt-tabbing to other programs from working
+
 fix: allocating enough memory for 4K screenshots and video captures
 
 fix: the new demo player now drops zombie snapshots and snapshots from before a server time rewind
