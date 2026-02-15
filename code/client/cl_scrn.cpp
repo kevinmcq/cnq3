@@ -289,7 +289,7 @@ static void SCR_DrawScreenField( stereoFrame_t stereoFrame )
 	}
 
 	// the menu draws next
-	if ( cls.keyCatchers & KEYCATCH_UI && uivm ) {
+	if ( uivm && (cls.keyCatchers & KEYCATCH_UI) != 0 ) {
 		VM_Call( uivm, UI_REFRESH, cls.realtime );
 	}
 
@@ -322,7 +322,7 @@ void SCR_UpdateScreen()
 
 	if ( cls.maxFPS > 0 && Sys_Milliseconds() < cls.nextFrameTimeMS )
 		return;
-	
+
 	// there are several cases where this IS called twice in one frame
 	// easiest example is: conn to a server, kill the server
 	if ( scr_updateActive ) {
