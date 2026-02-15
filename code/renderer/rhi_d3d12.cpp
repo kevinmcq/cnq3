@@ -1877,7 +1877,10 @@ namespace RHI
 			swapInterval = 0;
 			flags = rhi.isTearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0;
 		}
+		PROF_Moment("Present");
+		PROF_DurationBegin("D3D12::Present");
 		const HRESULT hr = rhi.swapChain->Present(swapInterval, flags);
+		PROF_DurationEnd();
 		rhi.frameLatencyWaitNeeded = true;
 
 #if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
@@ -4283,7 +4286,9 @@ namespace RHI
 #if RHI_DEBUG_FENCE
 			Sys_DebugPrintf("Wait: %d (BeginFrame)\n", (int)currentFenceValue);
 #endif
+			PROF_DurationBegin("Swap Chain Wait");
 			rhi.mainFence.WaitOnCPU(currentFenceValue);
+			PROF_DurationEnd();
 			rhi.frameIndex = (rhi.frameIndex + 1) % rhi.renderFrameCount;
 			rhi.mainFenceValues[rhi.frameIndex] = currentFenceValue + 1;
 			rhi.swapChainBufferIndex = rhi.swapChain->GetCurrentBackBufferIndex();
@@ -4391,8 +4396,10 @@ namespace RHI
 
 		if(backEnd.renderFrame)
 		{
+			PROF_DurationBegin("D3D12::ExecuteCommandLists");
 			ID3D12CommandList* commandListArray[] = { rhi.commandList };
 			rhi.mainCommandQueue->ExecuteCommandLists(ARRAY_LEN(commandListArray), commandListArray);
+			PROF_DurationEnd();
 
 			if(!rhi.vsync && com_nextTargetTimeUS > currentTimeUS)
 			{
@@ -4400,13 +4407,14 @@ namespace RHI
 				Sys_MicroSleep((int)remainingUS);
 			}
 
-			Present();
-
 			static int64_t prevTS = 0;
 			const int64_t currTS = Sys_Microseconds();
 			const int64_t us = currTS - prevTS;
 			prevTS = currTS;
 			rhie.presentToPresentUS = us;
+			PROF_SetFrameValue(PFV_PRESENT_TO_PRESENT, us);
+
+			Present();
 		}
 		else
 		{
@@ -6323,6 +6331,8 @@ namespace RHI
 
 void R_WaitBeforeInputSampling()
 {
+	PROF_DurationScope();
+
 	RHI::WaitForSwapChain();
 	RHI::rhi.beforeInputSamplingUS = Sys_Microseconds();
 }

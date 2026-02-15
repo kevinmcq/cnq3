@@ -1618,6 +1618,8 @@ void CL_Frame( int msec )
 		return;
 	}
 
+	PROF_DurationScope();
+
 	CL_CheckCRP();
 
 	if ( cls.cddialog ) {

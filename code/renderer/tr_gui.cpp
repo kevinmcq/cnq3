@@ -3271,6 +3271,7 @@ void R_DrawGUI()
 	DrawShaderEdit();
 	DrawFrontEndStats();
 	DrawSettings();
+	PROF_DrawGUI();
 }
 
 void R_ShutDownGUI()

@@ -143,7 +143,7 @@ const char* Sys_Cwd()
 {
 	static char cwd[MAX_OSPATH];
 
-	if( _getcwd( cwd, sizeof( cwd ) - 1 ) == NULL )
+	if ( _getcwd( cwd, sizeof( cwd ) - 1 ) == NULL )
 		return "";
 
 	return cwd;
@@ -494,6 +494,8 @@ void WIN_QueEvent( int time, sysEventType_t type, int value, int value2, int ptr
 
 sysEvent_t Sys_GetEvent()
 {
+	PROF_DurationScope();
+
 	// return if we have data
 	if ( eventHead > eventTail ) {
 		eventTail++;
@@ -501,6 +503,7 @@ sysEvent_t Sys_GetEvent()
 	}
 
 	// pump the message loop
+	PROF_DurationBegin( "Windows" );
 	MSG msg;
 	while (PeekMessage( &msg, NULL, 0, 0, PM_NOREMOVE )) {
 		if (!GetMessage( &msg, NULL, 0, 0 )) {
@@ -514,8 +517,10 @@ sysEvent_t Sys_GetEvent()
 		TranslateMessage( &msg );
 		DispatchMessage( &msg );
 	}
+	PROF_DurationEnd();
 
 	// check for console commands
+	PROF_DurationBegin( "Console" );
 	const char* s = WIN_ConsoleInput();
 	if ( s ) {
 		int len = strlen( s ) + 1;
@@ -523,8 +528,10 @@ sysEvent_t Sys_GetEvent()
 		Q_strncpyz( b, s, len-1 );
 		WIN_QueEvent( 0, SE_CONSOLE, 0, 0, len, b );
 	}
+	PROF_DurationEnd();
 
 	// check for network packets
+	PROF_DurationBegin( "Network" );
 	msg_t		netmsg;
 	netadr_t	adr;
 	static byte sys_packetReceived[MAX_MSGLEN]; // static or it'll blow half the stack
@@ -538,6 +545,7 @@ sysEvent_t Sys_GetEvent()
 		memcpy( buf+1, &netmsg.data[netmsg.readcount], netmsg.cursize - netmsg.readcount );
 		WIN_QueEvent( 0, SE_PACKET, 0, 0, len, buf );
 	}
+	PROF_DurationEnd();
 
 	// return if we have data
 	if ( eventHead > eventTail ) {
@@ -700,6 +708,8 @@ void Sys_MatchAlert( sysMatchAlertEvent_t event )
 
 static void S_Frame()
 {
+	PROF_DurationScope();
+
 	if ( g_wv.forceUnmute ) {
 		WIN_S_Mute( qfalse );
 		return;
@@ -767,7 +777,7 @@ void WIN_InitMonitorList()
 	const POINT zero = { 0, 0 };
 	const HMONITOR hMonitor = MonitorFromPoint( zero, MONITOR_DEFAULTTOPRIMARY );
 	for ( int i = 0; i < g_wv.monitorCount; i++ ) {
-		if ( hMonitor ==  g_wv.hMonitors[i] ) {
+		if ( hMonitor == g_wv.hMonitors[i] ) {
 			g_wv.primaryMonitor = i;
 			g_wv.monitor = i;
 			break;
@@ -1098,7 +1108,9 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 
 	WIN_InstallExceptionHandlers();
 
-	WIN_SetThreadName( L"main thread" );
+	WIN_SetThreadName( L"Main thread" );
+	PROF_Init();
+	SetThreadPriority( GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL ); // 8 -> 15
 
 	WIN_FixCurrentDirectory();
 
@@ -1126,6 +1138,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 
 	// get the initial time base
 	Sys_Milliseconds();
+	Sys_Microseconds();
 
 	char sys_cmdline[MAX_STRING_CHARS];
 	Q_strncpyz( sys_cmdline, lpCmdLine, sizeof( sys_cmdline ) );
@@ -1133,6 +1146,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	WIN_RegisterExceptionCommands();
 	WIN_RegisterMonitorCommands();
 	WIN_RegisterDemoShellCommands();
+	PROF_RegisterCommands();
 	WIN_SetCorePreference();
 
 	NET_Init();
@@ -1155,6 +1169,8 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	// main game loop
 	for (;;) {
 #ifndef DEDICATED
+		PROF_NewFrame();
+		PROF_DurationScopeNF( "Frame" );
 		// make sure mouse and joystick are only called once a frame
 		IN_Frame();
 		S_Frame();

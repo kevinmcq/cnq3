@@ -164,6 +164,8 @@ static void Cbuf_InsertText( const char* text )
 
 void Cbuf_Execute()
 {
+	PROF_DurationScope();
+
 	int		i;
 	char	*text;
 	char	line[MAX_CMD_LINE];

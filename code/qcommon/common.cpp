@@ -1831,12 +1831,12 @@ static void Com_RunAndTimeServerPacket( const netadr_t& from, msg_t* msg )
 
 int Com_EventLoop()
 {
+	PROF_DurationScope();
+
 	sysEvent_t	ev;
 	netadr_t	evFrom;
 	byte		bufData[MAX_MSGLEN];
 	msg_t		buf;
-
-	MSG_Init( &buf, bufData, sizeof( bufData ) );
 
 	while ( 1 ) {
 		NET_FlushPacketQueue();
@@ -1844,7 +1844,9 @@ int Com_EventLoop()
 
 		// if no more events are available
 		if ( ev.evType == SE_NONE ) {
+			PROF_DurationBegin( "Network Loopback" );
 			// manually send packet events for the loopback channel
+			MSG_Init( &buf, bufData, sizeof( bufData ) );
 #ifndef DEDICATED
 			while ( NET_GetLoopPacket( NS_CLIENT, &evFrom, &buf ) ) {
 				CL_PacketEvent( evFrom, &buf );
@@ -1856,10 +1858,10 @@ int Com_EventLoop()
 					Com_RunAndTimeServerPacket( evFrom, &buf );
 				}
 			}
+			PROF_DurationEnd();
 
 			return ev.evTime;
 		}
-
 
 		switch ( ev.evType ) {
 		default:
@@ -1886,7 +1888,10 @@ int Com_EventLoop()
 			Cbuf_AddText( "\n" );
 			break;
 		case SE_PACKET:
+			PROF_DurationBegin( "Packet Reception" );
 			evFrom = *(netadr_t *)ev.evPtr;
+			buf.data = bufData;
+			buf.maxsize = sizeof(bufData);
 			buf.cursize = ev.evPtrLength - sizeof( evFrom );
 
 			// we must copy the contents of the message out, because
@@ -1895,7 +1900,8 @@ int Com_EventLoop()
 			// enough to hold fragment reassembly
 			if ( (unsigned)buf.cursize > buf.maxsize ) {
 				Com_Printf("Com_EventLoop: oversize packet\n");
-				continue;
+				PROF_DurationEnd();
+				break;
 			}
 			Com_Memcpy( buf.data, (byte *)((netadr_t *)ev.evPtr + 1), buf.cursize );
 			if ( com_sv_running->integer ) {
@@ -1905,6 +1911,7 @@ int Com_EventLoop()
 				CL_PacketEvent( evFrom, &buf );
 #endif
 			}
+			PROF_DurationEnd();
 			break;
 		}
 
@@ -2452,6 +2459,8 @@ static void Com_FrameSleep( qbool demoPlayback )
 	if ( demoPlayback && com_timedemo->integer )
 		return;
 
+	PROF_DurationScope();
+
 	// decide how much sleep we need
 	qbool preciseCap = qfalse;
 	int64_t sleepUS = 0;
@@ -2514,6 +2523,8 @@ void Com_Frame( qbool demoPlayback )
 #endif
 		return;			// an ERR_DROP was thrown
 	}
+
+	PROF_DurationScope();
 
 	// bk001204 - init to zero.
 	//  also:  might be clobbered by `longjmp' or `vfork'

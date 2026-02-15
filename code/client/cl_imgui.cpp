@@ -72,6 +72,16 @@ void TableRow(int count, ...)
 	va_end(args);
 }
 
+void TableRow1f(const char* format, ...)
+{
+	char string[256];
+	va_list args;
+	va_start(args, format);
+	Q_vsnprintf(string, sizeof(string), format, args);
+	va_end(args);
+	TableRow(1, string);
+}
+
 void TableRow2(const char* item0, bool item1)
 {
 	TableRow(2, item0, item1 ? "YES" : "NO");

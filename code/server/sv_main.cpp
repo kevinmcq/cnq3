@@ -737,6 +737,8 @@ happen before SV_Frame is called
 ==================
 */
 void SV_Frame( int msec ) {
+	PROF_DurationScope();
+
 	int		frameMsec;
 
 	// the menu kills the server with this cvar

@@ -882,6 +882,12 @@ static qbool RE_IsDepthClampEnabled()
 }
 
 
+float RE_GetTargetFrameDurationMS()
+{
+	return rhie.targetFrameDurationMS;
+}
+
+
 void R_ComputeCursorPosition( int* x, int* y )
 { 
 	if ( r_fullscreen->integer != 1 || r_mode->integer != VIDEOMODE_UPSCALE ) {

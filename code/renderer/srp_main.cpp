@@ -411,14 +411,25 @@ void SRP::DrawGUI()
 	{
 		if(ImGui::Begin("Frame stats", &frameTimeActive, ImGuiWindowFlags_AlwaysAutoResize))
 		{
+			if(ImGui::Button("Reset"))
+			{
+				frameStats.frameCount = 0;
+			}
 			if(BeginTable("Frame stats", 2))
 			{
 				const FrameStats& fs = frameStats;
 				const stats_t& s = fs.p2pStats;
+				TableRow2("Missing frames", FrameStats::MaxFrames - fs.frameCount);
 				TableRow2("Skipped frames", fs.skippedFrames);
 				TableRow2("Frame time target", rhie.targetFrameDurationMS);
 				TableRow2("Frame time average", s.average);
 				TableRow2("Frame time std dev.", s.stdDev);
+				TableRow2("Frame time  1 rej", fs.temp[ 1]);
+				TableRow2("Frame time  2 rej", fs.temp[ 2]);
+				TableRow2("Frame time  4 rej", fs.temp[ 4]);
+				TableRow2("Frame time  8 rej", fs.temp[ 8]);
+				TableRow2("Frame time 16 rej", fs.temp[16]);
+				TableRow2("Frame time 32 rej", fs.temp[32]);
 				TableRow2("Input to render", (float)rhie.inputToRenderUS / 1000.0f);
 				TableRow2("Input to present", (float)rhie.inputToPresentUS / 1000.0f);
 
@@ -435,7 +446,6 @@ void SRP::DrawGUI()
 	{
 		const int windowFlags =
 			ImGuiWindowFlags_NoDecoration |
-			ImGuiWindowFlags_NoBackground |
 			ImGuiWindowFlags_NoMove;
 		ImGui::SetNextWindowSize(ImVec2(glConfig.vidWidth, glConfig.vidHeight / 2), ImGuiCond_Always);
 		ImGui::SetNextWindowPos(ImVec2(0, glConfig.vidHeight / 2), ImGuiCond_Always);
@@ -455,7 +465,7 @@ void SRP::DrawGUI()
 				ImPlot::SetupAxisLimits(ImAxis_X1, 0, FrameStats::MaxFrames, ImGuiCond_Always);
 				if(!autoFit)
 				{
-					ImPlot::SetupAxisLimits(ImAxis_Y1, max(target - 2.0, 0.0), target + 2.0, ImGuiCond_Always);
+					ImPlot::SetupAxisLimits(ImAxis_Y1, max(target - 0.5, 0.0), target + 0.5, ImGuiCond_Always);
 				}
 
 				ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
@@ -515,6 +525,7 @@ void SRP::EndFrame()
 
 	if(rhie.presentToPresentUS > 0)
 	{
+		PROF_DurationScopeN("FrameStats::EndFrame");
 		frameStats.p2pMS[frameStats.frameIndex] = (float)rhie.presentToPresentUS / 1000.0f;
 		frameStats.EndFrame();
 	}

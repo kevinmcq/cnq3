@@ -347,6 +347,9 @@
     <ClCompile Include="..\..\code\client\cl_parse.cpp">
       <Filter>client</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\code\client\cl_profiler.cpp">
+      <Filter>client</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\code\client\cl_scrn.cpp">
       <Filter>client</Filter>
     </ClCompile>

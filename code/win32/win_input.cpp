@@ -475,6 +475,8 @@ static qbool IN_ShouldBeActive()
 
 void IN_Frame()
 {
+	PROF_DurationScope();
+
 	// lazily initialize if needed
 	if ( !com_dedicated->integer && !g_wv.inputInitialized )
 		Sys_InitInput();

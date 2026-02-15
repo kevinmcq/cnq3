@@ -180,6 +180,7 @@ qhandle_t RE_NK_CreateFontAtlas( vmIndex_t, byte * outBuf, int outSize, const by
 void RE_UploadNuklear( void* vertexes, int numVertexBytes, void* indexes, int numIndexBytes );
 void RE_DrawNuklear( int firstIndex, int numIndexes, qhandle_t shader, const int* scissorRect );
 void RE_DrawMainMenuBarInfo();
+float RE_GetTargetFrameDurationMS();
 
 //
 // these are the functions imported by the refresh module

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -601,6 +601,8 @@ uint32_t GRP::CreatePSO(CachedPSO& cache, const char* name)
 
 void GRP::ExecuteRenderCommands(const byte* data, bool /*readbackRequested*/)
 {
+	PROF_DurationScope();
+
 	for(;;)
 	{
 		const int commandId = ((const renderCommandBase_t*)data)->commandId;
@@ -628,29 +630,45 @@ void GRP::ExecuteRenderCommands(const byte* data, bool /*readbackRequested*/)
 				ui.CmdDrawTriangle(*(const uiDrawTriangleCommand_t*)data);
 				break;
 			case RC_DRAW_SCENE_VIEW:
+				PROF_DurationBegin("DrawSceneView");
 				world.DrawSceneView(*(const drawSceneViewCommand_t*)data);
 				im3d.Draw(*(const drawSceneViewCommand_t*)data, renderTarget, world.depthTexture);
+				PROF_DurationEnd();
 				break;
 			case RC_BEGIN_FRAME:
+				PROF_DurationBegin("BeginFrame");
 				BeginFrame();
+				PROF_DurationEnd();
 				break;
 			case RC_SWAP_BUFFERS:
+				PROF_DurationBegin("EndFrame");
 				EndFrame();
+				PROF_DurationEnd();
 				break;
 			case RC_BEGIN_UI:
+				PROF_DurationBegin("BeginUI");
 				ui.Begin(renderTarget);
+				PROF_DurationEnd();
 				break;
 			case RC_END_UI:
+				PROF_DurationBegin("EndUI");
 				ui.End();
+				PROF_DurationEnd();
 				break;
 			case RC_BEGIN_3D:
+				PROF_DurationBegin("Begin3D");
 				world.Begin();
+				PROF_DurationEnd();
 				break;
 			case RC_END_3D:
+				PROF_DurationBegin("End3D");
 				world.End();
+				PROF_DurationEnd();
 				break;
 			case RC_END_SCENE:
+				PROF_DurationBegin("EndScene");
 				smaa.Draw(((const endSceneCommand_t*)data)->viewParms);
+				PROF_DurationEnd();
 				break;
 			case RC_BEGIN_NK:
 				nuklear.Begin(renderTarget);

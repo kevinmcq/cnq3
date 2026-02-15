@@ -238,6 +238,7 @@ copy "..\..\.bin\release\cnq3.pdb" "$(QUAKE3DIR)"</Command>
     <ClCompile Include="..\..\code\client\cl_main.cpp" />
     <ClCompile Include="..\..\code\client\cl_net_chan.cpp" />
     <ClCompile Include="..\..\code\client\cl_parse.cpp" />
+    <ClCompile Include="..\..\code\client\cl_profiler.cpp" />
     <ClCompile Include="..\..\code\client\cl_scrn.cpp" />
     <ClCompile Include="..\..\code\client\cl_ui.cpp" />
     <ClCompile Include="..\..\code\client\snd_codec.cpp" />

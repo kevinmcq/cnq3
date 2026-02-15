@@ -346,6 +346,7 @@ local function ApplyExeProjectSettings(exeName, server)
 		"client/cl_main.cpp",
 		"client/cl_net_chan.cpp",
 		"client/cl_parse.cpp",
+		"client/cl_profiler.cpp",
 		"client/cl_scrn.cpp",
 		"client/cl_ui.cpp",
 		"client/snd_codec.cpp",

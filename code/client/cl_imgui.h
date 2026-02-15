@@ -42,6 +42,7 @@ struct ShortcutOptions
 bool BeginTable(const char* name, int count);
 void TableHeader(int count, ...);
 void TableRow(int count, ...);
+void TableRow1f(const char* format, ...);
 void TableRow2(const char* item0, bool item1);
 void TableRow2(const char* item0, int item1);
 void TableRow2(const char* item0, float item1, const char* format = "%g");

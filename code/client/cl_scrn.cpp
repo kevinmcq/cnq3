@@ -234,6 +234,8 @@ void SCR_Init()
 
 static void SCR_DrawScreenField( stereoFrame_t stereoFrame )
 {
+	PROF_DurationScope();
+
 	// wide aspect ratio screens need to have the sides cleared
 	// unless they are displaying game renderings
 	if ( cls.state != CA_ACTIVE && cls.state != CA_CINEMATIC ) {
@@ -329,6 +331,8 @@ void SCR_UpdateScreen()
 		return;
 	}
 
+	PROF_DurationScope();
+
 	// Why set to 1 and 0 explicitly?
 	// Because the increment/decrement approach doesn't work.
 	// One of the calls below might invoke Com_Error, which will in turn
@@ -345,7 +349,7 @@ void SCR_UpdateScreen()
 	scr_frameBegun = qtrue;
 	SCR_DrawScreenField( STEREO_CENTER );
 
-	const qbool drawFrame = CL_VideoRecording() || !Sys_IsMinimized();
+	const qbool drawFrame = !!CL_VideoRecording() || !Sys_IsMinimized();
 	re.EndFrame( drawFrame );
 	scr_frameBegun = qfalse;
 

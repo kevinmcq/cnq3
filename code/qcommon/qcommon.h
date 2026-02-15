@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/cm_public.h"
 
 
+#define NOOP() do {} while(0)
+
+
 //
 // msg.c
 //
@@ -1136,6 +1139,85 @@ void SV_ShutdownGameProgs();
 //
 qbool UI_GameCommand();
 
+//
+// profiler
+//
+
+#if CNQ3_PROFILER
+
+enum profilerFrameValue_t {
+	PFV_CAP_SLEEP_DELAY,
+	PFV_CAP_TO_INPUT_DELAY,
+	PFV_CAP_TO_CL_DELAY,
+	PFV_PRESENT_TO_PRESENT,
+	PFV_CUSTOM,
+	PFV_COUNT
+};
+
+// main thread:
+void Prof_NewFrame();
+void Prof_Init();
+void Prof_RegisterCommands();
+void Prof_DrawGUI();
+void Prof_SetFrameValue( profilerFrameValue_t index, int value );
+
+// any thread:
+void Prof_InitThread( const char* name );
+void Prof_ShutDownThread();
+void Prof_BeginDuration( const char* name, int32_t index );
+void Prof_EndDuration();
+void Prof_Moment( const char* name, int64_t timeUS, int32_t index );
+
+struct profilerScope_t {
+	~profilerScope_t()
+	{
+		Prof_EndDuration();
+	}
+};
+
+#define PROF_TIMESTAMP_UNUSED (-1)
+#define PROF_INDEX_UNUSED     (INT32_MIN)
+#define PROF_INDEX_FRAME      (INT32_MIN + 1)
+
+#define PROF_NewFrame()                             Prof_NewFrame()
+#define PROF_Init()                                 Prof_Init()
+#define PROF_RegisterCommands()                     Prof_RegisterCommands()
+#define PROF_DrawGUI()                              Prof_DrawGUI()
+#define PROF_InitThread( Name )                     Prof_InitThread(Name)
+#define PROF_ShutDownThread()                       Prof_ShutDownThread()
+#define PROF_SetFrameValue( Id, Value )             Prof_SetFrameValue(Id, Value)
+#define PROF_DurationScope()                        Prof_BeginDuration(__FUNCTION__, PROF_INDEX_UNUSED); profilerScope_t CONCAT(profScope_, __LINE__)
+#define PROF_DurationScopeN( Name )                 Prof_BeginDuration(Name, PROF_INDEX_UNUSED); profilerScope_t CONCAT(profScope_, __LINE__)
+#define PROF_DurationScopeNI( Name, Index )         Prof_BeginDuration(Name, Index); profilerScope_t CONCAT(profScope_, __LINE__)
+#define PROF_DurationScopeNF( Name )                Prof_BeginDuration(Name, PROF_INDEX_FRAME); profilerScope_t CONCAT(profScope_, __LINE__)
+#define PROF_DurationBegin( Name )                  Prof_BeginDuration(Name, PROF_INDEX_UNUSED)
+#define PROF_DurationBeginI( Name, Index )          Prof_BeginDuration(Name, Index)
+#define PROF_DurationEnd()                          Prof_EndDuration()
+#define PROF_Moment( Name )                         Prof_Moment(Name, PROF_TIMESTAMP_UNUSED, PROF_INDEX_UNUSED)
+#define PROF_MomentT( Name, TimestampUS )           Prof_Moment(Name, TimestampUS, PROF_INDEX_UNUSED)
+#define PROF_MomentTI( Name, TimestampUS, Index )   Prof_Moment(Name, TimestampUS, Index)
+
+#else
+
+#define PROF_NewFrame()                             NOOP()
+#define PROF_Init()                                 NOOP()
+#define PROF_RegisterCommands()                     NOOP()
+#define PROF_DrawGUI()                              NOOP()
+#define PROF_InitThread( Name )                     NOOP()
+#define PROF_ShutDownThread()                       NOOP()
+#define PROF_SetFrameValue( Id, Value )             NOOP()
+#define PROF_DurationScope()                        NOOP()
+#define PROF_DurationScopeN( Name )                 NOOP()
+#define PROF_DurationScopeNI( Name, Index )         NOOP()
+#define PROF_DurationScopeNF( Name )                NOOP()
+#define PROF_DurationBegin( Name )                  NOOP()
+#define PROF_DurationBeginI( Name, Index )          NOOP()
+#define PROF_DurationEnd()                          NOOP()
+#define PROF_Moment( Name )                         NOOP()
+#define PROF_MomentT( Name, TimestampUS )           NOOP()
+#define PROF_MomentTI( Name, TimestampUS, Index )   NOOP()
+
+#endif
 
 /*
 ==============================================================

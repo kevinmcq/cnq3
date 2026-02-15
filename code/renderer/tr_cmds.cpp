@@ -362,6 +362,8 @@ void RE_EndFrame( qbool render )
 	if ( !tr.registered )
 		return;
 
+	PROF_DurationScope();
+
 	if ( !render && r_delayedScreenshotPending )
 		render = qtrue;
 

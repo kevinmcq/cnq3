@@ -234,6 +234,8 @@ qbool Sys_GetPacket( netadr_t* net_from, msg_t* net_message )
 	if (ip_socket == INVALID_SOCKET)
 		return qfalse;
 
+	PROF_DurationScope();
+
 #ifdef _DEBUG
 	++recvfromCount;
 #endif

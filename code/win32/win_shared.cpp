@@ -39,6 +39,8 @@ int Sys_Milliseconds()
 
 void Sys_Sleep( int ms )
 {
+	PROF_DurationScopeNI("Sys_Sleep", ms);
+
 	if (ms >= 1)
 		Sleep(ms);
 }
@@ -46,6 +48,8 @@ void Sys_Sleep( int ms )
 
 void Sys_MicroSleep( int us )
 {
+	PROF_DurationScopeNI("Sys_MicroSleep", us);
+
 	if (us <= 50)
 		return;
 

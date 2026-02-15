@@ -25,7 +25,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "../imgui/imgui.h"
 
 
-#define MAX_VERTEX_COUNT (64 << 10)
+#define MAX_VERTEX_COUNT (1 << 20)
 #define MAX_INDEX_COUNT  (MAX_VERTEX_COUNT << 3)
 
 
@@ -142,6 +142,8 @@ void ImGUI::RegisterFontAtlas(uint32_t fontIndex)
 
 void ImGUI::Draw(HTexture renderTarget)
 {
+	PROF_DurationScope();
+
 	if(r_debugUI->integer == 0)
 	{
 		EndFrame();
@@ -291,6 +293,8 @@ void ImGUI::Draw(HTexture renderTarget)
 
 void ImGUI::BeginFrame()
 {
+	PROF_DurationScope();
+
 	if(!frameStarted)
 	{
 		ImGui::NewFrame();

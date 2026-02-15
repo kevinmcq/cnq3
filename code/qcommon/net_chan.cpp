@@ -518,6 +518,8 @@ static void NET_QueuePacket( int length, const void* data, netadr_t to, int offs
 
 void NET_FlushPacketQueue()
 {
+	PROF_DurationScope();
+
 	packetQueue_t* last;
 
 	while (packetQueue) {

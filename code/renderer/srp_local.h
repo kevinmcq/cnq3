@@ -200,7 +200,11 @@ struct RenderPassFrame
 
 struct FrameStats
 {
-	enum { MaxFrames = 1024 };
+#if CNQ3_PROFILER
+	enum { MaxFrames = 1024 * 16 }; // ~65 seconds at 250 FPS
+#else
+	enum { MaxFrames = 1024 }; // ~4 seconds at 250 FPS
+#endif
 
 	void EndFrame();
 
