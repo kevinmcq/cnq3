@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -60,6 +60,8 @@ const char* SaveFolderDialog_GetPath();
 void OpenFolderDialog_Open(const char* folder);
 bool OpenFolderDialog_Do(); // true when the user clicked the open button
 const char* OpenFolderDialog_GetPath();
+void DrawSearchFilter(char* filter, size_t filterSize, bool setFocus = true);
+bool ApplySearchFilter(const char* string, const char* filter, bool resultOnEmpty = true); // true when passes the filter
 
 #define MAIN_MENU_LIST(M) \
 	M(Tools, "Tools") \

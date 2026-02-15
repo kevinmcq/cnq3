@@ -586,24 +586,6 @@ static void ClearImageReplacements()
 	imageReplacements.count = 0;
 }
 
-static void DrawFilter(char* filter, size_t filterSize)
-{
-	if(ImGui::Button("Clear filter"))
-	{
-		filter[0] = '\0';
-	}
-	ImGui::SameLine();
-	if(ImGui::IsWindowAppearing())
-	{
-		ImGui::SetKeyboardFocusHere();
-	}
-	ImGui::InputText(" ", filter, filterSize);
-	if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-	{
-		ImGui::SetTooltip("Use * to match any character any amount of times.");
-	}
-}
-
 static void DrawImageToolTip(const image_t* image)
 {
 	const float scaleX = 128.0f / image->width;
@@ -631,7 +613,7 @@ static void DrawImageList()
 			}
 
 			static char rawFilter[256];
-			DrawFilter(rawFilter, sizeof(rawFilter));
+			DrawSearchFilter(rawFilter, sizeof(rawFilter));
 
 			struct ImageFilter
 			{
@@ -670,9 +652,7 @@ static void DrawImageList()
 						continue;
 					}
 
-					char nameFilter[256];
-					Com_sprintf(nameFilter, sizeof(nameFilter), rawFilter[0] == '*' ? "%s" : "*%s", rawFilter);
-					if(nameFilter[0] != '\0' && !Com_Filter(nameFilter, image->name))
+					if(!ApplySearchFilter(image->name, rawFilter))
 					{
 						continue;
 					}
@@ -971,7 +951,7 @@ static void DrawShaderList()
 			}
 
 			static char rawFilter[256];
-			DrawFilter(rawFilter, sizeof(rawFilter));
+			DrawSearchFilter(rawFilter, sizeof(rawFilter));
 
 			struct ShaderFilter
 			{
@@ -1022,9 +1002,7 @@ static void DrawShaderList()
 						continue;
 					}
 
-					char nameFilter[256];
-					Com_sprintf(nameFilter, sizeof(nameFilter), rawFilter[0] == '*' ? "%s" : "*%s", rawFilter);
-					if(nameFilter[0] != '\0' && !Com_Filter(nameFilter, shader->name))
+					if(!ApplySearchFilter(shader->name, rawFilter))
 					{
 						continue;
 					}
@@ -3211,7 +3189,7 @@ static void DrawSettings()
 			ImGui::SliderFloat("Dialog opacity", &opacity, 0.5f, 1.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
 
 			ImGui::NewLine();
-			DrawFilter(cvarFilter, sizeof(cvarFilter));
+			DrawSearchFilter(cvarFilter, sizeof(cvarFilter));
 			ImGui::NewLine();
 
 			if(ImGui::BeginTabBar("Tabs#ClientSettings"))

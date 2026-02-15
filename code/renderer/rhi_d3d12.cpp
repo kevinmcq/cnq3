@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -3370,12 +3370,7 @@ namespace RHI
 	static void DrawTextures()
 	{
 		static char filter[256];
-		if(ImGui::Button("Clear filter"))
-		{
-			filter[0] = '\0';
-		}
-		ImGui::SameLine();
-		ImGui::InputText(" ", filter, ARRAY_LEN(filter));
+		DrawSearchFilter(filter, sizeof(filter));
 
 		if(BeginTable("Textures", 4))
 		{
@@ -3386,7 +3381,7 @@ namespace RHI
 			HTexture htexture;
 			while(rhi.textures.FindNext(&texture, &htexture, &i))
 			{
-				if(filter[0] != '\0' && !Com_Filter(filter, texture->desc.name))
+				if(!ApplySearchFilter(texture->desc.name, filter))
 				{
 					continue;
 				}
@@ -3406,12 +3401,7 @@ namespace RHI
 	static void DrawBuffers()
 	{
 		static char filter[256];
-		if(ImGui::Button("Clear filter"))
-		{
-			filter[0] = '\0';
-		}
-		ImGui::SameLine();
-		ImGui::InputText(" ", filter, ARRAY_LEN(filter));
+		DrawSearchFilter(filter, sizeof(filter));
 
 		if(BeginTable("Buffers", 4))
 		{
@@ -3422,7 +3412,7 @@ namespace RHI
 			HBuffer hbuffer;
 			while(rhi.buffers.FindNext(&buffer, &hbuffer, &i))
 			{
-				if(filter[0] != '\0' && !Com_Filter(filter, buffer->desc.name))
+				if(!ApplySearchFilter(buffer->desc.name, filter))
 				{
 					continue;
 				}
@@ -3464,12 +3454,7 @@ namespace RHI
 		ImGui::NewLine();
 
 		static char filter[256];
-		if(ImGui::Button("Clear filter"))
-		{
-			filter[0] = '\0';
-		}
-		ImGui::SameLine();
-		ImGui::InputText(" ", filter, ARRAY_LEN(filter));
+		DrawSearchFilter(filter, sizeof(filter));
 
 		if(BeginTable("Pipelines", 2))
 		{
@@ -3481,7 +3466,7 @@ namespace RHI
 			while(rhi.pipelines.FindNext(&pipeline, &hpipeline, &i))
 			{
 				const char* const name = pipeline->type == PipelineType::Compute ? pipeline->computeDesc.name : pipeline->graphicsDesc.name;
-				if(filter[0] != '\0' && !Com_Filter(filter, name))
+				if(!ApplySearchFilter(name, filter))
 				{
 					continue;
 				}

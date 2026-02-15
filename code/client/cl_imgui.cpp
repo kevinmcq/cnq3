@@ -362,6 +362,37 @@ const char* OpenFolderDialog_GetPath()
 	return openFolder.filePath;
 }
 
+void DrawSearchFilter(char* filter, size_t filterSize, bool setFocus)
+{
+	if(ImGui::Button("Clear filter"))
+	{
+		filter[0] = '\0';
+	}
+	ImGui::SameLine();
+	if(setFocus && ImGui::IsWindowAppearing())
+	{
+		ImGui::SetKeyboardFocusHere();
+	}
+	ImGui::InputText(" ", filter, filterSize);
+	if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+	{
+		ImGui::SetTooltip("Use * to match any character any amount of times.");
+	}
+}
+
+bool ApplySearchFilter(const char* string, const char* filter, bool resultOnEmpty)
+{
+	if(filter[0] == '\0')
+	{
+		// empty filter means no filter
+		return resultOnEmpty;
+	}
+
+	const char* const nameFilter = filter[0] == '*' ? filter : va("*%s", filter);
+
+	return Com_Filter(nameFilter, string) != 0;
+}
+
 struct MainMenuItem
 {
 	GUI_MainMenu::Id menu;
