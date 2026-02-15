@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -259,9 +259,9 @@ void ImGUI::Draw(HTexture renderTarget)
 			}
 
 			static_assert(sizeof(ImTextureID) >= 4, "Unexpected ImTextureID size");
-			const ImTextureID textureIndex = cmd->TextureId & 0xFFFF;
-			const ImTextureID mipIndex = (cmd->TextureId >> 16) & 0xFF;
-			const bool usePointFilter = ((cmd->TextureId >> 31) & 1) == 1;
+			const ImTextureID textureIndex = cmd->GetTexID() & 0xFFFF;
+			const ImTextureID mipIndex = (cmd->GetTexID() >> 16) & 0xFF;
+			const bool usePointFilter = ((cmd->GetTexID() >> 31) & 1) == 1;
 			const TextureFilter::Id filter = usePointFilter ? TextureFilter::Point : TextureFilter::Linear;
 
 			ImGUIPixelRC pixelRC = {};

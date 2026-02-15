@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -715,7 +715,7 @@ void CL_IMGUI_Init()
 	keyMap[K_KP_HOME] = ImGuiKey_Keypad7;
 	keyMap[K_KP_UPARROW] = ImGuiKey_Keypad8;
 	keyMap[K_KP_PGUP] = ImGuiKey_Keypad9;
-	keyMap[K_KP_ENTER] = ImGuiKey_KeyPadEnter;
+	keyMap[K_KP_ENTER] = ImGuiKey_KeypadEnter;
 	keyMap[K_KP_SLASH] = ImGuiKey_KeypadDivide;
 	keyMap[K_KP_MINUS] = ImGuiKey_KeypadSubtract;
 	keyMap[K_KP_PLUS] = ImGuiKey_KeypadAdd;
@@ -768,11 +768,6 @@ void CL_IMGUI_Frame()
 	io.DeltaTime = (float)((double)elapsedUS / 1000000.0);
 	io.MousePos[0] = x;
 	io.MousePos[1] = y;
-}
-
-void CL_IMGUI_MouseEvent(int dx, int dy)
-{
-	ImGui::GetIO().AddMousePosEvent(dx, dy);
 }
 
 qbool CL_IMGUI_KeyEvent(int key, qbool down, const char* cmd)
@@ -872,6 +867,7 @@ void CL_IMGUI_CharEvent(char key)
 void CL_IMGUI_Shutdown()
 {
 	ImPlot::DestroyContext();
+	ImGui::GetIO().BackendRendererUserData = NULL;
 	ImGui::DestroyContext();
 
 	Cmd_UnregisterArray(imgui_cmds);

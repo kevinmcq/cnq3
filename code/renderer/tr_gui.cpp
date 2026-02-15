@@ -2508,9 +2508,9 @@ static void DrawFrontEndStats()
 				};
 
 				ImGui::TableSetupColumn("Surface");
-				ImGui::TableSetupColumn("In", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 4.0f);
-				ImGui::TableSetupColumn("Clip", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 4.0f);
-				ImGui::TableSetupColumn("Out", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 4.0f);
+				ImGui::TableSetupColumn("In", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4.0f);
+				ImGui::TableSetupColumn("Clip", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4.0f);
+				ImGui::TableSetupColumn("Out", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 4.0f);
 				ImGui::TableHeadersRow();
 				for(int i = 0; i < ARRAY_LEN(items); ++i)
 				{
@@ -2754,7 +2754,7 @@ static void DrawCVarValue(cvar_t* cvar)
 			previewString = oldValue;
 		}
 
-		ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 15.0f);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
 		if(ImGui::BeginCombo(va("##%s", cvar->name), previewString, ImGuiComboFlags_None))
 		{
 			for(int i = 0; i < cvar->gui.numValues; ++i)
@@ -2815,7 +2815,7 @@ static void DrawCVarValue(cvar_t* cvar)
 		int max = cvar->validator.i.max;
 		min = (min == INT32_MIN) ? -(1 << 20) : min;
 		max = (max == INT32_MAX) ?  (1 << 20) : max;
-		ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 15.0f);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
 		ImGui::SliderInt(va("##%s", cvar->name), &curValue, min, max,
 			"%d", ImGuiSliderFlags_AlwaysClamp);
 		if(curValue != oldValue)
@@ -2831,11 +2831,11 @@ static void DrawCVarValue(cvar_t* cvar)
 		const float vMin = GetVerticalFov(hMin);
 		const float vMax = GetVerticalFov(hMax);
 		float curValue = oldValue;
-		ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 10.0f);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
 		const bool hChange = ImGui::SliderFloat(va("Horizontal##%s", cvar->name), &curValue, hMin, hMax,
 			"%g", ImGuiSliderFlags_AlwaysClamp);
 		curValue = GetVerticalFov(curValue);
-		ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 10.0f);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
 		const bool vChange = ImGui::SliderFloat(va("Vertical##%s", cvar->name), &curValue, vMin, vMax,
 			"%g", ImGuiSliderFlags_AlwaysClamp);
 		curValue = GetHorizontalFov(curValue);
@@ -2852,7 +2852,7 @@ static void DrawCVarValue(cvar_t* cvar)
 		float max = cvar->validator.f.max;
 		min = (min == -FLT_MAX) ? -1048576.0f : min;
 		max = (max ==  FLT_MAX) ?  1048576.0f : max;
-		ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 15.0f);
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
 		ImGui::SliderFloat(va("##%s", cvar->name), &curValue, min, max,
 			"%g", ImGuiSliderFlags_AlwaysClamp);
 		if(curValue != oldValue)
@@ -2951,7 +2951,7 @@ static void DrawCVarValueCombo(const char* cvarName, int count, ...)
 	va_end(args);
 	Q_assert(previewString != NULL);
 
-	ImGui::SetNextItemWidth(ImGui::GetIO().FontDefault->FontSize * 15.0f);
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
 	if(ImGui::BeginCombo(va("##%s", cvar->name), previewString, ImGuiComboFlags_None))
 	{
 		va_start(args, count);
@@ -3110,11 +3110,11 @@ static void DrawFontSelection()
 
 static void SetTableColumns()
 {
-	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 16.0f);
-	ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 20.0f);
+	ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 16.0f);
+	ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 20.0f);
 	ImGui::TableSetupColumn("Reset");
 	ImGui::TableSetupColumn("Latched");
-	ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFont()->FontSize * 32.0f);
+	ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 32.0f);
 	ImGui::TableHeadersRow();
 }
 

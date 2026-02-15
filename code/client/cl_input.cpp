@@ -292,12 +292,10 @@ static void CL_KeyMove( usercmd_t *cmd )
 
 void CL_MouseEvent( int dx, int dy, int time )
 {
-	if ( cls.keyCatchers & KEYCATCH_CONSOLE )
+	if ( cls.keyCatchers & (KEYCATCH_CONSOLE | KEYCATCH_IMGUI) )
 		return;
 
-	if ( cls.keyCatchers & KEYCATCH_IMGUI ) {
-		CL_IMGUI_MouseEvent( dx, dy );
-	} else if ( cls.keyCatchers & KEYCATCH_UI ) {
+	if ( cls.keyCatchers & KEYCATCH_UI ) {
 		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
 	} else if (cls.keyCatchers & KEYCATCH_CGAME) {
 		VM_Call( cgvm, CG_MOUSE_EVENT, dx, dy );
