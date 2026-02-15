@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -241,19 +241,21 @@ void FrameStats::EndFrame()
 {
 	frameCount = min(frameCount + 1, (int)MaxFrames);
 	frameIndex = (frameIndex + 1) % MaxFrames;
-	Com_StatsFromArray(p2pMS, frameCount, temp, &p2pStats);
+	memcpy(temp, p2pMS, sizeof(temp));
+	Com_StatsFromArray(temp, frameCount, &p2pStats);
 }
 
 
 void RenderPassStats::EndFrame(uint32_t cpu, uint32_t gpu)
 {
-	static uint32_t tempSamples[MaxStatsFrameCount];
 	samplesCPU[index] = cpu;
 	samplesGPU[index] = gpu;
 	count = min(count + 1, (uint32_t)MaxStatsFrameCount);
 	index = (index + 1) % MaxStatsFrameCount;
-	Com_StatsFromArray((const int*)samplesCPU, count, (int*)tempSamples, &statsCPU);
-	Com_StatsFromArray((const int*)samplesGPU, count, (int*)tempSamples, &statsGPU);
+	memcpy(tempSamples, samplesCPU, sizeof(tempSamples));
+	Com_StatsFromArray((int*)tempSamples, count, &statsCPU);
+	memcpy(tempSamples, samplesGPU, sizeof(tempSamples));
+	Com_StatsFromArray((int*)tempSamples, count, &statsGPU);
 }
 
 

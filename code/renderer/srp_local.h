@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2023-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2023-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -185,6 +185,7 @@ struct RenderPassStats
 
 	uint32_t samplesCPU[MaxStatsFrameCount];
 	uint32_t samplesGPU[MaxStatsFrameCount];
+	uint32_t tempSamples[MaxStatsFrameCount];
 	stats_t statsCPU;
 	stats_t statsGPU;
 	uint32_t count;
@@ -299,9 +300,10 @@ struct ImGUI
 	void RegisterFontAtlas(uint32_t fontIndex);
 	void Draw(HTexture renderTarget);
 	void BeginFrame();
-	void EndFrame();
 
 private:
+	void EndFrame();
+
 	struct FrameResources
 	{
 		HBuffer indexBuffer;

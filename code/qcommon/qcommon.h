@@ -910,8 +910,8 @@ int			Com_FilterPath( const char* filter, const char* name );
 int			Com_RealTime(qtime_t *qtime);
 qbool		Com_SafeMode();
 const char	*Com_FormatBytes( uint64_t numBytes );
-void		Com_StatsFromArray( const int* input, int numSamples, int* temp, stats_t* stats );
-void		Com_StatsFromArray( const float* input, int numSamples, float* temp, stats_t* stats );
+void		Com_StatsFromArray( int* samples, int numSamples, stats_t* stats ); // sorts the samples
+void		Com_StatsFromArray( float* samples, int numSamples, stats_t* stats ); // sorts the samples
 
 void		Com_StartupVariable( const char *match );
 // checks for and removes command line "+set var arg" constructs

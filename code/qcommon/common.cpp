@@ -3640,31 +3640,11 @@ const char* Com_FormatBytes( uint64_t numBytes )
 }
 
 
-static int QDECL SortIntDescending( const void* a, const void* b )
-{
-	return *(const int*)b - *(const int*)a;
-}
-
-
-static int QDECL SortFloatDescending( const void* aPtr, const void* bPtr )
-{
-	const float a = *(const float*)aPtr;
-	const float b = *(const float*)bPtr;
-
-	return (a < b) - (a > b);
-}
-
-
-typedef int (QDECL* qsortCallback_t)( const void*, const void* );
-
-
 template<typename T>
-static void StatsFromArray( const T* samples, int numSamples, qsortCallback_t sortFunction, T* temp, stats_t* stats )
+static void StatsFromArray( T* samples, int numSamples, stats_t* stats )
 {
-	memcpy( temp, samples, sizeof(T) * numSamples );
-	qsort( temp, numSamples, sizeof(T), sortFunction );
-	stats->median = temp[numSamples / 2];
-	stats->percentile99 = temp[numSamples / 100];
+	stats->median = samples[numSamples / 2];
+	stats->percentile99 = samples[numSamples / 100];
 
 	float sum = 0.0f;
 	float minimum =  FLT_MAX;
@@ -3690,15 +3670,32 @@ static void StatsFromArray( const T* samples, int numSamples, qsortCallback_t so
 }
 
 
-void Com_StatsFromArray( const int* input, int numSamples, int* temp, stats_t* stats )
+static int QDECL SortIntDescending( const void* a, const void* b )
 {
-	StatsFromArray<int>( input, numSamples, &SortIntDescending, temp, stats );
+	return *(const int*)b - *(const int*)a;
 }
 
 
-void Com_StatsFromArray( const float* input, int numSamples, float* temp, stats_t* stats )
+static int QDECL SortFloatDescending( const void* aPtr, const void* bPtr )
 {
-	StatsFromArray<float>( input, numSamples, &SortFloatDescending, temp, stats );
+	const float a = *(const float*)aPtr;
+	const float b = *(const float*)bPtr;
+
+	return (a < b) - (a > b);
+}
+
+
+void Com_StatsFromArray( int* samples, int numSamples, stats_t* stats )
+{
+	qsort( samples, numSamples, sizeof(int), &SortIntDescending );
+	StatsFromArray<int>( samples, numSamples, stats );
+}
+
+
+void Com_StatsFromArray( float* samples, int numSamples, stats_t* stats )
+{
+	qsort( samples, numSamples, sizeof(float), &SortFloatDescending );
+	StatsFromArray<float>( samples, numSamples, stats );
 }
 
 
