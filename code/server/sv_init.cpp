@@ -383,8 +383,8 @@ void SV_SpawnServer( const char* mapname )
 	Cvar_Set("cl_paused", "0");
 
 	// get a new checksum feed and restart the file system
-	srand(Com_Milliseconds());
-	sv.checksumFeed = ( ((int) rand() << 16) ^ rand() ) ^ Com_Milliseconds();
+	srand(Sys_Milliseconds());
+	sv.checksumFeed = ( ((int) rand() << 16) ^ rand() ) ^ Sys_Milliseconds();
 	FS_Restart( sv.checksumFeed );
 
 	unsigned checksum;

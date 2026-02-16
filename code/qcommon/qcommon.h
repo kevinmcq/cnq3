@@ -904,7 +904,6 @@ void		Com_EndRedirect( void );
 void		QDECL Com_DPrintf( PRINTF_FORMAT_STRING const char *fmt, ... );
 void		Com_Quit( int status );
 int			Com_EventLoop();
-int			Com_Milliseconds();	// will be journaled properly
 unsigned	Com_BlockChecksum( const void *buffer, int length );
 char		*Com_MD5File(const char *filename, int length);
 int			Com_HashKey(char *string, int maxlen);

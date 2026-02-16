@@ -163,7 +163,7 @@ qbool S_LoadSound( sfx_t* sfx )
 		Com_DPrintf( S_COLOR_YELLOW "WARNING: %s is not a 22kHz wav file\n", sfx->soundName );
 	}
 
-	sfx->lastTimeUsed = Com_Milliseconds();
+	sfx->lastTimeUsed = Sys_Milliseconds();
 
 	sfx->soundLength = info.samples;
 	sfx->soundData = NULL;

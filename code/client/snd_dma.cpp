@@ -124,7 +124,7 @@ static channel_t* S_ChannelMalloc()
 	}
 	v = freelist;
 	freelist = *(channel_t **)freelist;
-	v->allocTime = Com_Milliseconds();
+	v->allocTime = Sys_Milliseconds();
 	return v;
 }
 
@@ -409,7 +409,7 @@ static void S_Base_StartSound( const vec3_t origin, int entityNum, int entchanne
 		Com_Printf( "%i : %s\n", s_paintedtime, sfx->soundName );
 	}
 
-	int time = Com_Milliseconds();
+	int time = Sys_Milliseconds();
 	sfx->lastTimeUsed = time;
 
 //	Com_Printf("playing %s\n", sfx->soundName);
@@ -609,7 +609,7 @@ static void S_AddLoopSounds()
 
 	numLoopChannels = 0;
 
-	time = Com_Milliseconds();
+	time = Sys_Milliseconds();
 
 	loopFrame++;
 	for ( i = 0; (i < MAX_GENTITIES) && (numLoopChannels < MAX_CHANNELS); ++i) {
@@ -1106,7 +1106,7 @@ static void S_UpdateBackgroundTrack()
 qbool S_FreeOldestSound()
 {
 	sfx_t* sfx;
-	int oldest = Com_Milliseconds();
+	int oldest = Sys_Milliseconds();
 	int slot = 0;
 
 	for (int i = 1; i < s_numSfx; ++i) {

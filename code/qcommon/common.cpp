@@ -1777,33 +1777,6 @@ static sysEvent_t Com_GetRealEvent()
 }
 
 
-static void Com_PushEvent( const sysEvent_t* event )
-{
-	static qbool printedWarning = qfalse;
-
-	sysEvent_t* ev = &com_pushedEvents[ com_pushedEventsHead & (MAX_PUSHED_EVENTS-1) ];
-
-	if ( com_pushedEventsHead - com_pushedEventsTail >= MAX_PUSHED_EVENTS ) {
-
-		// don't print the warning constantly, or it can give time for more...
-		if ( !printedWarning ) {
-			printedWarning = qtrue;
-			Com_Printf( "WARNING: Com_PushEvent overflow\n" );
-		}
-
-		if ( ev->evPtr ) {
-			Z_Free( ev->evPtr );
-		}
-		com_pushedEventsTail++;
-	} else {
-		printedWarning = qfalse;
-	}
-
-	*ev = *event;
-	com_pushedEventsHead++;
-}
-
-
 static sysEvent_t Com_GetEvent()
 {
 	if ( com_pushedEventsHead > com_pushedEventsTail ) {
@@ -1925,24 +1898,6 @@ int Com_EventLoop()
 }
 
 
-// can be used for profiling, but will be journaled accurately
-
-int Com_Milliseconds()
-{
-	sysEvent_t ev;
-
-	// get events and push them until we get a null event with the current time
-	do {
-		ev = Com_GetRealEvent();
-		if ( ev.evType != SE_NONE ) {
-			Com_PushEvent( &ev );
-		}
-	} while ( ev.evType != SE_NONE );
-
-	return ev.evTime;
-}
-
-
 ///////////////////////////////////////////////////////////////
 
 
@@ -1972,8 +1927,8 @@ static void Com_Freeze_f( void )
 
 	float s = atof( Cmd_Argv(1) );
 
-	int start = Com_Milliseconds();
-	while ( ( Com_Milliseconds() - start ) / 1000.0f < s )
+	int start = Sys_Milliseconds();
+	while ( ( Sys_Milliseconds() - start ) / 1000.0f < s )
 		;
 }
 
@@ -2321,7 +2276,7 @@ void Com_Init( char *commandLine )
 	}
 
 	Sys_Init();
-	Netchan_Init( Com_Milliseconds() & 0xffff );	// pick a port value that should be nice and random
+	Netchan_Init( Sys_Milliseconds() & 0xffff );	// pick a port value that should be nice and random
 	VM_Init();
 	SV_Init();
 
@@ -2337,7 +2292,7 @@ void Com_Init( char *commandLine )
 	// set com_frameTime so that if a map is started on the
 	// command line it will still be able to count on com_frameTime
 	// being random enough for a serverid
-	com_frameTime = Com_Milliseconds();
+	com_frameTime = Sys_Milliseconds();
 
 	// add + commands from command line
 	Com_AddStartupCommands();

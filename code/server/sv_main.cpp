@@ -443,7 +443,7 @@ void SVC_RemoteCommand( netadr_t from, msg_t *msg ) {
 	static unsigned int lasttime = 0;
 
 	// TTimo - https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=534
-	time = Com_Milliseconds();
+	time = Sys_Milliseconds();
 	if (time<(lasttime+500)) {
 		return;
 	}
