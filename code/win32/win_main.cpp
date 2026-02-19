@@ -45,6 +45,64 @@ WinVars_t g_wv;
 
 
 static qbool win_timePeriodActive = qfalse;
+static qbool win_highResPeriod = qfalse;
+static ULONG win_prevHighResPeriodNs = 0;
+
+
+// about timeBeginPeriod:
+// "Starting with Windows 10, version 2004, this function no longer affects global timer resolution."
+// I assume it's the same for NtSetTimerResolution but since it's undocumented,
+// I'll keep calling WIN_EndTimePeriod in the crash handler just to be safe.
+
+
+static qbool WIN_SetTimerResolution( ULONG nanoSeconds, ULONG* prevNanoSeconds, ULONG* currNanoSeconds )
+{
+	typedef NTSTATUS (NTAPI* NtQueryTimerResolutionFPtr)(OUT PULONG MinimumResolution, OUT PULONG MaximumResolution, OUT PULONG CurrentResolution);
+	typedef NTSTATUS (NTAPI* NtSetTimerResolutionFPtr)(IN ULONG DesiredResolution, IN BOOLEAN SetResolution, OUT PULONG CurrentResolution);
+
+	qbool success = qfalse;
+	const char* errorMessage = NULL;
+	HMODULE library = LoadLibraryA( "ntdll.dll" );
+	if ( library == NULL ) {
+		errorMessage = "failed to open ntdll.dll";
+		goto clean_up;
+	}
+
+	NtQueryTimerResolutionFPtr NtQueryTimerResolution = (NtQueryTimerResolutionFPtr)GetProcAddress( library, "NtQueryTimerResolution" );
+	NtSetTimerResolutionFPtr NtSetTimerResolution = (NtSetTimerResolutionFPtr)GetProcAddress( library, "NtSetTimerResolution" );
+	if ( NtQueryTimerResolution == NULL || NtSetTimerResolution == NULL ) {
+		errorMessage = "failed to locate functions";
+		goto clean_up;
+	}
+
+	const ULONG desiredRes = nanoSeconds / 100;
+	ULONG minRes, maxRes, prevRes;
+	if ( (*NtQueryTimerResolution)( &minRes, &maxRes, &prevRes ) != 0 ) {
+		errorMessage = "NtQueryTimerResolution failed";
+		goto clean_up;
+	}
+
+	ULONG currRes;
+	if ( (*NtSetTimerResolution)( desiredRes, TRUE, &currRes ) != 0 ) {
+		errorMessage = "NtSetTimerResolution failed";
+		goto clean_up;
+	}
+
+	if ( prevNanoSeconds != NULL )
+		*prevNanoSeconds = prevRes * 100;
+	if ( currNanoSeconds != NULL )
+		*currNanoSeconds = currRes * 100;
+	success = qtrue;
+
+clean_up:
+	if ( library != NULL )
+		FreeLibrary( library );
+
+	if ( errorMessage != NULL )
+		Com_Printf( "^3WARNING: %s: %s\n", __FUNCTION__, errorMessage );
+
+	return success;
+}
 
 
 static void WIN_BeginTimePeriod()
@@ -52,7 +110,15 @@ static void WIN_BeginTimePeriod()
 	if ( win_timePeriodActive )
 		return;
 
-	timeBeginPeriod( 1 );
+	ULONG currHighResPeriodNs;
+	if ( WIN_SetTimerResolution( 500 * 1000, &win_prevHighResPeriodNs, &currHighResPeriodNs ) ) {
+		win_highResPeriod = qtrue;
+		Com_Printf( "Timer resolution: %d us\n", (int)(currHighResPeriodNs / 1000) );
+	} else {
+		win_highResPeriod = qfalse;
+		timeBeginPeriod( 1 );
+		Com_Printf( "Timer resolution: 1 ms\n" );
+	}
 	win_timePeriodActive = qtrue;
 }
 
@@ -62,7 +128,10 @@ void WIN_EndTimePeriod()
 	if ( !win_timePeriodActive )
 		return;
 
-	timeEndPeriod( 1 );
+	if ( win_highResPeriod )
+		WIN_SetTimerResolution( win_prevHighResPeriodNs, NULL, NULL );
+	else
+		timeEndPeriod( 1 );
 	win_timePeriodActive = qfalse;
 }
 
