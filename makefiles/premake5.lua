@@ -317,9 +317,9 @@ local function ApplyExeProjectSettings(exeName, server)
 
 	local server_sources_windows =
 	{
+		"win32/win_exception.cpp",
 		"win32/win_main.cpp",
 		"win32/win_shared.cpp",
-		"win32/win_exception.cpp",
 		"win32/win_syscon.cpp"
 	}
 
@@ -392,14 +392,17 @@ local function ApplyExeProjectSettings(exeName, server)
 
 	local client_sources_windows =
 	{
+		"win32/win_exception.cpp",
+		"win32/win_gui.cpp",
+		"win32/win_hotkey.cpp",
 		"win32/win_input.cpp",
 		"win32/win_main.cpp",
+		"win32/win_rawinput.cpp",
 		"win32/win_shared.cpp",
-		"win32/win_exception.cpp",
 		"win32/win_snd.cpp",
 		"win32/win_syscon.cpp",
-		"win32/win_wndproc.cpp",
-		"win32/win_glimp.cpp"
+		"win32/win_video.cpp",
+		"win32/win_wndproc.cpp"
 	}
 
 	local client_sources_linux =

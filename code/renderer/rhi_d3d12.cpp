@@ -38,6 +38,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "rhi_local.h"
 #include <Windows.h>
+#include "../win32/win_local.h"
 #include "d3d12/d3d12.h"
 #include <dxgi1_6.h>
 #if defined(D3D_DEBUG)
@@ -61,8 +62,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "../client/cl_imgui.h"
 
 
-// @TODO: grab from ri.GetNextTargetTimeUS instead
-extern int64_t com_nextTargetTimeUS;
+extern int64_t com_targetTimeUS;
 
 
 #if defined(D3D_DEBUG) || defined(D3D_AGILITY_SDK)
@@ -705,39 +705,6 @@ namespace RHI
 #define ASSERT_DR_ENABLED()  ASSERT_OR_DIE(rhi.useDynamicResources,  "RHI API requires DR on")
 #define ASSERT_DR_DISABLED() ASSERT_OR_DIE(!rhi.useDynamicResources, "RHI API requires DR off")
 
-	static const char* GetSystemErrorString(HRESULT hr)
-	{
-		// FormatMessage might not always give us the string we want but that's ok,
-		// we always print the original error code anyhow
-		static char systemErrorStr[1024];
-		const DWORD written = FormatMessageA(
-			FORMAT_MESSAGE_FROM_SYSTEM, NULL, (DWORD)hr, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-			systemErrorStr, sizeof(systemErrorStr) - 1, NULL);
-		if(written == 0)
-		{
-			// we have nothing valid
-			Q_strncpyz(systemErrorStr, "???", sizeof(systemErrorStr));
-		}
-		else
-		{
-			// remove the trailing whitespace
-			char* s = systemErrorStr + strlen(systemErrorStr) - 1;
-			while(s >= systemErrorStr)
-			{
-				if(*s == '\r' || *s == '\n' || *s == '\t' || *s == ' ')
-				{
-					*s-- = '\0';
-				}
-				else
-				{
-					break;
-				}
-			}
-		}
-
-		return systemErrorStr;
-	}
-
 	static void DRED_CreateReport();
 	static bool Check(HRESULT hr, const char* function)
 	{
@@ -755,7 +722,7 @@ namespace RHI
 		}
 
 		// fatal error mode always on for now
-		const char* const errorMessage = GetSystemErrorString(hr);
+		const char* const errorMessage = WIN_GetSystemErrorString(hr);
 		if(IsDebuggerPresent())
 		{
 			__debugbreak();
@@ -973,7 +940,7 @@ namespace RHI
 		}
 		else
 		{
-			fprintf(file, "Failed to query D3D12_DRED_PAGE_FAULT_OUTPUT2: %s\n\n", GetSystemErrorString(hr));
+			fprintf(file, "Failed to query D3D12_DRED_PAGE_FAULT_OUTPUT2: %s\n\n", WIN_GetSystemErrorString(hr));
 		}
 		fflush(file);
 
@@ -1024,7 +991,7 @@ namespace RHI
 		}
 		else
 		{
-			fprintf(file, "Failed to query D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1: %s\n\n", GetSystemErrorString(hr));
+			fprintf(file, "Failed to query D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1: %s\n\n", WIN_GetSystemErrorString(hr));
 		}
 		fflush(file);
 
@@ -1746,7 +1713,7 @@ namespace RHI
 		if(FAILED(hr))
 		{
 			ri.Printf(PRINT_WARNING, "D3D12: IDXGIAdapter1::GetDesc1 failed with code 0x%08X (%s)\n",
-				(unsigned int)hr, GetSystemErrorString(hr));
+				(unsigned int)hr, WIN_GetSystemErrorString(hr));
 			return false;
 		}
 
@@ -1761,7 +1728,7 @@ namespace RHI
 		if(FAILED(hr))
 		{
 			ri.Printf(PRINT_WARNING, "D3D12: can't create device for '%s' with code 0x%08X (%s)\n",
-				GetUTF8String(desc.Description, "unknown adapter"), (unsigned int)hr, GetSystemErrorString(hr));
+				GetUTF8String(desc.Description, "unknown adapter"), (unsigned int)hr, WIN_GetSystemErrorString(hr));
 			return false;
 		}
 
@@ -1865,17 +1832,19 @@ namespace RHI
 
 	static void Present()
 	{
-		UINT flags;
-		UINT swapInterval;
+		UINT flags = DXGI_PRESENT_RESTART;
+		UINT swapInterval = 0;
 		if(r_vsync->integer)
 		{
 			swapInterval = 1;
-			flags = 0;
 		}
 		else
 		{
 			swapInterval = 0;
-			flags = rhi.isTearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0;
+			if(rhi.isTearingSupported)
+			{
+				flags |= DXGI_PRESENT_ALLOW_TEARING;
+			}
 		}
 		PROF_Moment("Present");
 		PROF_DurationBegin("D3D12::Present");
@@ -1920,7 +1889,7 @@ namespace RHI
 #if defined(D3D_DEBUG)
 		else if(hr != S_OK)
 		{
-			Sys_DebugPrintf("Present error: 0x%08X (%s)\n", (unsigned int)hr, GetSystemErrorString(hr));
+			Sys_DebugPrintf("Present error: 0x%08X (%s)\n", (unsigned int)hr, WIN_GetSystemErrorString(hr));
 		}
 #endif
 
@@ -2617,7 +2586,7 @@ namespace RHI
 		if(FAILED(hr))
 		{
 			FreeLibrary(library);
-			ri.Printf(PRINT_WARNING, "D3D12: 'CreateDXGIFactory' failed with code 0x%08X (%s)\n", (unsigned int)hr, GetSystemErrorString(hr));
+			ri.Printf(PRINT_WARNING, "D3D12: 'CreateDXGIFactory' failed with code 0x%08X (%s)\n", (unsigned int)hr, WIN_GetSystemErrorString(hr));
 			return false;
 		}
 		hr = pFactory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &enabled, sizeof(enabled));
@@ -2626,7 +2595,7 @@ namespace RHI
 
 		if(FAILED(hr))
 		{
-			ri.Printf(PRINT_WARNING, "D3D12: 'IDXGIFactory5::CheckFeatureSupport' failed with code 0x%08X (%s)\n", (unsigned int)hr, GetSystemErrorString(hr));
+			ri.Printf(PRINT_WARNING, "D3D12: 'IDXGIFactory5::CheckFeatureSupport' failed with code 0x%08X (%s)\n", (unsigned int)hr, WIN_GetSystemErrorString(hr));
 			return false;
 		}
 
@@ -2642,7 +2611,10 @@ namespace RHI
 		}
 		else
 		{
-			flags = rhi.isTearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+			if(rhi.isTearingSupported)
+			{
+				flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+			}
 		}
 
 		return flags;
@@ -3496,7 +3468,7 @@ namespace RHI
 	{
 		static bool resourcesActive = false;
 		ToggleBooleanWithShortcut(resourcesActive, ImGuiKey_R, ShortcutOptions::Global);
-		GUI_AddMainMenuItem(GUI_MainMenu::Info, "RHI Resources", "Ctrl+Shift+R", &resourcesActive);
+		GUI_AddMainMenuItem(GUI_MainMenu::Info, "D3D12 RHI", "Ctrl+Shift+R", &resourcesActive);
 		if(resourcesActive)
 		{
 			if(ImGui::Begin("Direct3D 12 RHI", &resourcesActive))
@@ -3529,14 +3501,29 @@ namespace RHI
 			DXGI_SWAP_CHAIN_DESC desc;
 			D3D(rhi.swapChain->GetDesc(&desc));
 
-			// V-Sync toggles require changing the swap chain flags,
-			// which means ResizeBuffers can't be used
 			const bool vsync = r_vsync->integer != 0;
 			rhi.renderFrameCount = vsync ? 1 : 2;
 
+			// when changing certain swap chain flags,
+			// ResizeBuffers can't be used
+			// NRB: No ResizeBuffers
+			const UINT flagsNRB =
+				DXGI_SWAP_CHAIN_FLAG_FOREGROUND_LAYER |
+				DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+
+			UINT prevFlagsAll = 0;
+			DXGI_SWAP_CHAIN_DESC oldSwapChainDesc;
+			if(SUCCEEDED(rhi.swapChain->GetDesc(&oldSwapChainDesc)))
+			{
+				prevFlagsAll = oldSwapChainDesc.Flags;
+			}
+			const UINT prevFlagsNRB = prevFlagsAll & flagsNRB;
+			const UINT currFlagsAll = GetSwapChainFlags();
+			const UINT currFlagsNRB = currFlagsAll & flagsNRB;
+
 			if(glInfo.winWidth != desc.BufferDesc.Width || 
 				glInfo.winHeight != desc.BufferDesc.Height ||
-				vsync != rhi.vsync)
+				currFlagsNRB != prevFlagsNRB)
 			{
 				WaitUntilDeviceIsIdle();
 
@@ -3544,11 +3531,10 @@ namespace RHI
 				{
 					DestroyTexture(rhi.renderTargets[f]);
 				}
-		
-				const UINT flags = GetSwapChainFlags();
-				if(vsync == rhi.vsync)
+
+				if(currFlagsNRB == prevFlagsNRB)
 				{
-					D3D(rhi.swapChain->ResizeBuffers(desc.BufferCount, glInfo.winWidth, glInfo.winHeight, desc.BufferDesc.Format, flags));
+					D3D(rhi.swapChain->ResizeBuffers(desc.BufferCount, glInfo.winWidth, glInfo.winHeight, desc.BufferDesc.Format, currFlagsAll));
 				}
 				else
 				{
@@ -3571,8 +3557,8 @@ namespace RHI
 					swapChainDesc.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
 					swapChainDesc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
 					swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-					swapChainDesc.Flags = flags;
-					swapChainDesc.OutputWindow = GetActiveWindow();
+					swapChainDesc.Flags = currFlagsAll;
+					swapChainDesc.OutputWindow = g_wv.hWnd;
 					swapChainDesc.SampleDesc.Count = 1;
 					swapChainDesc.SampleDesc.Quality = 0;
 					swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -3933,7 +3919,7 @@ namespace RHI
 			swapChainDesc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
 			swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
 			swapChainDesc.Flags = flags;
-			swapChainDesc.OutputWindow = GetActiveWindow();
+			swapChainDesc.OutputWindow = g_wv.hWnd;
 			swapChainDesc.SampleDesc.Count = 1;
 			swapChainDesc.SampleDesc.Quality = 0;
 			swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
@@ -4203,6 +4189,15 @@ namespace RHI
 
 		DESTROY_POOL_LIST(DESTROY_POOL);
 
+		// assume we're full-screen if we don't know for sure
+		BOOL fullSceen = FALSE;
+		const BOOL fullScreenCheckSuccessful = SUCCEEDED(rhi.swapChain->GetFullscreenState(&fullSceen, NULL));
+		if(!fullScreenCheckSuccessful ||
+			(fullScreenCheckSuccessful && fullSceen))
+		{
+			rhi.swapChain->SetFullscreenState(FALSE, NULL);
+		}
+
 		COM_RELEASE(rhi.indirectDispatchSignature);
 		COM_RELEASE(rhi.dxcCompiler);
 		COM_RELEASE(rhi.dxcUtils);
@@ -4243,7 +4238,7 @@ namespace RHI
 			// DXGI_DEBUG_RLO_ALL is DXGI_DEBUG_RLO_SUMMARY | DXGI_DEBUG_RLO_DETAIL | DXGI_DEBUG_RLO_IGNORE_INTERNAL
 			OutputDebugStringA("**** >>>> CNQ3: calling ReportLiveObjects\n");
 			const HRESULT hr = debug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_ALL);
-			OutputDebugStringA(va("**** >>>> CNQ3: ReportLiveObjects returned 0x%08X (%s)\n", (unsigned int)hr, GetSystemErrorString(hr)));
+			OutputDebugStringA(va("**** >>>> CNQ3: ReportLiveObjects returned 0x%08X (%s)\n", (unsigned int)hr, WIN_GetSystemErrorString(hr)));
 			debug->Release();
 		}
 #endif
@@ -4390,10 +4385,6 @@ namespace RHI
 #endif
 		rhi.mainFence.Signal(rhi.mainCommandQueue, rhi.mainFenceValues[rhi.frameIndex]);
 
-		const int64_t currentTimeUS = Sys_Microseconds();
-		rhie.inputToPresentUS = (uint32_t)(currentTimeUS - rhi.beforeInputSamplingUS);
-		rhie.renderToPresentUS = (uint32_t)(currentTimeUS - rhi.beforeRenderingUS);
-
 		if(backEnd.renderFrame)
 		{
 			PROF_DurationBegin("D3D12::ExecuteCommandLists");
@@ -4401,23 +4392,21 @@ namespace RHI
 			rhi.mainCommandQueue->ExecuteCommandLists(ARRAY_LEN(commandListArray), commandListArray);
 			PROF_DurationEnd();
 
-			if(!rhi.vsync && com_nextTargetTimeUS > currentTimeUS)
-			{
-				const int64_t remainingUS = com_nextTargetTimeUS - currentTimeUS;
-				Sys_MicroSleep((int)remainingUS);
-			}
-
-			static int64_t prevTS = 0;
 			const int64_t currTS = Sys_Microseconds();
-			const int64_t us = currTS - prevTS;
+			static int64_t prevTS = 0;
+			const int64_t p2pUS = currTS - prevTS;
 			prevTS = currTS;
-			rhie.presentToPresentUS = us;
-			PROF_SetFrameValue(PFV_PRESENT_TO_PRESENT, us);
+			rhie.inputToPresentUS = (uint32_t)(currTS - rhi.beforeInputSamplingUS);
+			rhie.renderToPresentUS = (uint32_t)(currTS - rhi.beforeRenderingUS);
+			rhie.presentToPresentUS = (uint32_t)p2pUS;
+			PROF_SetFrameValue(PFV_PRESENT_TO_PRESENT, (int)p2pUS);
 
 			Present();
 		}
 		else
 		{
+			rhie.inputToPresentUS = 0;
+			rhie.renderToPresentUS = 0;
 			rhie.presentToPresentUS = 0;
 		}
 	}
@@ -6335,6 +6324,11 @@ void R_WaitBeforeInputSampling()
 
 	RHI::WaitForSwapChain();
 	RHI::rhi.beforeInputSamplingUS = Sys_Microseconds();
+}
+
+int RE_GetPresentToPresentUS()
+{
+	return (int)rhie.presentToPresentUS;
 }
 
 /*

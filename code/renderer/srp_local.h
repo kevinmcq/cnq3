@@ -210,10 +210,12 @@ struct FrameStats
 
 	float temp[MaxFrames];
 	float p2pMS[MaxFrames];
-	stats_t p2pStats;
+	float c2cMS[MaxFrames];
+	stats_t stats;
 	int frameCount;
 	int frameIndex;
 	int skippedFrames;
+	bool presentToPresent;
 };
 
 struct MipMapGenerator
@@ -421,6 +423,7 @@ struct SRP
 	RenderPassStats wholeFrameStats;
 	FrameStats frameStats;
 	bool enableRenderPassQueries = true;
+	bool drawPresentToPresent = false;
 
 	// PSO stats
 	bool psoStatsValid = false;

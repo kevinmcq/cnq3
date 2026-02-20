@@ -56,7 +56,6 @@ cvar_t	*r_lightmapGreyscale;
 cvar_t	*r_mapGreyscale;
 cvar_t	*r_mapGreyscaleCTF;
 cvar_t	*r_teleporterFlash;
-cvar_t	*r_sleepThreshold;
 cvar_t	*r_shadingRate;
 cvar_t	*r_guiFont;
 cvar_t	*r_guiFontFile;
@@ -581,15 +580,6 @@ static const cvarTableItem_t r_cvars[] =
 	{
 		&r_teleporterFlash, "r_teleporterFlash", "1", CVAR_ARCHIVE, CVART_BOOL, NULL, NULL, "draws bright colors when being teleported",
 		"Bright teleporter flash", CVARCAT_GRAPHICS, "Draws bright colors while being teleported", ""
-	},
-	{
-		&r_sleepThreshold, "r_sleepThreshold", "2500", CVAR_ARCHIVE, CVART_INTEGER, "2000", "4000", help_r_sleepThreshold,
-		"Frame sleep threshold", CVARCAT_GRAPHICS | CVARCAT_PERFORMANCE, "Higher means more consistent frame times but higher CPU usage",
-		"This is the time cushion (in microseconds) for frame sleep.\n"
-		"It's a trade-off between frame time consistency and CPU usage.\n"
-		"Set to 2000 if you have a struggling old/low-power CPU.\n"
-		"2500 should be enough to deal with delayed thread wake-ups.\n"
-		"Use the frame graph to confirm that higher values help on your system."
 	},
 	{
 		&r_shadingRate, "r_shadingRate", "0", CVAR_ARCHIVE, CVART_INTEGER, "0", "6", help_r_shadingRate,

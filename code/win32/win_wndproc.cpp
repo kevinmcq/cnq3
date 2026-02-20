@@ -19,12 +19,12 @@ along with Quake III Arena source code; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
+// main window event handling
+// MWT: Main Window Thread
+// MT : Main Thread
 
 #include "../client/client.h"
 #include "win_local.h"
-
-
-#define DEBUG_KEYPRESS 0
 
 
 static cvar_t*	vid_xpos;		// X coordinate of window position
@@ -32,13 +32,16 @@ static cvar_t*	vid_ypos;		// Y coordinate of window position
 static cvar_t*	in_qwerty;		// forces the QWERTY layout for key bindings
 cvar_t*			r_fullscreen;
 
+static int s_windowCenterX;
+static int s_windowCenterY;
 
-static void WIN_AppActivate( BOOL fActive, BOOL fMinimized )
+
+static void MT_AppActivate( BOOL fActive, BOOL fMinimized )
 {
-	const qbool active = fActive && !fMinimized;
+	const qbool active = !!fActive && !fMinimized;
 
 	if ( r_fullscreen->integer )
-		SetWindowPos( g_wv.hWnd, active ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE );
+		SetWindowPos( g_wv.hWnd, active ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE );
 
 	Key_ClearStates();
 
@@ -47,7 +50,7 @@ static void WIN_AppActivate( BOOL fActive, BOOL fMinimized )
 }
 
 
-#if DEBUG_KEYPRESS
+#if CNQ3_DEBUG_KEYPRESS
 static const char* GetKeyName( int q3key )
 {
 	switch ( q3key )
@@ -184,34 +187,30 @@ static const char* GetKeyName( int q3key )
 #endif
 
 
-///////////////////////////////////////////////////////////////
-
-
 static const byte s_scantokey[128] =
 {
-//  0           1       2       3       4       5       6       7 
-//  8           9       A       B       C       D       E       F 
-	0  ,    27,     '1',    '2',    '3',    '4',    '5',    '6', 
-	'7',    '8',    '9',    '0',    '-',    '=',    K_BACKSPACE, 9, // 0 
-	'q',    'w',    'e',    'r',    't',    'y',    'u',    'i', 
-	'o',    'p',    '[',    ']',    13 ,    K_CTRL,'a',  's',      // 1 
-	'd',    'f',    'g',    'h',    'j',    'k',    'l',    ';', 
-	'\'' ,    '`',    K_SHIFT,'\\',  'z',    'x',    'c',    'v',      // 2 
-	'b',    'n',    'm',    ',',    '.',    '/',    K_SHIFT,'*', 
-	K_ALT,' ',   K_CAPSLOCK  ,    K_F1, K_F2, K_F3, K_F4, K_F5,   // 3 
-	K_F6, K_F7, K_F8, K_F9, K_F10,  K_PAUSE,    0  , K_HOME, 
-	K_UPARROW,K_PGUP,K_KP_MINUS,K_LEFTARROW,K_KP_5,K_RIGHTARROW, K_KP_PLUS,K_END, //4 
-	K_DOWNARROW,K_PGDN,K_INS,K_DEL,0,0,             0,              K_F11, 
-	K_F12,0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0,        // 5
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0, 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0,        // 6 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0, 
-	0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0  ,    0         // 7 
+//  0            1       2           3            4        5             6            7 
+//  8            9       A           B            C        D             E            F 
+	0  ,         27,     '1',        '2',         '3',     '4',          '5',         '6',      // 0
+	'7',         '8',    '9',        '0',         '-',     '=',          K_BACKSPACE, 9,        // 0 
+	'q',         'w',    'e',        'r',         't',     'y',          'u',         'i',      // 1
+	'o',         'p',    '[',        ']',         13,      K_CTRL,       'a',         's',      // 1 
+	'd',         'f',    'g',        'h',         'j',     'k',          'l',         ';',      // 2
+	'\'',        '`',    K_SHIFT,    '\\',        'z',     'x',          'c',         'v',      // 2 
+	'b',         'n',    'm',        ',',         '.',     '/',          K_SHIFT,     '*',      // 3
+	K_ALT,       ' ',    K_CAPSLOCK, K_F1,        K_F2,    K_F3,         K_F4,        K_F5,     // 3 
+	K_F6,        K_F7,   K_F8,       K_F9,        K_F10,   K_PAUSE,      0,           K_HOME,   // 4
+	K_UPARROW,   K_PGUP, K_KP_MINUS, K_LEFTARROW, K_KP_5,  K_RIGHTARROW, K_KP_PLUS,   K_END,    // 4 
+	K_DOWNARROW, K_PGDN, K_INS,      K_DEL,       0,       0,            0,           K_F11,    // 5
+	K_F12,       0,      0,          0,           0,       0,            0,           0,        // 5
+	0,           0,      0,          0,           0,       0,            0,           0,        // 6
+	0,           0,      0,          0,           0,       0,            0,           0,        // 6 
+	0,           0,      0,          0,           0,       0,            0,           0,        // 7
+	0,           0,      0,          0,           0,       0,            0,           0         // 7 
 };
-
-
 static byte s_winVKeyToQ3Key[256];
 static qbool s_keyTableValid = qfalse;
+
 
 static void InitKeyMap()
 {
@@ -320,7 +319,7 @@ static void InitKeyMap()
 	};
 #undef KEY
 
-	for ( int i = 0; i < ARRAY_LEN(keys); i++ )
+	for ( int i = 0; i < ARRAY_LEN( keys ); i++ )
 	{
 		const byte winKey = keys[i].winKey;
 		const byte quakeKey = keys[i].quakeKey;
@@ -331,18 +330,11 @@ static void InitKeyMap()
 }
 
 
-/*
-=======
-MapKey
-
-Map from windows to quake keynums
-=======
-*/
-static int MapKey( int wParam, int lParam )
+int IN_GetQuakeKey( int vkCode, int scanCode, qbool isExtended )
 {
 	// this is needed for the in_qwerty 1 case
 	// the K_F13 to K_F24 values are *not* contiguous for mod compatibility reasons
-	switch ( wParam )
+	switch ( vkCode )
 	{
 		case VK_F13: return K_F13;
 		case VK_F14: return K_F14;
@@ -359,83 +351,74 @@ static int MapKey( int wParam, int lParam )
 		default: break;
 	}
 
-#if DEBUG_KEYPRESS
-	char keyName[64];
-	if ( GetKeyNameTextA((LONG)lParam, keyName, (int)sizeof(keyName)) > 0 )
+#if CNQ3_DEBUG_KEYPRESS
+	char keyName[256];
+	const int lParam = ( ( scanCode & 0x7F ) << 16 ) | ( isExtended ? ( 1 << 24 ) : 0 );
+	if ( GetKeyNameTextA( (LONG)lParam, keyName, (int)sizeof( keyName ) ) > 0 )
 	{
-		Sys_DebugPrintf( "Key: Win32 %d %s\n", wParam, keyName );
+		Sys_DebugPrintf( "Win32 key: Scan: 0x%02X | VK: 0x%02X | Name: %s\n", scanCode, vkCode, keyName );
 	}
 #endif
 
-	Q_assert( in_qwerty != NULL );
 	const qbool qwerty = in_qwerty != NULL && in_qwerty->integer != 0;
-	if ( !qwerty && wParam < ARRAY_LEN(s_winVKeyToQ3Key) )
+	if ( !qwerty && vkCode < ARRAY_LEN( s_winVKeyToQ3Key ) )
 	{
-		const int q3key = s_winVKeyToQ3Key[wParam];
+		const int q3key = s_winVKeyToQ3Key[vkCode];
 		if ( q3key > 0 )
 		{
-#if DEBUG_KEYPRESS
+#if CNQ3_DEBUG_KEYPRESS
 			Sys_DebugPrintf( "Mapped key: Win32 %d -> Q3 %d (%c, %s)\n",
-				wParam, q3key, (char)q3key, GetKeyName(q3key) );
+				vkCode, q3key, (char)q3key, GetKeyName(q3key) );
 #endif
 			return q3key;
 		}
 	}
 
-	const int scanCode = ( lParam >> 16 ) & 255;
-	if ( scanCode > 127 )
-		return 0; // why?
+	if ( (size_t)scanCode >= ARRAY_LEN( s_scantokey ) )
+		return 0; // unsupported scan code -> return invalid key
 
-	const qbool isExtended = (lParam & ( 1 << 24 )) != 0;
 	const int result = s_scantokey[scanCode];
 
 	if ( !isExtended )
 	{
 		switch ( result )
 		{
-		case K_HOME:
-			return K_KP_HOME;
-		case K_UPARROW:
-			return K_KP_UPARROW;
-		case K_PGUP:
-			return K_KP_PGUP;
-		case K_LEFTARROW:
-			return K_KP_LEFTARROW;
-		case K_RIGHTARROW:
-			return K_KP_RIGHTARROW;
-		case K_END:
-			return K_KP_END;
-		case K_DOWNARROW:
-			return K_KP_DOWNARROW;
-		case K_PGDN:
-			return K_KP_PGDN;
-		case K_INS:
-			return K_KP_INS;
-		case K_DEL:
-			return K_KP_DEL;
-		case '*':
-			return K_KP_STAR;
-		case 0x00:
-			return K_BACKSLASH;
-		default:
-			return result;
+			case K_HOME: return K_KP_HOME;
+			case K_UPARROW: return K_KP_UPARROW;
+			case K_PGUP: return K_KP_PGUP;
+			case K_LEFTARROW: return K_KP_LEFTARROW;
+			case K_RIGHTARROW: return K_KP_RIGHTARROW;
+			case K_END: return K_KP_END;
+			case K_DOWNARROW: return K_KP_DOWNARROW;
+			case K_PGDN: return K_KP_PGDN;
+			case K_INS: return K_KP_INS;
+			case K_DEL: return K_KP_DEL;
+			case '*': return K_KP_STAR;
+			case 0x00: return K_BACKSLASH;
+			default: return result;
 		}
 	}
 	else
 	{
 		switch ( result )
 		{
-		case K_PAUSE:
-			return K_KP_NUMLOCK;
-		case 0x0D:
-			return K_KP_ENTER;
-		case 0x2F:
-			return K_KP_SLASH;
-		case 0xAF:
-			return K_KP_PLUS;
+			case K_PAUSE: return K_KP_NUMLOCK;
+			case 0x0D: return K_KP_ENTER;
+			case 0x2F: return K_KP_SLASH;
+			case 0xAF: return K_KP_PLUS;
+			default: return result;
 		}
-		return result;
 	}
+}
+
+
+static int MWT_MapKey( WPARAM wParam, LPARAM lParam )
+{
+	const int vkCode = (int)wParam;
+	const int scanCode = ( (int)lParam >> 16 ) & 255;
+	const qbool isExtended = ( (int)lParam & ( 1 << 24 ) ) != 0;
+
+	return IN_GetQuakeKey( vkCode, scanCode, isExtended );
 }
 
 
@@ -1080,66 +1063,41 @@ static const char* GetWindowMessageName( int id )
 #endif
 
 
-/*
-====================
-MainWndProc
-
-main window procedure
-====================
-*/
-
-LRESULT CALLBACK MainWndProc (
-    HWND    hWnd,
-    UINT    uMsg,
-    WPARAM  wParam,
-    LPARAM  lParam)
+static void MT_ProcessMainWindowMessage( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, int userData )
 {
-	PROF_DurationScopeNI( GetWindowMessageName( (int)uMsg ), (int32_t)uMsg );
-
-	static qbool draggingWindow = qfalse;
-
-	switch (uMsg)
+	switch ( uMsg )
 	{
-	case WM_CREATE:
+		case WM_CREATE:
 
-		g_wv.hWnd = hWnd;
+			vid_xpos = Cvar_Get( "vid_xpos", "3", CVAR_ARCHIVE );
+			vid_ypos = Cvar_Get( "vid_ypos", "22", CVAR_ARCHIVE );
+			r_fullscreen = Cvar_Get( "r_fullscreen", "1", CVAR_ARCHIVE | CVAR_LATCH );
+			Cvar_Get( "r_monitor", "0", CVAR_ARCHIVE | CVAR_LATCH ); // 1-based monitor index, 0 means primary
+			in_qwerty = Cvar_Get( "in_qwerty", "1", CVAR_ARCHIVE );
+			Cvar_SetRange( "in_qwerty", CVART_BOOL, NULL, NULL );
+			Cvar_SetHelp( "in_qwerty", "forces the QWERTY layout for key bindings" );
 
-		vid_xpos = Cvar_Get( "vid_xpos", "3", CVAR_ARCHIVE );
-		vid_ypos = Cvar_Get( "vid_ypos", "22", CVAR_ARCHIVE );
-		r_fullscreen = Cvar_Get( "r_fullscreen", "1", CVAR_ARCHIVE | CVAR_LATCH );
-		Cvar_Get( "r_monitor", "0", CVAR_ARCHIVE | CVAR_LATCH ); // 1-based monitor index, 0 means primary
-		in_qwerty = Cvar_Get( "in_qwerty", "1", CVAR_ARCHIVE );
-		Cvar_SetRange( "in_qwerty", CVART_BOOL, NULL, NULL );
-		Cvar_SetHelp( "in_qwerty", "forces the QWERTY layout for key bindings" );
+			WIN_RegisterLastValidHotKey();
+			InitKeyMap();
 
-		WIN_RegisterLastValidHotKey();
+			break;
 
-		InitKeyMap();
+		case WM_DESTROY:
+			WIN_UnregisterHotKey();
+			break;
 
-		break;
+		case WM_CLOSE:
+			Cbuf_AddText( "quit\n" );
+			break;
 
-	case WM_DESTROY:
-		WIN_UnregisterHotKey();
-		g_wv.hWnd = NULL;
-		break;
+		case WM_ACTIVATE:
+			MT_AppActivate( ( LOWORD( wParam ) != WA_INACTIVE ), !!(BOOL)HIWORD( wParam ) );
+			WIN_S_Mute( !g_wv.activeApp );
+			break;
 
-	case WM_CLOSE:
-		Cbuf_AddText( "quit\n" );
-		break;
+		case WM_MOVE:
 
-	case WM_ACTIVATE:
-		WIN_AppActivate( (LOWORD(wParam) != WA_INACTIVE), !!(BOOL)HIWORD(wParam) );
-		WIN_S_Mute( !g_wv.activeApp );
-		break;
-
-	case WM_MOVING:
-		draggingWindow = qtrue;
-		break;
-
-	case WM_MOVE:
-		{
 			WIN_UpdateMonitorIndexFromMainWindow();
-
 			if ( !r_fullscreen->integer )
 			{
 				RECT r;
@@ -1148,7 +1106,7 @@ LRESULT CALLBACK MainWndProc (
 				r.right  = 1;
 				r.bottom = 1;
 				AdjustWindowRect( &r, GetWindowLong( hWnd, GWL_STYLE ), FALSE );
-				
+
 				const RECT& monRect = g_wv.monitorRects[g_wv.monitor];
 				const int x = (int)(short)LOWORD( lParam );
 				const int y = (int)(short)HIWORD( lParam );
@@ -1158,70 +1116,35 @@ LRESULT CALLBACK MainWndProc (
 				vid_ypos->modified = qfalse;
 			}
 
-			draggingWindow = qfalse;
-		}
-		break;
+			break;
 
-	case WM_SIZE:
-		if ( wParam == SIZE_RESTORED || wParam == SIZE_MAXIMIZED )
-		{
-			WIN_UpdateMonitorIndexFromMainWindow();
+		case WM_SIZE:
+			if ( wParam == SIZE_RESTORED || wParam == SIZE_MAXIMIZED )
+			{
+				WIN_UpdateMonitorIndexFromMainWindow();
 
-			// note that WM_SIZE can be called with no actual size change
-			const int w = (int)LOWORD( lParam );
-			const int h = (int)HIWORD( lParam );
-			if ( g_wv.duringCreateWindow )
-				WIN_UpdateResolution( w, h );
-		}
-		break;
+				// note that WM_SIZE can be called with no actual size change
+				const int w = (int)LOWORD( lParam );
+				const int h = (int)HIWORD( lParam );
+				if ( g_wv.duringCreateWindow )
+					WIN_UpdateResolution( w, h );
+			}
+			break;
 
-	case WM_WINDOWPOSCHANGED:
+		case WM_WINDOWPOSCHANGED:
 		{
 			const int prevMon = g_wv.monitor;
 			WIN_UpdateMonitorIndexFromMainWindow();
 			const int currMon = g_wv.monitor;
+			const qbool draggingWindow = userData != 0;
 
 			if ( !g_wv.duringCreateWindow && !draggingWindow && currMon != prevMon )
 				Cbuf_AddText( "vid_restart\n" );
 		}
 		break;
 
-	case WM_SYSCOMMAND:
-		if ( wParam == SC_SCREENSAVE )
-			return 0;
-		break;
-
-	case WM_SYSKEYDOWN:
-		if ( wParam == VK_RETURN )
-		{
-			if ( r_fullscreen )
-			{
-				Cvar_SetValue( "r_fullscreen", !r_fullscreen->integer );
-				Cbuf_AddText( "vid_restart\n" );
-			}
-			return 0;
-		}
-		// fall through
-	case WM_KEYDOWN:
-		WIN_QueEvent( g_wv.sysMsgTime, SE_KEY, MapKey( wParam, lParam ), qtrue, 0, NULL );
-		break;
-
-	case WM_SYSKEYUP:
-	case WM_KEYUP:
-		WIN_QueEvent( g_wv.sysMsgTime, SE_KEY, MapKey( wParam, lParam ), qfalse, 0, NULL );
-		break;
-
-	case WM_CHAR:
-		{
-			const char scanCode = (char)( ( lParam >> 16 ) & 0xFF );
-			if ( scanCode != 0x29 ) // never send an event for the console key ('~' or '`')
-				WIN_QueEvent( g_wv.sysMsgTime, SE_CHAR, wParam, 0, 0, NULL );
-		}
-		break;
-
-	case WM_HOTKEY:
-		if ( g_wv.minimizeHotKeyValid && (int)wParam == g_wv.minimizeHotKeyId )
-		{
+		case WM_HOTKEY:
+			// we already checked it's the right one
 			if ( g_wv.activeApp && !CL_VideoRecording() )
 			{
 				ShowWindow( hWnd, SW_MINIMIZE );
@@ -1232,40 +1155,317 @@ LRESULT CALLBACK MainWndProc (
 				SetForegroundWindow( hWnd );
 				SetFocus( hWnd );
 			}
-		}
-		break;
+			break;
 
-	case WM_SETFOCUS:
-		if ( g_wv.cdsDevModeValid ) // is there a valid mode to restore?
-		{
-			WIN_SetGameDisplaySettings();
-			if ( g_wv.cdsDevModeValid ) // was the mode successfully restored?
+		case WM_SETFOCUS:
+			if ( g_wv.cdsDevModeValid ) // is there a valid mode to restore?
 			{
-				const RECT& rect = g_wv.monitorRects[g_wv.monitor];
-				const DEVMODE& dm = g_wv.cdsDevMode;
-				SetWindowPos( hWnd, NULL, (int)rect.left, (int)rect.top, (int)dm.dmPelsWidth, (int)dm.dmPelsHeight, SWP_NOZORDER );
+				WIN_SetGameDisplaySettings();
+				if ( g_wv.cdsDevModeValid ) // was the mode successfully restored?
+				{
+					const RECT& rect = g_wv.monitorRects[g_wv.monitor];
+					const DEVMODE& dm = g_wv.cdsDevMode;
+					SetWindowPos( hWnd, NULL, (int)rect.left, (int)rect.top, (int)dm.dmPelsWidth, (int)dm.dmPelsHeight, SWP_NOZORDER );
+				}
+			}
+			g_wv.activeApp = (qbool)!IsIconic( hWnd );
+			g_wv.forceUnmute = qfalse;
+			break;
+
+		case WM_KILLFOCUS:
+			g_wv.activeApp = qfalse;
+			if ( g_wv.cdsDevModeValid )
+				WIN_SetDesktopDisplaySettings();
+			break;
+
+		default:
+			break;
+	}
+}
+
+
+void WIN_ProcessMainWindowEvents()
+{
+	ringBufferIter_t iter;
+	WIN_BeginReading( &iter, &g_wv.mainWndCmdBuffer );
+	for ( uint64_t i = iter.begin; i < iter.end; i++ )
+	{
+		const windowCommand_t& msg = g_wv.mainWndCmdBuffer.commands[i % ARRAY_LEN( g_wv.mainWndCmdBuffer.commands )];
+		if ( msg.type == WCMD_WINDOW_MESSAGE )
+		{
+			MT_ProcessMainWindowMessage( msg.hWnd, msg.uMsg, msg.wParam, msg.lParam, msg.userData );
+		}
+		else if ( msg.type == WCMD_TOGGLE_FULLSCREEN )
+		{
+			if ( r_fullscreen != NULL )
+			{
+				Cvar_SetValue( "r_fullscreen", !r_fullscreen->integer );
+				Cbuf_AddText( "vid_restart\n" );
 			}
 		}
-		g_wv.activeApp = (qbool)!IsIconic( hWnd );
-		g_wv.forceUnmute = qfalse;
-		break;
+	}
+	WIN_EndReading( &iter );
+}
 
-	case WM_KILLFOCUS:
-		g_wv.activeApp = qfalse;
-		if ( g_wv.cdsDevModeValid )
-			WIN_SetDesktopDisplaySettings();
-		break;
 
-	default:
-		// this is complicated because Win32 seems to pack multiple mouse events into
-		// one update sometimes, so we always check all states and look for events
-		if ( uMsg == WM_INPUT || (uMsg >= WM_MOUSEFIRST && uMsg <= WM_MOUSELAST) || uMsg == WM_MOUSEWHEEL )
-			if ( IN_ProcessMessage(uMsg, wParam, lParam) )
-				return 0;
-		break;
+static void MWT_QueueWindowMessage( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, uint64_t userData = 0 )
+{
+	WIN_PushWindowEvent( &g_wv.mainWndCmdBuffer, hWnd, uMsg, wParam, lParam, userData );
+}
+
+
+static void MWT_QueueInputEvent( sysEventType_t type, int arg1, int arg2 )
+{
+	WIN_PushInputEvent( &g_wv.legacyInputBuffer, g_wv.sysMsgTime, (int)type, arg1, arg2 );
+}
+
+
+static void MWT_QueueFullscreenToggle()
+{
+	WIN_PushWindowCommand( &g_wv.mainWndCmdBuffer, WCMD_TOGGLE_FULLSCREEN );
+}
+
+
+static void MWT_QueueMouseWheel( int delta )
+{
+	if ( delta == 0 )
+	{
+		return;
 	}
 
+	inputBuffer_t& inputBuffer = g_wv.legacyInputBuffer;
+	uint64_t writeIndex = inputBuffer.writeIndex;
+	if ( delta > 0 )
+	{
+		while ( delta >= WHEEL_DELTA )
+		{
+			WIN_PushInputEvent( &inputBuffer, &writeIndex, g_wv.sysMsgTime, SE_KEY, K_MWHEELUP, qtrue );
+			WIN_PushInputEvent( &inputBuffer, &writeIndex, g_wv.sysMsgTime, SE_KEY, K_MWHEELUP, qfalse );
+			delta -= WHEEL_DELTA;
+		}
+	}
+	else
+	{
+		while ( delta <= -WHEEL_DELTA )
+		{
+			WIN_PushInputEvent( &inputBuffer, &writeIndex, g_wv.sysMsgTime, SE_KEY, K_MWHEELDOWN, qtrue );
+			WIN_PushInputEvent( &inputBuffer, &writeIndex, g_wv.sysMsgTime, SE_KEY, K_MWHEELDOWN, qfalse );
+			delta += WHEEL_DELTA;
+		}
+	}
+	inputBuffer.writeIndex = writeIndex;
+}
+
+
+static void MWT_UpdateWindowCenter( HWND hWnd )
+{
+	Q_assert( hWnd != NULL );
+
+	RECT rect;
+	GetClientRect( hWnd, &rect );
+	POINT center;
+	center.x = rect.right / 2;
+	center.y = rect.bottom / 2;
+	MapWindowPoints( hWnd, HWND_DESKTOP, &center, 1 );
+	s_windowCenterX = (int)center.x;
+	s_windowCenterY = (int)center.y;
+}
+
+
+static qbool MWT_ProcessLegacyMouseMessage( UINT msg, WPARAM wParam, LPARAM lParam )
+{
+#define QUEUE_WM_BUTTON( qbutton, mask ) \
+	MWT_QueueInputEvent( SE_KEY, qbutton, ( wParam & mask ) != 0 )
+
+	POINT p;
+	GetCursorPos( &p );
+	const int dx = p.x - s_windowCenterX;
+	const int dy = p.y - s_windowCenterY;
+	if ( dx != 0 || dy != 0 )
+	{
+		MWT_QueueInputEvent( SE_MOUSE, dx, dy );
+		if ( g_wv.mouseActive )
+			SetCursorPos( s_windowCenterX, s_windowCenterY );
+	}
+
+	switch ( msg )
+	{
+		case WM_LBUTTONDOWN:
+		case WM_LBUTTONUP:
+			QUEUE_WM_BUTTON( K_MOUSE1, MK_LBUTTON );
+			break;
+		case WM_RBUTTONDOWN:
+		case WM_RBUTTONUP:
+			QUEUE_WM_BUTTON( K_MOUSE2, MK_RBUTTON );
+			break;
+		case WM_MBUTTONDOWN:
+		case WM_MBUTTONUP:
+			QUEUE_WM_BUTTON( K_MOUSE3, MK_MBUTTON );
+			break;
+		case WM_XBUTTONDOWN:
+		case WM_XBUTTONUP:
+			if ( GET_XBUTTON_WPARAM( wParam ) == XBUTTON1 )
+				QUEUE_WM_BUTTON( K_MOUSE4, MK_XBUTTON1 );
+			if ( GET_XBUTTON_WPARAM( wParam ) == XBUTTON2 )
+				QUEUE_WM_BUTTON( K_MOUSE5, MK_XBUTTON2 );
+			break;
+		case WM_MOUSEWHEEL:
+			MWT_QueueMouseWheel( GET_WHEEL_DELTA_WPARAM( wParam ) );
+			break;
+		case WM_MOUSEMOVE:
+			g_wv.mouseMoves++;
+
+		default:
+			return qfalse;
+	}
+
+#undef QUEUE_WM_BUTTON
+
+	return qtrue;
+}
+
+
+LRESULT CALLBACK MWT_MainWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam )
+{
+	PROF_DurationScopeNI( GetWindowMessageName( (int)uMsg ), (int32_t)uMsg );
+
+	static qbool draggingWindow = qfalse;
+
+	if ( g_wv.rawInput )
+	{
+		switch ( uMsg )
+		{
+			// never received
+			case WM_INPUT:
+			// received but ignored in favor of raw input
+			case WM_MOUSEMOVE:
+			case WM_MOUSEWHEEL:
+			case WM_LBUTTONDOWN:
+			case WM_LBUTTONUP:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONUP:
+			case WM_MBUTTONDOWN:
+			case WM_MBUTTONUP:
+			case WM_XBUTTONDOWN:
+			case WM_XBUTTONUP:
+			case WM_KEYDOWN:
+			case WM_KEYUP:
+				return 0; // consider it handled
+			case WM_SYSKEYDOWN:
+			case WM_SYSKEYUP:
+				if ( uMsg == WM_SYSKEYDOWN && wParam == VK_RETURN )
+				{
+					MWT_QueueFullscreenToggle();
+					return 0;
+				}
+				goto def_wnd_proc;
+			default:
+				break;
+		}
+	}
+
+	switch ( uMsg )
+	{
+		case WM_CREATE:
+		case WM_DESTROY:
+		case WM_CLOSE:
+		case WM_ACTIVATE:
+		case WM_SIZE:
+		case WM_SETFOCUS:
+		case WM_KILLFOCUS:
+			MWT_QueueWindowMessage( hWnd, uMsg, wParam, lParam );
+			break;
+
+		case WM_MOVING:
+			draggingWindow = qtrue;
+			MWT_UpdateWindowCenter( hWnd );
+			break;
+
+		case WM_MOVE:
+			MWT_UpdateWindowCenter( hWnd );
+			MWT_QueueWindowMessage( hWnd, uMsg, wParam, lParam );
+			draggingWindow = qfalse;
+			break;
+
+		case WM_WINDOWPOSCHANGED:
+			MWT_UpdateWindowCenter( hWnd );
+			MWT_QueueWindowMessage( hWnd, uMsg, wParam, lParam, draggingWindow );
+			break;
+
+		case WM_SYSCOMMAND:
+			if ( wParam == SC_SCREENSAVE )
+				return 0;
+			break;
+
+		case WM_HOTKEY:
+			if ( g_wv.minimizeHotKeyValid && (int)wParam == g_wv.minimizeHotKeyId )
+			{
+				MWT_QueueWindowMessage( hWnd, uMsg, wParam, lParam );
+			}
+			break;
+
+		case WM_INPUT:
+			return 0;
+
+		// they happen rarely
+		case WM_ERASEBKGND:
+		case WM_PAINT:
+			break;
+
+		case WM_SETCURSORVIS:
+			if ( wParam )
+			{
+				while ( ShowCursor( TRUE ) < 0 )
+				{
+				}
+			}
+			else
+			{
+				while ( ShowCursor( FALSE ) >= 0 )
+				{
+				}
+			}
+			return 0;
+
+		case WM_REGISTERHOTKEY:
+			return RegisterHotKey( hWnd, g_wv.minimizeHotKeyId, g_wv.minimizeHotKeyMods, g_wv.minimizeHotKeyKey ) != 0;
+
+		case WM_UNREGISTERHOTKEY:
+			UnregisterHotKey( hWnd, g_wv.minimizeHotKeyId );
+			return 0;
+
+		case WM_SYSKEYDOWN:
+		case WM_KEYDOWN:
+			if ( uMsg == WM_SYSKEYDOWN && wParam == VK_RETURN )
+			{
+				MWT_QueueFullscreenToggle();
+				return 0;
+			}
+			MWT_QueueInputEvent( SE_KEY, MWT_MapKey( wParam, lParam ), qtrue );
+			break;
+
+		case WM_SYSKEYUP:
+		case WM_KEYUP:
+			MWT_QueueInputEvent( SE_KEY, MWT_MapKey( wParam, lParam ), qfalse );
+			break;
+
+		case WM_CHAR:
+		{
+			const char scanCode = (char)( ( lParam >> 16 ) & 0xFF );
+			if ( scanCode != 0x29 ) // never send an event for the console key ('~' or '`')
+				MWT_QueueInputEvent( SE_CHAR, (int)wParam, 0 );
+		}
+		break;
+
+		default:
+			if ( !g_wv.rawInput && MWT_ProcessLegacyMouseMessage( uMsg, wParam, lParam ) )
+			{
+				return 0;
+			}
+			break;
+	}
+
+def_wnd_proc:
 	PROF_DurationScopeN( "DefWindowProc" );
 	return DefWindowProc( hWnd, uMsg, wParam, lParam );
 }
-

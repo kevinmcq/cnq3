@@ -1,8 +1,7 @@
-#define help_in_mouse \
-"mouse input mode\n" \
-S_COLOR_VAL "    0 " S_COLOR_HELP "= Disabled\n" \
-S_COLOR_VAL "    1 " S_COLOR_HELP "= Raw input\n" \
-S_COLOR_VAL "    2 " S_COLOR_HELP "= Win32 input"
+#define help_in_raw \
+"keyboard/mouse input mode\n" \
+S_COLOR_VAL "    0 " S_COLOR_HELP "= Win32 input\n" \
+S_COLOR_VAL "    1 " S_COLOR_HELP "= Raw   input\n"
 
 #define help_in_minimize \
 "hotkey to minimize/restore the window\n" \

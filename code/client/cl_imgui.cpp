@@ -140,6 +140,24 @@ void RadioButton(int* argValue, float titleWidth, const char* title, int count, 
 	ImGui::PopID();
 }
 
+bool RadioButtonsBool(bool* selectFirst, const char* first, const char* second)
+{
+	bool clicked = false;
+	if(ImGui::RadioButton(first, *selectFirst))
+	{
+		*selectFirst = true;
+		clicked = true;
+	}
+	ImGui::SameLine();
+	if(ImGui::RadioButton(second, !*selectFirst))
+	{
+		*selectFirst = false;
+		clicked = true;
+	}
+
+	return clicked;
+}
+
 struct FileDialog
 {
 	char folder[MAX_QPATH];

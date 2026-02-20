@@ -19,7 +19,10 @@ along with Quake III Arena source code; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
-// win_syscon.h
+// system console management
+// SCT: System Console Thread
+// MT : Main Thread
+
 #include "../client/client.h"
 #include "win_local.h"
 #include "resource.h"
@@ -41,7 +44,17 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define EDIT_ID			100
 #define INPUT_ID		101
 
-typedef struct
+// issued by syscon thread, executed by main thread
+enum sysconCommand_t
+{
+	SYSCONCMD_NONE,
+	SYSCONCMD_AUTO_COMPLETE,
+	SYSCONCMD_GET_PREV_CMD,
+	SYSCONCMD_GET_NEXT_CMD,
+	SYSCONCMD_COUNT
+};
+
+struct WinConData
 {
 	HWND		hWnd;
 	HWND		hwndBuffer;
@@ -52,9 +65,6 @@ typedef struct
 
 	HWND		hwndErrorBox;
 	HWND		hwndErrorText;
-
-	HBITMAP		hbmLogo;
-	HBITMAP		hbmClearBitmap;
 
 	HBRUSH		hbrEditBackground;
 	HBRUSH		hbrErrorBackground;
@@ -76,22 +86,102 @@ typedef struct
 	field_t		inputField;
 
 	history_t	history;
-} WinConData;
+
+	thread_t	thread;
+
+	// syscon thread makes a request and waits until main thread is done processing the request
+	volatile sysconCommand_t	requestedCommand;
+	field_t						requestedField;
+
+// the SPSC synchronous command execution uses compiler barriers only as x64 has TSO
+// other architectures might need memory barriers
+#if !idx64
+#	error "This architecture is not supported."
+#endif
+};
 
 static WinConData s_wcd;
 
-void Con_StoreCommand( const char* inputBuffer ) {
+
+static void SCT_ExecuteCommandInMainThread( sysconCommand_t command )
+{
+	s_wcd.requestedCommand = command;
+	while ( s_wcd.requestedCommand == command )
+	{
+		Sleep( 1 );
+	}
+}
+
+
+static void MT_StoreCommand( const char* inputBuffer )
+{
 	field_t field;
-	Q_strncpyz( field.buffer, inputBuffer, sizeof(field.buffer) );
+	Q_strncpyz( field.buffer, inputBuffer, sizeof( field.buffer ) );
 	field.cursor = strlen( inputBuffer );
 	field.scroll = 0;
 	field.widthInChars = field.cursor;
 	History_SaveCommand( &s_wcd.history, &field );
 }
 
-static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+
+static void MT_ProcessSysconWindowCommand( const windowCommand_t* command )
 {
-	char* cmdString;
+	if ( command->type == WCMD_QUIT )
+	{
+		char* const cmdString = CopyString( "quit" );
+		WIN_QueEvent( 0, SE_CONSOLE, 0, 0, strlen( cmdString ) + 1, cmdString );
+	}
+	else if ( command->type == WCMD_PROCESS_LINE )
+	{
+		stringBuffer_t& stringBuffer = g_wv.conCmdStringBuffer;
+		const char* const inputBuffer = stringBuffer.data + command->userData % (uint64_t)ARRAY_LEN( stringBuffer.data );
+		MT_StoreCommand( inputBuffer );
+		Sys_Print( va( "]%s\n", inputBuffer ) );
+		stringBuffer.readIndex = command->userData + (uint64_t)command->dataLength;
+	}
+	else if ( command->type == WCMD_WINDOW_MESSAGE && command->hWnd == s_wcd.hWnd )
+	{
+		switch ( command->uMsg )
+		{
+			case WM_ACTIVATE:
+				if ( com_viewlog && ( com_dedicated && !com_dedicated->integer ) )
+				{
+					const WORD minimized = HIWORD( command->wParam );
+					if ( com_viewlog->integer == 1 && minimized != 0 )
+					{
+						Cvar_Set( "viewlog", "2" );
+					}
+					else if ( com_viewlog->integer == 2 && minimized == 0 )
+					{
+						Cvar_Set( "viewlog", "1" );
+					}
+				}
+				break;
+
+			case WM_CLOSE:
+				if ( ( com_dedicated && com_dedicated->integer ) )
+				{
+					char* const cmdString = CopyString( "quit" );
+					WIN_QueEvent( 0, SE_CONSOLE, 0, 0, strlen( cmdString ) + 1, cmdString );
+				}
+				else if ( !s_wcd.quitOnClose )
+				{
+					Sys_ShowConsole( 0, qfalse );
+					Cvar_Set( "viewlog", "0" );
+				}
+				break;
+
+			default:
+				break;
+		}
+	}
+}
+
+
+static LONG WINAPI SCT_ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam )
+{
+	PROF_DurationScope();
+
 	static qbool s_timePolarity;
 
 	switch (uMsg)
@@ -101,61 +191,28 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		{
 			SetFocus( s_wcd.hwndInputLine );
 		}
-
-		if ( com_viewlog && ( com_dedicated && !com_dedicated->integer ) )
-		{
-			// if the viewlog is open, check to see if it's being minimized
-			if ( com_viewlog->integer == 1 )
-			{
-				if ( HIWORD( wParam ) )		// minimized flag
-				{
-					Cvar_Set( "viewlog", "2" );
-				}
-			}
-			else if ( com_viewlog->integer == 2 )
-			{
-				if ( !HIWORD( wParam ) )		// minimized flag
-				{
-					Cvar_Set( "viewlog", "1" );
-				}
-			}
-		}
+		WIN_PushWindowEvent( &g_wv.conCmdBuffer, hWnd, uMsg, wParam, lParam );
 		break;
 
 	case WM_CLOSE:
-		if ( ( com_dedicated && com_dedicated->integer ) )
+		if ( !(com_dedicated && com_dedicated->integer) && s_wcd.quitOnClose )
 		{
-			cmdString = CopyString( "quit" );
-			WIN_QueEvent( 0, SE_CONSOLE, 0, 0, strlen( cmdString ) + 1, cmdString );
-		}
-		else if ( s_wcd.quitOnClose )
-		{
-			PostQuitMessage( 0 );
+			// the main thread is already in a WaitForMultipleObjects call,
+			// so queuing an event for the main thread would be pointless...
+			PostMessage( hWnd, WM_QUIT, 0, 0 );
 		}
 		else
 		{
-			Sys_ShowConsole( 0, qfalse );
-			Cvar_Set( "viewlog", "0" );
+			WIN_PushWindowEvent( &g_wv.conCmdBuffer, hWnd, uMsg, wParam, lParam );
 		}
 		return 0;
+
 	case WM_CTLCOLORSTATIC:
 		if ( ( HWND ) lParam == s_wcd.hwndBuffer )
 		{
 			SetBkColor( ( HDC ) wParam, RGB( 0x00, 0x00, 0xB0 ) );
-			SetTextColor( ( HDC ) wParam, RGB( 0xff, 0xff, 0x00 ) );
+			SetTextColor( ( HDC ) wParam, RGB( 0xFF, 0xFF, 0x00 ) );
 
-#if 0	// this draws a background in the edit box, but there are issues with this
-			if ( ( hdcScaled = CreateCompatibleDC( ( HDC ) wParam ) ) != 0 )
-			{
-				if ( SelectObject( ( HDC ) hdcScaled, s_wcd.hbmLogo ) )
-				{
-					StretchBlt( ( HDC ) wParam, 0, 0, 512, 384, 
-							hdcScaled, 0, 0, 512, 384,
-							SRCCOPY );
-				}
-				DeleteDC( hdcScaled );
-			}
-#endif
 			return ( INT_PTR ) s_wcd.hbrEditBackground;
 		}
 		else if ( ( HWND ) lParam == s_wcd.hwndErrorBox )
@@ -163,12 +220,12 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			if ( s_timePolarity & 1 )
 			{
 				SetBkColor( ( HDC ) wParam, RGB( 0x80, 0x80, 0x80 ) );
-				SetTextColor( ( HDC ) wParam, RGB( 0xff, 0x0, 0x00 ) );
+				SetTextColor( ( HDC ) wParam, RGB( 0xFF, 0x00, 0x00 ) );
 			}
 			else
 			{
 				SetBkColor( ( HDC ) wParam, RGB( 0x80, 0x80, 0x80 ) );
-				SetTextColor( ( HDC ) wParam, RGB( 0x00, 0x0, 0x00 ) );
+				SetTextColor( ( HDC ) wParam, RGB( 0x00, 0x00, 0x00 ) );
 			}
 			return ( INT_PTR ) s_wcd.hbrErrorBackground;
 		}
@@ -188,9 +245,9 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			}
 			else
 			{
-				cmdString = CopyString( "quit" );
-				WIN_QueEvent( 0, SE_CONSOLE, 0, 0, strlen( cmdString ) + 1, cmdString );
+				WIN_PushWindowCommand( &g_wv.conCmdBuffer, WCMD_QUIT );
 			}
+			s_wcd.thread.stopRequested = qtrue;
 		}
 		else if ( wParam == CLEAR_ID )
 		{
@@ -199,61 +256,26 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			UpdateWindow( s_wcd.hwndBuffer );
 		}
 		break;
+
 	case WM_CREATE:
-//		s_wcd.hbmLogo = LoadBitmap( g_wv.hInstance, MAKEINTRESOURCE( IDB_BITMAP1 ) );
-//		s_wcd.hbmClearBitmap = LoadBitmap( g_wv.hInstance, MAKEINTRESOURCE( IDB_BITMAP2 ) );
 		s_wcd.hbrEditBackground = CreateSolidBrush( RGB( 0x00, 0x00, 0xB0 ) );
 		s_wcd.hbrErrorBackground = CreateSolidBrush( RGB( 0x80, 0x80, 0x80 ) );
-		SetTimer( hWnd, 1, 1000, NULL );
 		break;
+
+	case WM_SHOWWINDOW:
+		if ( wParam != 0 )
+		{
+			SetTimer( hWnd, 1, 1000, NULL );
+		}
+		else
+		{
+			KillTimer( hWnd, 1 );
+		}
+		break;
+
 	case WM_ERASEBKGND:
-#if 0
-	HDC hdcScaled;
-	HGDIOBJ oldObject;
+		break;
 
-#if 1	// a single, large image
-		hdcScaled = CreateCompatibleDC( ( HDC ) wParam );
-		assert( hdcScaled != 0 );
-
-		if ( hdcScaled )
-		{
-			oldObject = SelectObject( ( HDC ) hdcScaled, s_wcd.hbmLogo );
-			assert( oldObject != 0 );
-			if ( oldObject )
-			{
-				StretchBlt( ( HDC ) wParam, 0, 0, s_wcd.windowWidth, s_wcd.windowHeight, 
-						hdcScaled, 0, 0, 512, 384,
-						SRCCOPY );
-			}
-			DeleteDC( hdcScaled );
-			hdcScaled = 0;
-		}
-#else	// a repeating brush
-		{
-			HBRUSH hbrClearBrush;
-			RECT r;
-
-			GetWindowRect( hWnd, &r );
-
-			r.bottom = r.bottom - r.top + 1;
-			r.right = r.right - r.left + 1;
-			r.top = 0;
-			r.left = 0;
-
-			hbrClearBrush = CreatePatternBrush( s_wcd.hbmClearBitmap );
-
-			assert( hbrClearBrush != 0 );
-
-			if ( hbrClearBrush )
-			{
-				FillRect( ( HDC ) wParam, &r, hbrClearBrush );
-				DeleteObject( hbrClearBrush );
-			}
-		}
-#endif
-		return 1;
-#endif
-	    return DefWindowProc( hWnd, uMsg, wParam, lParam );
 	case WM_TIMER:
 		if ( wParam == 1 )
 		{
@@ -264,14 +286,15 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			}
 		}
 		break;
-    }
+	}
 
-    return DefWindowProc( hWnd, uMsg, wParam, lParam );
+	return DefWindowProc( hWnd, uMsg, wParam, lParam );
 }
 
-LONG WINAPI InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+
+static LONG WINAPI SCT_InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	char inputBuffer[1024];
+	PROF_DurationScope();
 
 	switch ( uMsg )
 	{
@@ -287,20 +310,18 @@ LONG WINAPI InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam
 	case WM_KEYDOWN:
 		if ( wParam != VK_TAB )
 			s_wcd.inputField.acOffset = 0;
-
 		if ( wParam == VK_UP )
 		{
-			field_t field;
-			History_GetPreviousCommand( &field, &s_wcd.history );
+			SCT_ExecuteCommandInMainThread( SYSCONCMD_GET_PREV_CMD );
+			const field_t& field = s_wcd.requestedField;
 			SetWindowText( hWnd, field.buffer );
 			SendMessage( hWnd, EM_SETSEL, (WPARAM)field.cursor, (LPARAM)field.cursor );
 			return 0;
 		}
-
 		if ( wParam == VK_DOWN )
 		{
-			field_t field;
-			History_GetNextCommand( &field, &s_wcd.history, 0 );
+			SCT_ExecuteCommandInMainThread( SYSCONCMD_GET_NEXT_CMD );
+			const field_t& field = s_wcd.requestedField;
 			if ( field.buffer[0] != '\0' )
 			{
 				SetWindowText( hWnd, field.buffer );
@@ -312,28 +333,26 @@ LONG WINAPI InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam
 			}
 			return 0;
 		}
-
 		break;
 
 	case WM_CHAR:
 		if ( wParam != VK_TAB )
 			s_wcd.inputField.acOffset = 0;
-
 		if ( wParam == VK_RETURN )
 		{
+			char inputBuffer[1024];
 			GetWindowText( s_wcd.hwndInputLine, inputBuffer, sizeof( inputBuffer ) );
 			strncat( s_wcd.consoleText, inputBuffer, sizeof( s_wcd.consoleText ) - strlen( s_wcd.consoleText ) - 5 );
-
-			Con_StoreCommand(inputBuffer);
 
 			Q_strcat( s_wcd.consoleText, sizeof(s_wcd.consoleText), "\n" );
 			SetWindowText( s_wcd.hwndInputLine, "" );
 
-			Sys_Print( va( "]%s\n", inputBuffer ) );
+			const uint32_t stringLength = (uint32_t)strlen(inputBuffer);
+			const uint64_t stringIndex = WIN_PushString(&g_wv.conCmdStringBuffer, inputBuffer, stringLength);
+			WIN_PushWindowCommand(&g_wv.conCmdBuffer, WCMD_PROCESS_LINE, stringIndex, stringLength);
 
 			return 0;
 		}
-
 		if ( wParam == VK_TAB )
 		{	
 			GetWindowText( s_wcd.hwndInputLine, s_wcd.inputField.buffer, sizeof( s_wcd.inputField.buffer ) );
@@ -341,24 +360,21 @@ LONG WINAPI InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam
 			s_wcd.inputField.cursor = max( s_wcd.inputField.cursor, 0 );
 			s_wcd.inputField.scroll = 0;
 			s_wcd.inputField.widthInChars = 0;
-			Field_AutoComplete( &s_wcd.inputField, qfalse );
+			SCT_ExecuteCommandInMainThread( SYSCONCMD_AUTO_COMPLETE );
 
 			SetWindowText( s_wcd.hwndInputLine, s_wcd.inputField.buffer );
 			SendMessage( s_wcd.hwndInputLine, EM_SETSEL, (WPARAM)s_wcd.inputField.cursor, (LPARAM)s_wcd.inputField.cursor );
 
 			return 0;
 		}
-
 		break;
 	}
 
 	return CallWindowProc( s_wcd.SysInputLineWndProc, hWnd, uMsg, wParam, lParam );
 }
 
-/*
-** Sys_CreateConsole
-*/
-void WIN_CreateConsole( void )
+
+static void SCT_CreateConsole()
 {
 	const int desiredw = 540;
 	const int desiredh = 450;
@@ -369,18 +385,21 @@ void WIN_CreateConsole( void )
 	memset( &wc, 0, sizeof( wc ) );
 
 	wc.style         = 0;
-	wc.lpfnWndProc   = (WNDPROC) ConWndProc;
+	wc.lpfnWndProc   = (WNDPROC)SCT_ConWndProc;
 	wc.cbClsExtra    = 0;
 	wc.cbWndExtra    = 0;
 	wc.hInstance     = g_wv.hInstance;
-	wc.hIcon         = LoadIcon( g_wv.hInstance, MAKEINTRESOURCE(IDI_ICON1));
-	wc.hCursor       = LoadCursor (NULL,IDC_ARROW);
+	wc.hIcon         = LoadIcon( g_wv.hInstance, MAKEINTRESOURCE( IDI_ICON1 ) );
+	wc.hCursor       = LoadCursor( NULL, IDC_ARROW );
 	wc.hbrBackground = (HBRUSH)COLOR_WINDOW;
 	wc.lpszMenuName  = 0;
 	wc.lpszClassName = DEDCLASS;
 
-	if ( !RegisterClass (&wc) )
+	if ( !RegisterClass( &wc ) )
+	{
+		PrintErrorCode( "RegisterClass", GetLastError() );
 		return;
+	}
 
 	RECT rect;
 	rect.left = 0;
@@ -413,6 +432,7 @@ void WIN_CreateConsole( void )
 
 	if ( s_wcd.hWnd == NULL )
 	{
+		PrintErrorCode( "CreateWindowEx", GetLastError() );
 		return;
 	}
 
@@ -485,7 +505,7 @@ void WIN_CreateConsole( void )
 												g_wv.hInstance, NULL );
 	SendMessage( s_wcd.hwndBuffer, WM_SETFONT, ( WPARAM ) s_wcd.hfBufferFont, 0 );
 
-	s_wcd.SysInputLineWndProc = ( WNDPROC ) SetWindowLongPtr( s_wcd.hwndInputLine, GWLP_WNDPROC, ( LONG_PTR ) InputLineWndProc );
+	s_wcd.SysInputLineWndProc = ( WNDPROC ) SetWindowLongPtr( s_wcd.hwndInputLine, GWLP_WNDPROC, ( LONG_PTR ) SCT_InputLineWndProc );
 	SendMessage( s_wcd.hwndInputLine, WM_SETFONT, ( WPARAM ) s_wcd.hfBufferFont, 0 );
 
 	ShowWindow( s_wcd.hWnd, SW_SHOWDEFAULT);
@@ -493,26 +513,104 @@ void WIN_CreateConsole( void )
 	SetForegroundWindow( s_wcd.hWnd );
 	SetFocus( s_wcd.hwndInputLine );
 
+	// safe as the main thread is waiting on this function
 	History_Clear( &s_wcd.history, 0 );
 
 	s_wcd.visLevel = 1;
 }
 
-/*
-** Sys_DestroyConsole
-*/
-void WIN_DestroyConsole( void ) {
-	if ( s_wcd.hWnd ) {
-		ShowWindow( s_wcd.hWnd, SW_HIDE );
-		CloseWindow( s_wcd.hWnd );
-		DestroyWindow( s_wcd.hWnd );
-		s_wcd.hWnd = 0;
+
+static void SysConThread( thread_t* thread )
+{
+	WIN_SetThreadName( L"Console window thread" );
+	PROF_InitThread( "Console window" );
+	// no thread priority change here
+
+	SCT_CreateConsole();
+	if ( s_wcd.hWnd == NULL )
+	{
+		goto clean_up;
 	}
+	SetEvent( thread->initDoneEvent );
+
+	MSG msg;
+	while ( !thread->stopRequested )
+	{
+		windowCommandBuffer_t& cmdBuffer = g_wv.mainCmdBuffer;
+		stringBuffer_t& stringBuffer = g_wv.mainCmdStringBuffer;
+		ringBufferIter_t iter;
+		WIN_BeginReading( &iter, &cmdBuffer, &stringBuffer );
+		for ( uint64_t i = iter.begin; i < iter.end; i++ )
+		{
+			const windowCommand_t& command = cmdBuffer.commands[i % ARRAY_LEN( cmdBuffer.commands )];
+			if ( command.type == WCMD_APPEND_LINE )
+			{
+				const char* const string = stringBuffer.data + command.userData % (uint64_t)ARRAY_LEN( stringBuffer.data );
+				SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xFFFF );
+				SendMessage( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
+				SendMessage( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)string );
+				stringBuffer.readIndex = command.userData + (uint64_t)command.dataLength;
+			}
+			else if ( command.type == WCMD_SET_ERROR_TEXT && s_wcd.hwndErrorBox == NULL )
+			{
+				s_wcd.hwndErrorBox = CreateWindow(
+					"static", NULL, WS_CHILD | WS_VISIBLE | SS_SUNKEN,
+					6, 5, 526, 30, s_wcd.hWnd, (HMENU)ERRORBOX_ID, g_wv.hInstance, NULL );
+				SendMessage( s_wcd.hwndErrorBox, WM_SETFONT, (WPARAM)s_wcd.hfBufferFont, 0 );
+				SetWindowText( s_wcd.hwndErrorBox, s_wcd.errorString );
+
+				if ( s_wcd.hwndInputLine != NULL )
+				{
+					DestroyWindow( s_wcd.hwndInputLine );
+					s_wcd.hwndInputLine = NULL;
+				}
+			}
+		}
+		WIN_EndReading( &iter );
+
+		if ( !PeekMessage( &msg, s_wcd.hWnd, 0, 0, PM_NOREMOVE ) )
+		{
+			continue;
+		}
+
+		const BOOL result = GetMessage( &msg, s_wcd.hWnd, 0, 0 );
+		if ( result == 0 || msg.message == WM_QUIT )
+		{
+			thread->exitedEarly = qtrue;
+			break;
+		}
+		if ( result == -1 )
+		{
+			continue;
+		}
+
+		TranslateMessage( &msg );
+		DispatchMessage( &msg );
+	}
+
+clean_up:
+	if ( s_wcd.hWnd )
+	{
+		ShowWindow( s_wcd.hWnd, SW_HIDE );
+		DestroyWindow( s_wcd.hWnd );
+		s_wcd.hWnd = NULL;
+	}
+	PROF_ShutDownThread();
 }
 
-/*
-** Sys_ShowConsole
-*/
+
+void WIN_CreateConsole()
+{
+	WIN_CreateThread( &s_wcd.thread, &SysConThread );
+}
+
+
+void WIN_DestroyConsole( qbool waitForUser )
+{
+	WIN_DestroyThread( &s_wcd.thread, !waitForUser );
+}
+
+
 void Sys_ShowConsole( int visLevel, qbool quitOnClose )
 {
 	s_wcd.quitOnClose = quitOnClose;
@@ -534,14 +632,14 @@ void Sys_ShowConsole( int visLevel, qbool quitOnClose )
 		break;
 	case 1:
 		ShowWindow( s_wcd.hWnd, SW_SHOWNORMAL );
-		SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff );
+		PostMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xFFFF );
 		break;
 	case 2:
 		ShowWindow( s_wcd.hWnd, SW_MINIMIZE );
 		break;
 	case 3:
 		ShowWindow( s_wcd.hWnd, SW_SHOWNORMAL );
-		SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff );
+		PostMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xFFFF );
 		SetForegroundWindow( s_wcd.hWnd );
 		break;
 	default:
@@ -569,12 +667,18 @@ void WIN_AppendConsoleText( const char *pMsg )
 {
 #define CONSOLE_BUFFER_SIZE		16384
 
-	char buffer[CONSOLE_BUFFER_SIZE*2];
+	static char buffer[CONSOLE_BUFFER_SIZE*2];
 	char *b = buffer;
 	const char *msg;
 	int bufLen;
 	int i = 0;
 	static unsigned long s_totalChars;
+
+	// useful in case we fail to create the console
+	if ( s_wcd.hWnd == NULL )
+	{
+		OutputDebugStringA( pMsg );
+	}
 
 	//
 	// if the message is REALLY long, use just the last portion of it
@@ -623,46 +727,21 @@ void WIN_AppendConsoleText( const char *pMsg )
 		}
 		i++;
 	}
-	*b = 0;
+	*b = '\0';
 	bufLen = b - buffer;
 
 	s_totalChars += bufLen;
 
-	//
-	// replace selection instead of appending if we're overflowing
-	//
-	if ( s_totalChars > 0x7fff )
-	{
-		SendMessage( s_wcd.hwndBuffer, EM_SETSEL, 0, -1 );
-		s_totalChars = bufLen;
-	}
-
-	//
-	// put this text into the windows console
-	//
-	SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff );
-	SendMessage( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
-	SendMessage( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM) buffer );
+	const uint32_t stringLength = (uint32_t)strlen( buffer );
+	const uint64_t stringIndex = WIN_PushString( &g_wv.mainCmdStringBuffer, buffer, stringLength );
+	WIN_PushWindowCommand( &g_wv.mainCmdBuffer, WCMD_APPEND_LINE, stringIndex, stringLength );
 }
 
 
 void Sys_SetErrorText( const char *buf )
 {
 	Q_strncpyz( s_wcd.errorString, buf, sizeof( s_wcd.errorString ) );
-
-	if ( !s_wcd.hwndErrorBox )
-	{
-		s_wcd.hwndErrorBox = CreateWindow( "static", NULL, WS_CHILD | WS_VISIBLE | SS_SUNKEN,
-													6, 5, 526, 30,
-													s_wcd.hWnd, 
-													( HMENU ) ERRORBOX_ID,	// child window ID
-													g_wv.hInstance, NULL );
-		SendMessage( s_wcd.hwndErrorBox, WM_SETFONT, ( WPARAM ) s_wcd.hfBufferFont, 0 );
-		SetWindowText( s_wcd.hwndErrorBox, s_wcd.errorString );
-
-		DestroyWindow( s_wcd.hwndInputLine );
-		s_wcd.hwndInputLine = NULL;
-	}
+	WIN_PushWindowCommand( &g_wv.mainCmdBuffer, WCMD_SET_ERROR_TEXT );
 }
 
 
@@ -683,4 +762,41 @@ void Sys_SaveHistory()
 #else
 	History_SaveToFile( &g_history );
 #endif
+}
+
+
+void WIN_ProcessConsoleWindowEvents()
+{
+	// process requests blocking the SCT first
+	switch ( s_wcd.requestedCommand )
+	{
+		case SYSCONCMD_AUTO_COMPLETE:
+			Field_AutoComplete( &s_wcd.inputField, qfalse );
+			s_wcd.requestedCommand = SYSCONCMD_NONE;
+			break;
+
+		case SYSCONCMD_GET_PREV_CMD:
+			History_GetPreviousCommand( &s_wcd.requestedField, &s_wcd.history );
+			s_wcd.requestedCommand = SYSCONCMD_NONE;
+			break;
+
+		case SYSCONCMD_GET_NEXT_CMD:
+			History_GetNextCommand( &s_wcd.requestedField, &s_wcd.history, 0 );
+			s_wcd.requestedCommand = SYSCONCMD_NONE;
+			break;
+
+		default:
+			break;
+	}
+
+	windowCommandBuffer_t& cmdBuffer = g_wv.conCmdBuffer;
+	stringBuffer_t& stringBuffer = g_wv.conCmdStringBuffer;
+	ringBufferIter_t iter;
+	WIN_BeginReading( &iter, &cmdBuffer, &stringBuffer );
+	for ( uint64_t i = iter.begin; i < iter.end; i++ )
+	{
+		const windowCommand_t* const command = &cmdBuffer.commands[i % ARRAY_LEN( cmdBuffer.commands )];
+		MT_ProcessSysconWindowCommand( command );
+	}
+	WIN_EndReading( &iter );
 }

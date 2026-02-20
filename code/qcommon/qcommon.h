@@ -885,8 +885,7 @@ extern char cl_cdkey[34];
 // centralized and cleaned, that's the max string you can send to a Com_Printf / Com_DPrintf (above gets truncated)
 #define	MAXPRINTMSG	4096
 
-struct stats_t
-{
+struct stats_t {
 	float minimum;
 	float maximum;
 	float average;
@@ -946,6 +945,9 @@ extern	int		time_frontend;
 extern	int		time_backend;		// renderer backend time
 
 extern	int		com_frameTime;
+
+extern	int64_t	com_prevAfterCapUS;
+extern	int64_t	com_currAfterCapUS;
 
 extern	qbool	com_errorEntered;
 
@@ -1254,7 +1256,7 @@ typedef struct {
 	void			*evPtr;			// this must be manually freed if not NULL
 } sysEvent_t;
 
-sysEvent_t	Sys_GetEvent();
+sysEvent_t	Sys_GetCheapEvent();
 
 void	Sys_Init();
 void	Sys_Quit( int status ); // status is the engine's exit code
@@ -1317,6 +1319,7 @@ void	Sys_SaveHistory();
 
 void	Sys_Sleep( int ms );
 void	Sys_MicroSleep( int us );
+void	Sys_BusyWait( int us );
 int64_t	Sys_Microseconds();
 
 // prints text in the debugger's output window
@@ -1327,9 +1330,15 @@ qbool	Sys_IsAbsolutePath( const char* path );
 
 #ifndef DEDICATED
 qbool	Sys_IsMinimized();
+void	Sys_ProcessKeyboardAndMouse();
 #endif
+void	Sys_ProcessExpensiveEvents();
 
 void	Sys_Crash( const char* message, const char* file, int line, const char* function );
+
+void	Sys_Beep();
+
+void	Sys_DrawGUI();
 
 #define CNQ3_WINDOWS_EXCEPTION_CODE 0xDEADBEEF
 

@@ -37,7 +37,8 @@ static ImPlotPoint FrameTimeGetter(int index, void*)
 {
 	const FrameStats& fs = srp.frameStats;
 	const int realIndex = (fs.frameIndex + index) % fs.frameCount;
-	const float value = fs.p2pMS[realIndex];
+	const float* const values = srp.drawPresentToPresent ? fs.p2pMS : fs.c2cMS;
+	const float value = values[realIndex];
 
 	ImPlotPoint p;
 	p.x = index;
@@ -241,8 +242,8 @@ void FrameStats::EndFrame()
 {
 	frameCount = min(frameCount + 1, (int)MaxFrames);
 	frameIndex = (frameIndex + 1) % MaxFrames;
-	memcpy(temp, p2pMS, sizeof(temp));
-	Com_StatsFromArray(temp, frameCount, &p2pStats);
+	memcpy(temp, presentToPresent ? p2pMS : c2cMS, sizeof(temp));
+	Com_StatsFromArray(temp, frameCount, &stats);
 }
 
 
@@ -415,10 +416,14 @@ void SRP::DrawGUI()
 			{
 				frameStats.frameCount = 0;
 			}
+			if(RadioButtonsBool(&frameStats.presentToPresent, "Present-to-present", "Cap-to-cap"))
+			{
+				frameStats.frameCount = 0;
+			}
 			if(BeginTable("Frame stats", 2))
 			{
 				const FrameStats& fs = frameStats;
-				const stats_t& s = fs.p2pStats;
+				const stats_t& s = fs.stats;
 				TableRow2("Missing frames", FrameStats::MaxFrames - fs.frameCount);
 				TableRow2("Skipped frames", fs.skippedFrames);
 				TableRow2("Frame time target", rhie.targetFrameDurationMS);
@@ -456,6 +461,8 @@ void SRP::DrawGUI()
 
 			static bool autoFit = false;
 			ImGui::Checkbox("Auto-fit", &autoFit);
+			ImGui::SameLine();
+			RadioButtonsBool(&drawPresentToPresent, "Present-to-present", "Cap-to-cap");
 
 			if(ImPlot::BeginPlot("Frame Times", ImVec2(-1, -1), ImPlotFlags_NoInputs))
 			{
@@ -484,6 +491,7 @@ void SRP::DrawGUI()
 
 	GUI_DrawMainMenu();
 	R_DrawGUI();
+	Sys_DrawGUI();
 }
 
 void SRP::BeginFrame()
@@ -527,6 +535,7 @@ void SRP::EndFrame()
 	{
 		PROF_DurationScopeN("FrameStats::EndFrame");
 		frameStats.p2pMS[frameStats.frameIndex] = (float)rhie.presentToPresentUS / 1000.0f;
+		frameStats.c2cMS[frameStats.frameIndex] = (float)(com_currAfterCapUS - com_prevAfterCapUS) / 1000.0f;
 		frameStats.EndFrame();
 	}
 	else

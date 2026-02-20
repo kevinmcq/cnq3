@@ -170,16 +170,7 @@ void QDECL Sys_Error( PRINTF_FORMAT_STRING const char *error, ... )
 	Sys_ShutdownInput();
 #endif
 
-	// wait for the user to quit
-	while (1) {
-		MSG msg;
-		if (!GetMessage(&msg, NULL, 0, 0))
-			Com_Quit( 1 );
-		TranslateMessage(&msg);
-		DispatchMessage(&msg);
-	}
-
-	WIN_DestroyConsole();
+	WIN_DestroyConsole( qtrue );
 
 	exit(1);
 }
@@ -191,7 +182,7 @@ void Sys_Quit( int status )
 #ifndef DEDICATED
 	Sys_ShutdownInput();
 #endif
-	WIN_DestroyConsole();
+	WIN_DestroyConsole( qfalse );
 	exit( status );
 }
 
@@ -561,7 +552,7 @@ void WIN_QueEvent( int time, sysEventType_t type, int value, int value2, int ptr
 }
 
 
-sysEvent_t Sys_GetEvent()
+sysEvent_t Sys_GetCheapEvent()
 {
 	PROF_DurationScope();
 
@@ -571,48 +562,14 @@ sysEvent_t Sys_GetEvent()
 		return eventQue[ ( eventTail - 1 ) & MASK_QUED_EVENTS ];
 	}
 
-	// pump the message loop
-	PROF_DurationBegin( "Windows" );
-	MSG msg;
-	while (PeekMessage( &msg, NULL, 0, 0, PM_NOREMOVE )) {
-		if (!GetMessage( &msg, NULL, 0, 0 )) {
-			Com_Quit( 0 );
-		}
-
-		// save the msg time, because wndprocs don't have access to the timestamp
-		// msg.time seems to use values from GetTickCount
-		g_wv.sysMsgTime = Sys_Milliseconds();
-
-		TranslateMessage( &msg );
-		DispatchMessage( &msg );
-	}
-	PROF_DurationEnd();
-
 	// check for console commands
 	PROF_DurationBegin( "Console" );
 	const char* s = WIN_ConsoleInput();
 	if ( s ) {
-		int len = strlen( s ) + 1;
-		char* b = (char*)Z_Malloc( len );
-		Q_strncpyz( b, s, len-1 );
-		WIN_QueEvent( 0, SE_CONSOLE, 0, 0, len, b );
-	}
-	PROF_DurationEnd();
-
-	// check for network packets
-	PROF_DurationBegin( "Network" );
-	msg_t		netmsg;
-	netadr_t	adr;
-	static byte sys_packetReceived[MAX_MSGLEN]; // static or it'll blow half the stack
-	MSG_Init( &netmsg, sys_packetReceived, sizeof( sys_packetReceived ) );
-	if ( Sys_GetPacket( &adr, &netmsg ) ) {
-		// copy out to a seperate buffer for qeueing
-		// the readcount stepahead is for SOCKS support
-		int len = sizeof( netadr_t ) + netmsg.cursize - netmsg.readcount;
-		netadr_t* buf = (netadr_t*)Z_Malloc( len );
-		*buf = adr;
-		memcpy( buf+1, &netmsg.data[netmsg.readcount], netmsg.cursize - netmsg.readcount );
-		WIN_QueEvent( 0, SE_PACKET, 0, 0, len, buf );
+		const int byteCount = (int)strlen( s ) + 1;
+		char* const str = (char*)Z_Malloc( byteCount );
+		memcpy( str, s, byteCount );
+		WIN_QueEvent( 0, SE_CONSOLE, 0, 0, byteCount, str );
 	}
 	PROF_DurationEnd();
 
@@ -627,6 +584,41 @@ sysEvent_t Sys_GetEvent()
 	memset( &ev, 0, sizeof( ev ) );
 	ev.evTime = Sys_Milliseconds();
 	return ev;
+}
+
+
+void Sys_ProcessExpensiveEvents()
+{
+	PROF_DurationBegin( "Windows" );
+#ifndef DEDICATED
+	WIN_ProcessMainWindowEvents();
+#endif
+	WIN_ProcessConsoleWindowEvents();
+	PROF_DurationEnd();
+
+	if ( g_wv.mainWindowThread.exitedEarly ) {
+		Com_Error( ERR_FATAL, "The main window thread exited early" );
+	}
+	if ( g_wv.rawInputThread.exitedEarly ) {
+		Com_Error( ERR_FATAL, "The raw input thread exited early" );
+	}
+
+	// check for network packets
+	PROF_DurationBegin( "Network" );
+	msg_t		netmsg;
+	netadr_t	adr;
+	static byte sys_packetReceived[MAX_MSGLEN]; // static or it'll blow half the stack
+	MSG_Init( &netmsg, sys_packetReceived, sizeof( sys_packetReceived ) );
+	if ( Sys_GetPacket( &adr, &netmsg ) ) {
+		// copy out to a separate buffer for queuing
+		// the readcount step-ahead is for SOCKS support
+		int len = sizeof( netadr_t ) + netmsg.cursize - netmsg.readcount;
+		netadr_t* buf = (netadr_t*)Z_Malloc( len );
+		*buf = adr;
+		memcpy( buf+1, &netmsg.data[netmsg.readcount], netmsg.cursize - netmsg.readcount );
+		WIN_QueEvent( 0, SE_PACKET, 0, 0, len, buf );
+	}
+	PROF_DurationEnd();
 }
 
 
@@ -647,7 +639,7 @@ static void ValidateWindowsVersion()
 	Cvar_Get( "sys_windows", "unknown", CVAR_ROM );
 
 	RTL_OSVERSIONINFOW version;
-	const char* errorMessage = "unknown issue";
+	const char* errorMessage = NULL;
 
 	const HMODULE module = GetModuleHandleA( "ntdll.dll" );
 	if ( module == NULL ) {
@@ -681,10 +673,10 @@ static void ValidateWindowsVersion()
 		(version.dwMajorVersion >= 11);
 	if ( !isSupported )
 		Sys_Error( "%s requires Windows 10 22H2 (10.0.19045) or later", Q3_VERSION );
-	return;
 
 failed_check:
-	Com_Printf( "^1ERROR: Failed to check Windows version: %s\n", errorMessage );
+	if ( errorMessage != NULL )
+		Com_Printf( "^1ERROR: %s: %s\n", __FUNCTION__, errorMessage );
 }
 
 
@@ -738,7 +730,7 @@ static void WIN_MatchStartAlert()
 	const int alerts = cl_matchAlerts->integer;
 	const qbool unfocusedBit = ( alerts & MAF_UNFOCUSED ) != 0;
 	const qbool minimized = !!IsIconic( g_wv.hWnd );
-	const qbool hasFocus = GetFocus() == g_wv.hWnd;
+	const qbool hasFocus = g_wv.activeApp;
 	const qbool enable = minimized || ( unfocusedBit && !hasFocus );
 	if ( !enable )
 		return;
@@ -786,7 +778,7 @@ static void S_Frame()
 
 	qbool mute = qfalse;
 	if ( s_autoMute->integer == AMM_UNFOCUSED ) {
-		const qbool hasFocus = GetFocus() == g_wv.hWnd;
+		const qbool hasFocus = g_wv.activeApp;
 		mute = !hasFocus;
 	} else if ( s_autoMute->integer == AMM_MINIMIZED ) {
 		const qbool minimized = !!IsIconic( g_wv.hWnd );
@@ -1142,7 +1134,7 @@ static void WIN_SetCorePreference()
 }
 
 
-static void WIN_SetThreadName( PCWSTR name )
+void WIN_SetThreadName( PCWSTR name )
 {
 	// SetThreadDescription is only available since Windows 10 version 1607
 

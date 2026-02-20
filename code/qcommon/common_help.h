@@ -63,6 +63,12 @@ S_COLOR_VAL "    2 " S_COLOR_HELP "= JIT-compiled QVM"
 "It's highly recommended to only use " S_COLOR_VAL "125 " S_COLOR_HELP "or " S_COLOR_VAL "250 " S_COLOR_HELP "with V-Sync disabled.\n" \
 "If you see 'connection interruped' with " S_COLOR_VAL "250" S_COLOR_HELP ", set it back to " S_COLOR_VAL "125" S_COLOR_HELP "."
 
+#define help_com_busyWait \
+"framerate cap wait method\n" \
+S_COLOR_VAL "    0 " S_COLOR_HELP "= High-res timer sleep\n" \
+S_COLOR_VAL "    1 " S_COLOR_HELP "= Busy wait\n" \
+"Setting this to " S_COLOR_VAL "1" S_COLOR_HELP " means fewer hitches but a bit more CPU power wasted."
+
 #define help_writeconfig \
 "writes CVars and key binds to a file\n" \
 "Usage: " S_COLOR_CMD "writeconfig " S_COLOR_VAL "<filename> [-f]" S_COLOR_HELP "\n" \

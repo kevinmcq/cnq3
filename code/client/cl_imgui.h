@@ -49,6 +49,7 @@ void TableRow2(const char* item0, float item1, const char* format = "%g");
 bool IsShortcutPressed(ImGuiKey key, ShortcutOptions::Flags flags);
 void ToggleBooleanWithShortcut(bool& value, ImGuiKey key, ShortcutOptions::Flags flags);
 void RadioButton(int* value, float titleWidth, const char* title, int count, ...); // count (const char* name, int value) pairs
+bool RadioButtonsBool(bool* selectFirst, const char* first, const char* second);
 void SaveFileDialog_Open(const char* folder, const char* extension);
 bool SaveFileDialog_Do(); // true when the user clicked the save button
 const char* SaveFileDialog_GetPath();

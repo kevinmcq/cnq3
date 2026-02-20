@@ -94,16 +94,21 @@ cvar_t	*com_noErrorInterrupt;
 
 static cvar_t	*con_completionStyle;	// 0 = legacy, 1 = ET-style
 static cvar_t	*con_history;
+static cvar_t	*com_busyWait;			// 1 = pure busy wait for the framerate cap
 
 int		time_game; // for com_speeds
 
 int		com_frameTime;
 int		com_frameNumber;
 
+int64_t	com_prevAfterCapUS;
+int64_t	com_currAfterCapUS;
+
 qbool	com_errorEntered;
 qbool	com_fullyInitialized;
 
-int64_t	com_nextTargetTimeUS = INT64_MIN;
+int64_t com_targetTimeUS = INT64_MIN;
+static int64_t com_nonAdjustedTargetTimeUS;
 
 static char com_errorMessage[MAXPRINTMSG];
 
@@ -1737,53 +1742,16 @@ static void Com_InitJournaling()
 }
 
 
-static sysEvent_t Com_GetRealEvent()
-{
-	int			r;
-	sysEvent_t	ev;
-
-	// get an event from either the system or the journal file
-	if ( com_journal->integer == 2 ) {
-		r = FS_Read( &ev, sizeof(ev), com_journalFile );
-		if ( r != sizeof(ev) ) {
-			Com_Error( ERR_FATAL, "Error reading from journal file" );
-		}
-		if ( ev.evPtrLength ) {
-			ev.evPtr = Z_Malloc( ev.evPtrLength );
-			r = FS_Read( ev.evPtr, ev.evPtrLength, com_journalFile );
-			if ( r != ev.evPtrLength ) {
-				Com_Error( ERR_FATAL, "Error reading from journal file" );
-			}
-		}
-	} else {
-		ev = Sys_GetEvent();
-
-		// write the journal value out if needed
-		if ( com_journal->integer == 1 ) {
-			r = FS_Write( &ev, sizeof(ev), com_journalFile );
-			if ( r != sizeof(ev) ) {
-				Com_Error( ERR_FATAL, "Error writing to journal file" );
-			}
-			if ( ev.evPtrLength ) {
-				r = FS_Write( ev.evPtr, ev.evPtrLength, com_journalFile );
-				if ( r != ev.evPtrLength ) {
-					Com_Error( ERR_FATAL, "Error writing to journal file" );
-				}
-			}
-		}
-	}
-
-	return ev;
-}
-
-
 static sysEvent_t Com_GetEvent()
 {
+	PROF_DurationScope();
+
 	if ( com_pushedEventsHead > com_pushedEventsTail ) {
 		com_pushedEventsTail++;
 		return com_pushedEvents[ (com_pushedEventsTail-1) & (MAX_PUSHED_EVENTS-1) ];
 	}
-	return Com_GetRealEvent();
+
+	return Sys_GetCheapEvent();
 }
 
 
@@ -2149,7 +2117,13 @@ static const cvarTableItem_t com_cvars[] =
 {
 	{
 		&com_maxfps, "com_maxfps", "125", CVAR_ARCHIVE, CVART_INTEGER, "60", "250", help_com_maxfps,
-		"Framerate cap", CVARCAT_DISPLAY, "If you see 'connection interrupted' online, lower the cap", ""
+		"Framerate cap", CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "If you see 'connection interrupted' online, lower the cap", ""
+	},
+	{
+		&com_busyWait, "com_busyWait", "0", CVAR_ARCHIVE, CVART_BOOL, NULL, NULL, help_com_busyWait,
+		"Framerate cap method", CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "Busy wait -> fewer hitches, a bit more CPU power used", "",
+		CVAR_GUI_VALUE("0", "Sleep", "")
+		CVAR_GUI_VALUE("1", "Busy wait", "")
 	},
 	{ &com_developer, "developer", "0", CVAR_TEMP, CVART_BOOL, NULL, NULL, "enables detailed logging" },
 	{ &com_logfile, "logfile", "0", CVAR_TEMP, CVART_INTEGER, "0", "2", help_com_logfile },
@@ -2434,35 +2408,41 @@ static void Com_FrameSleep( qbool demoPlayback )
 #endif
 	}
 
+	com_nonAdjustedTargetTimeUS = com_targetTimeUS + sleepUS;
+
 	// decide when we should stop sleeping
-	static int64_t targetTimeUS = INT64_MIN;
-	if ( Sys_Microseconds() > targetTimeUS + 3 * sleepUS )
-		targetTimeUS = Sys_Microseconds() + sleepUS;
-	else
-		targetTimeUS += sleepUS;
-	com_nextTargetTimeUS = targetTimeUS + 1000000 / com_maxfps->integer;
+	qbool needSleep = qfalse;
+	const int64_t nowUs = Sys_Microseconds();
+	if ( nowUs < com_targetTimeUS + sleepUS ) {
+		// we're early as expected
+		com_targetTimeUS += sleepUS;
+		needSleep = qtrue;
+	} else if ( nowUs <= com_targetTimeUS + sleepUS + 750 ) {
+		// we missed the mark by a little, try to catch up
+		com_targetTimeUS += sleepUS;
+	} else {
+		// we missed the mark by a lot, shift the cap forward
+		com_targetTimeUS = nowUs;
+	}
+
+	if ( !needSleep )
+		return;
 
 	// sleep if needed
 	if ( com_dedicated->integer ) {
-		while ( targetTimeUS - Sys_Microseconds() > 1000 ) {
+		while ( com_targetTimeUS - Sys_Microseconds() > 1000 ) {
 			NET_Sleep( 1 );
 			Com_EventLoop();
 		}
 	} else {
-		int runEventLoop = 0;
 		if ( preciseCap ) {
-			for ( ;; ) {
-				runEventLoop ^= 1;
-				const int64_t remainingUS = targetTimeUS - Sys_Microseconds();
-				if ( remainingUS > 3000 && runEventLoop )
-					Com_EventLoop();
-				else if ( remainingUS > 0 )
-					Sys_MicroSleep( remainingUS );
-				else
-					break;
-			}
+			const int remainingUS = (int)(com_targetTimeUS - Sys_Microseconds());
+			if ( com_busyWait != NULL && com_busyWait->integer != 0 )
+				Sys_BusyWait( remainingUS );
+			else
+				Sys_MicroSleep( remainingUS );
 		} else {
-			while ( targetTimeUS - Sys_Microseconds() > 1000 ) {
+			while ( com_targetTimeUS - Sys_Microseconds() > 1000 ) {
 				Sys_Sleep( 1 );
 			}
 		}
@@ -2504,7 +2484,19 @@ void Com_Frame( qbool demoPlayback )
 		timeBeforeFirstEvents = Sys_Milliseconds();
 	}
 
+	Sys_ProcessExpensiveEvents();
+#ifndef DEDICATED
+	Sys_ProcessKeyboardAndMouse();
+#endif
 	Com_FrameSleep( demoPlayback );
+	com_prevAfterCapUS = com_currAfterCapUS;
+	com_currAfterCapUS = Sys_Microseconds();
+#if CNQ3_PROFILER
+	const int64_t sleepTarget = com_nonAdjustedTargetTimeUS;
+	const int64_t afterSleep = Sys_Microseconds();
+	PROF_MomentT( "Sleep Target", sleepTarget );
+	PROF_SetFrameValue( PFV_CAP_SLEEP_DELAY, (int)(afterSleep - sleepTarget) );
+#endif
 
 	static int lastTime = 0;
 	lastTime = com_frameTime;
@@ -2566,8 +2558,17 @@ void Com_Frame( qbool demoPlayback )
 		if ( com_speeds->integer ) {
 			timeBeforeEvents = Sys_Milliseconds();
 		}
+
+		PROF_Moment( "Input Sampling" );
+		PROF_SetFrameValue( PFV_CAP_TO_INPUT_DELAY, (int)(Sys_Microseconds() - sleepTarget) );
+
+#ifndef DEDICATED
+		Sys_ProcessKeyboardAndMouse();
+#endif
 		Com_EventLoop();
 		Cbuf_Execute();
+
+		PROF_SetFrameValue( PFV_CAP_TO_CL_DELAY, (int)(Sys_Microseconds() - sleepTarget) );
 
 		//
 		// client side
@@ -3297,7 +3298,7 @@ void History_LoadFromFile( history_t* history )
 
 void History_SaveToFile( const history_t* history )
 {
-	if ( con_history->integer == 0 )
+	if ( con_history == NULL || con_history->integer == 0 )
 		return;
 
 	const fileHandle_t f = FS_FOpenFileWrite( HISTORY_PATH );

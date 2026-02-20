@@ -144,13 +144,6 @@ S_COLOR_VAL "    0 " S_COLOR_HELP "= Default\n" \
 "how desaturated CTF map surfaces look\n" \
 "It applies to the red/blue color-coded surfaces of popular CTF/NTF maps."
 
-#define help_r_sleepThreshold \
-"time cushion (in us) for frame sleep\n" \
-"This is a trade-off between frame time consistency and CPU usage.\n" \
-"Set to " S_COLOR_VAL "2000 " S_COLOR_HELP "if you have a struggling old/low-power CPU.\n" \
-S_COLOR_VAL "2500 " S_COLOR_HELP "should be enough to deal with delayed thread wake-ups.\n" \
-"Use the frame graph to confirm that higher values help on your system."
-
 #define help_r_shadingRate \
 "variable-rate shading (VRS) mode\n" \
 S_COLOR_VAL "    0 " S_COLOR_HELP "= 1x1 (VRS off)\n" \

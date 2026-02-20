@@ -4,6 +4,10 @@ See the end of this file for known issues.
 
 DD Mmm YY - 1.54
 
+add: com_busyWait <0|1> (default: 0) is the framerate cap wait method
+  0 - combination of high-resolution timer sleep and busy wait
+  1 - busy wait only (fewer hitches but a bit more CPU power wasted)
+
 add: the Ctrl-I console shortcut will also insert the current key binding
   e.g. "bind MOUSE1" -> Ctrl-I -> "\bind MOUSE1 +attack"
 
@@ -157,9 +161,16 @@ chg: reworked renderer with 2 new rendering pipelines
 chg: removed cl_drawMouseLag, r_backend, r_frameSleep, r_gpuMipGen, r_alphaToCoverage, r_alphaToCoverageMipBoost
   removed r_d3d11_syncOffsets, r_d3d11_presentMode, r_gl3_geoStream, r_ignoreGLErrors, r_finish, r_khr_debug
   removed r_verbose, r_customaspect, r_speeds, r_msaa, r_showsky, r_showtris
+  removed r_sleepThreshold (see com_busyWait)
   replaced r_swapInterval with r_vsync <0|1> (default: 0) to enable V-Sync
   replaced r_textureMode with r_lego <0|1> (default: 0) to enable nearest-neighbor texture filtering
   replaced r_shownormals with crp_debugNormals <0|1> (default: 0) to draw vertex normals
+  replaced in_mouse with in_raw <0|1> (default: 1) to use the raw input API for both mouse and keyboard
+    in_mouse 0 behavior can still be achieved with /toggleguiinput and /r_debugInput 1
+
+chg: eliminated many sources of hitching (Win32 message loop in the main thread, event journaling, ...)
+
+chg: removed MIDI and joystick support
 
 chg: textures created with a single mip level are no longer resampled to fit power of two dimensions
 

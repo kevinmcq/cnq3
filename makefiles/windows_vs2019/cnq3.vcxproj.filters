@@ -506,13 +506,19 @@
     <ClCompile Include="..\..\code\win32\win_exception.cpp">
       <Filter>win32</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\code\win32\win_glimp.cpp">
+    <ClCompile Include="..\..\code\win32\win_gui.cpp">
+      <Filter>win32</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\code\win32\win_hotkey.cpp">
       <Filter>win32</Filter>
     </ClCompile>
     <ClCompile Include="..\..\code\win32\win_input.cpp">
       <Filter>win32</Filter>
     </ClCompile>
     <ClCompile Include="..\..\code\win32\win_main.cpp">
+      <Filter>win32</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\code\win32\win_rawinput.cpp">
       <Filter>win32</Filter>
     </ClCompile>
     <ClCompile Include="..\..\code\win32\win_shared.cpp">
@@ -522,6 +528,9 @@
       <Filter>win32</Filter>
     </ClCompile>
     <ClCompile Include="..\..\code\win32\win_syscon.cpp">
+      <Filter>win32</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\code\win32\win_video.cpp">
       <Filter>win32</Filter>
     </ClCompile>
     <ClCompile Include="..\..\code\win32\win_wndproc.cpp">
