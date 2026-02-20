@@ -974,25 +974,18 @@ static void WIN_UnregisterDemoExtensions()
 
 static void WIN_RunProcessElevated( const char* cmdLine )
 {
-	char exeFileName[MAX_PATH];
-	if ( GetModuleFileNameA( NULL, exeFileName, sizeof( exeFileName ) ) == 0 ||
-	     GetLastError() == ERROR_INSUFFICIENT_BUFFER ) {
-		Com_Printf( "^1ERROR: WIN_RunProcessElevated: GetModuleFileNameA failed\n" );
-		return;
-	}
-
-	SHELLEXECUTEINFOA shExInfo = { 0 };
-	shExInfo.cbSize = sizeof(shExInfo);
-	shExInfo.fMask = SEE_MASK_NOCLOSEPROCESS;
+	SHELLEXECUTEINFOA shExInfo = {};
+	shExInfo.cbSize = sizeof( shExInfo );
+	shExInfo.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
 	shExInfo.lpVerb = "runas";
-	shExInfo.lpFile = exeFileName;
+	shExInfo.lpFile = __argv[0];
 	shExInfo.lpParameters = cmdLine;
 	shExInfo.nShow = SW_HIDE;
-	if ( ShellExecuteEx( &shExInfo ) ) {
+	if ( ShellExecuteExA( &shExInfo ) && shExInfo.hProcess != NULL ) {
 		WaitForSingleObject( shExInfo.hProcess, INFINITE );
 		CloseHandle( shExInfo.hProcess );
 	} else {
-		Com_Printf("^1ERROR: WIN_RunProcessElevated: ShellExecuteEx failed\n");
+		PrintErrorCode( "ShellExecuteExA", GetLastError() );
 	}
 }
 
