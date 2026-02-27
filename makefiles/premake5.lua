@@ -671,7 +671,6 @@ solution "cnq3"
 			end
 			if os.istarget("windows") then
 				includedirs { string.format("%s/../cnq3tools/aftermath", path_root) }
-				includedirs { string.format("%s/../cnq3tools/nvapi", path_root) }
 				files { string.format("%s/renderer/shaders/**.hlsl", path_src) }
 				files { string.format("%s/renderer/shaders/**.hlsli", path_src) }
 				--[[ remap file paths to not have a top-level "shaders" filter
@@ -703,7 +702,8 @@ solution "cnq3"
 			if os.istarget("windows") then
 				includedirs { path_src.."/imgui" }
 				libdirs { string.format("%s/../cnq3tools/aftermath", path_root) }
-				libdirs { string.format("%s/../cnq3tools/nvapi", path_root) }
+				libdirs { string.format("%s/nvapi", path_src) }
+				links { "nvapi64.lib" }
 				files { string.format("premake5.lua", path_make) }
 				vpaths { ["*"] = "../code/" } -- don't allow "code" to be the parent filter
 			end

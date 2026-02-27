@@ -27,8 +27,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #define D3D_AGILITY_SDK
 //#define D3D_GPU_BASED_VALIDATION
 //#define RHI_DEBUG_FENCE
-//#define RHI_ENABLE_NVAPI
-//#define RHI_ENABLE_NVAPI_RT_VALIDATION
 //#define RHI_ENABLE_AFTERMATH
 
 #if defined(D3D_DEBUG) && defined(RHI_ENABLE_AFTERMATH)
@@ -50,10 +48,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include <strsafe.h> // for StringCchPrintfA
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
-#if defined(RHI_ENABLE_NVAPI)
-#include <nvapi.h>
-#pragma comment(lib, "nvapi64.lib")
-#endif
+#include "../nvapi/nvapi.h"
 #if defined(RHI_ENABLE_AFTERMATH)
 #include <GFSDK_Aftermath.h>
 #pragma comment(lib, "GFSDK_Aftermath_Lib.x64.lib")
@@ -73,6 +68,18 @@ extern "C" { __declspec(dllexport) extern const char* D3D12SDKPath = u8".\\cnq3\
 
 RHIExport rhie;
 RHIInfo rhiInfo;
+
+
+static cvar_t* crp_nvapi_rtvalidation; // NVAPI raytracing debug validation
+
+static const cvarTableItem_t rhi_cvars[] =
+{
+	{
+		&crp_nvapi_rtvalidation, "crp_nvapi_rtvalidation", "0", CVAR_TEMP, CVART_BOOL, NULL, NULL,
+			"raytracing validation\n"
+			"Requires a full renderer restart."
+	}
+};
 
 
 #define VENDORID_INVALID 0xDEAD
@@ -663,9 +670,8 @@ namespace RHI
 		bool barrierOpen;
 
 		// NVIDIA NVAPI
-#if defined(RHI_ENABLE_NVAPI)
 		bool nvapiActive;
-#endif
+		bool nvapiRTValidation;
 
 		// NVIDIA Aftermath
 #if defined(RHI_ENABLE_AFTERMATH)
@@ -1704,6 +1710,33 @@ namespace RHI
 		}
 	}
 
+	static void NVAPI_PrintWarning(NvAPI_Status nr, const char* msg)
+	{
+		NvAPI_ShortString desc;
+		if(NvAPI_GetErrorMessage(nr, desc) == NvAPI_Status::NVAPI_OK)
+		{
+			ri.Printf(PRINT_WARNING, "%s: %s\n", msg, desc);
+		}
+		else
+		{
+			ri.Printf(PRINT_WARNING, "%s\n", msg);
+		}
+	}
+
+	#define NVAPI_Check(Status, Msg) if(Status != NvAPI_Status::NVAPI_OK) NVAPI_PrintWarning(Status, Msg)
+
+	static void __stdcall NVAPI_RTValidationCallback(void* pUserData, NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY severity, const char* messageCode, const char* message, const char* messageDetails)
+	{
+		const char* severityString = "unknown";
+		switch(severity)
+		{
+			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR: severityString = "error"; break;
+			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_WARNING: severityString = "warning"; break;
+			default: break;
+		}
+		OutputDebugStringA(va("NVAPI RT: %s: [%s] %s\n%s\n", severityString, messageCode, message, messageDetails));
+	}
+
 	static bool IsSuitableAdapter(IDXGIAdapter1* adapter)
 	{
 		HRESULT hr = S_OK;
@@ -1852,15 +1885,16 @@ namespace RHI
 		PROF_DurationEnd();
 		rhi.frameLatencyWaitNeeded = true;
 
-#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
 		if(rhi.nvapiActive &&
+			rhi.nvapiRTValidation &&
 			(hr == DXGI_ERROR_DEVICE_REMOVED ||
 			hr == D3DDDIERR_DEVICEREMOVED ||
 			hr == DXGI_ERROR_DEVICE_RESET))
 		{
-			NvAPI_D3D12_FlushRaytracingValidationMessages(rhi.device);
+			const NvAPI_Status nr = NvAPI_D3D12_FlushRaytracingValidationMessages(rhi.device);
+			Q_assert(nr == NvAPI_Status::NVAPI_OK);
+			NVAPI_Check(nr, "NvAPI_D3D12_FlushRaytracingValidationMessages failed");
 		}
-#endif
 
 		enum PresentError
 		{
@@ -3127,19 +3161,6 @@ namespace RHI
 		Cvar_SetMenuData(r_gpuIndex->name, CVARCAT_DISPLAY | CVARCAT_PERFORMANCE, "GPU selection", "Choose the GPU to use", "", values);
 	}
 
-#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
-	static void __stdcall NVAPI_RTValidationCallback(void* pUserData, NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY severity, const char* messageCode, const char* message, const char* messageDetails)
-	{
-		const char* severityString = "unknown";
-		switch(severity)
-		{
-			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_ERROR: severityString = "error"; break;
-			case NVAPI_D3D12_RAYTRACING_VALIDATION_MESSAGE_SEVERITY_WARNING: severityString = "warning"; break;
-		}
-		OutputDebugStringA(va("NVAPI RT: %s: [%s] %s\n%s\n", severityString, messageCode, message, messageDetails));
-	}
-#endif
-
 	static void DrawResourceUsage()
 	{
 		if(BeginTable("Handles", 3))
@@ -3320,8 +3341,8 @@ namespace RHI
 			TableRow(2, "Cache-coherent UMA", rhiInfo.isCacheCoherentUMA ? "YES" : "NO");
 			TableRow(2, "Barycentrics", rhiInfo.hasBarycentrics ? "YES" : "NO");
 
+#if 0
 			// the validation layer reports live objects at shutdown when NvAPI_D3D12_QueryCpuVisibleVidmem is called
-#if defined(RHI_ENABLE_NVAPI)
 			if(rhi.nvapiActive)
 			{
 				NvU64 cvvTotal, cvvFree;
@@ -3490,6 +3511,11 @@ namespace RHI
 	bool Init(const InitDesc& initDesc)
 	{
 		ri.Printf(PRINT_DEVELOPER, "RHI: %s\n", rhi.device == NULL ? "full init" : "partial init");
+
+		if(rhi.device == NULL)
+		{
+			ri.Cvar_RegisterTable(rhi_cvars, ARRAY_LEN(rhi_cvars));
+		}
 
 		Sys_V_Init();
 
@@ -4014,13 +4040,17 @@ namespace RHI
 
 		WaitUntilDeviceIsIdle();
 
-#if defined(RHI_ENABLE_NVAPI)
+		const bool nvapiRequested =
+			initDesc.directDescriptorHeapIndexing && crp_nvapi_rtvalidation->integer != 0; // only the CRP has RT
 		rhi.nvapiActive = false;
-		if(rhi.vendorId == VENDORID_NVIDIA)
+		rhi.nvapiRTValidation = false;
+		if(nvapiRequested && rhi.vendorId == VENDORID_NVIDIA)
 		{
 			NvAPI_Status nr = NvAPI_Initialize();
 			if(nr == NvAPI_Status::NVAPI_OK)
 			{
+				rhi.nvapiActive = true;
+
 				NvAPI_ShortString version;
 				if(NvAPI_GetInterfaceVersionString(version) == NvAPI_Status::NVAPI_OK)
 				{
@@ -4030,30 +4060,36 @@ namespace RHI
 				{
 					ri.Printf(PRINT_ALL, "Opened nvapi.dll\n");
 				}
-				rhi.nvapiActive = true;
 
-#if defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
-				nr = NvAPI_D3D12_EnableRaytracingValidation(rhi.device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE);
-				Q_assert(nr == NvAPI_Status::NVAPI_OK);
-				void* nvapiValidationCallbackHandle = NULL;
-				nr = NvAPI_D3D12_RegisterRaytracingValidationMessageCallback(rhi.device, &NVAPI_RTValidationCallback, NULL, &nvapiValidationCallbackHandle);
-				Q_assert(nr == NvAPI_Status::NVAPI_OK);
-#endif
+				if(crp_nvapi_rtvalidation->integer != 0)
+				{
+					nr = NvAPI_D3D12_EnableRaytracingValidation(rhi.device, NVAPI_D3D12_RAYTRACING_VALIDATION_FLAG_NONE);
+					if(nr == NvAPI_Status::NVAPI_OK)
+					{
+						rhi.nvapiRTValidation = true;
+
+						void* nvapiValidationCallbackHandle = NULL;
+						nr = NvAPI_D3D12_RegisterRaytracingValidationMessageCallback(rhi.device, &NVAPI_RTValidationCallback, NULL, &nvapiValidationCallbackHandle);
+						if(nr == NvAPI_Status::NVAPI_OK)
+						{
+							ri.Printf(PRINT_ALL, "NVAPI raytracing validation is active\n");
+						}
+						else
+						{
+							NVAPI_PrintWarning(nr, "NvAPI_D3D12_RegisterRaytracingValidationMessageCallback failed");
+						}
+					}
+					else
+					{
+						NVAPI_PrintWarning(nr, "NvAPI_D3D12_EnableRaytracingValidation failed");
+					}
+				}
 			}
 			else
 			{
-				NvAPI_ShortString desc;
-				if(NvAPI_GetErrorMessage(nr, desc) == NvAPI_Status::NVAPI_OK)
-				{
-					ri.Printf(PRINT_WARNING, "Failed to load nvapi.dll: %s\n", desc);
-				}
-				else
-				{
-					ri.Printf(PRINT_WARNING, "Failed to load nvapi.dll\n");
-				}
+				NVAPI_PrintWarning(nr, "Failed to load nvapi.dll");
 			}
 		}
-#endif
 
 		rhi.pix.module = LoadLibraryA("cnq3/WinPixEventRuntime.dll");
 		if(rhi.pix.module != NULL)
@@ -4223,14 +4259,12 @@ namespace RHI
 		FreeLibrary(rhi.dxilModule);
 		FreeLibrary(rhi.dxcModule);
 
-#if defined(RHI_ENABLE_NVAPI)
 		if(rhi.nvapiActive)
 		{
 			NvAPI_Unload();
 			rhi.nvapiActive = false;
 		}
-#endif
-		
+
 #if defined(D3D_DEBUG)
 		IDXGIDebug1* debug = NULL;
 		if(SUCCEEDED(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&debug))))
@@ -4289,13 +4323,12 @@ namespace RHI
 			rhi.swapChainBufferIndex = rhi.swapChain->GetCurrentBackBufferIndex();
 		}
 
-#if defined(RHI_ENABLE_NVAPI) && defined(RHI_ENABLE_NVAPI_RT_VALIDATION)
-		if(rhi.nvapiActive)
+		if(rhi.nvapiActive && rhi.nvapiRTValidation)
 		{
 			const NvAPI_Status nr = NvAPI_D3D12_FlushRaytracingValidationMessages(rhi.device);
 			Q_assert(nr == NvAPI_Status::NVAPI_OK);
+			NVAPI_Check(nr, "NvAPI_D3D12_FlushRaytracingValidationMessages failed");
 		}
-#endif
 
 		D3D12MA::Budget budget;
 		rhi.allocator->GetBudget(&budget, NULL);
