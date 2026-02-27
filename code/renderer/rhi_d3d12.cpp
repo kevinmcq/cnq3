@@ -4148,7 +4148,7 @@ namespace RHI
 		rhiInfo.hasInlineRaytracing = hasInlineRaytracing;
 		rhiInfo.hasBarycentrics = hasBarycentrics;
 		rhiInfo.allocatedByteCount = 0;
-		rhiInfo.forceNanoVDBPreviewMode = rhi.vendorId == VENDORID_AMD || rhi.vendorId == VENDORID_INTEL;
+		rhiInfo.forceNanoVDBPreviewMode = true; // the drivers of all 3 vendors fail on this cursed shader now...
 
 		rhi.initialized = true;
 
