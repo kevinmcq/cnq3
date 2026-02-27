@@ -1145,10 +1145,11 @@ int FS_FOpenAbsoluteRead( const char* absPath, fileHandle_t* file )
 		return -1;
 	}
 
-	fhd.fileSize = FS_filelength( *file );
+	// @NOTE: not setting fhd.fileSize to keep the handle alive
+	const int fileSize = FS_filelength( *file );
 	Q_strncpyz( fhd.name, absPath, sizeof( fhd.name ) );
 
-	return fhd.fileSize;
+	return fileSize;
 }
 
 
