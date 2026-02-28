@@ -159,20 +159,6 @@ void World::Init()
 			zppDescriptorTable = CreateDescriptorTable(DescriptorTableDesc("Z pre-pass", zppRootSignature));
 		}
 		{
-			// we could handle all 3 cull mode modes and alpha testing, but we do a partial pre-pass
-			// it wouldn't make sense going any further instead of trying a visibility buffer approach
-			GraphicsPipelineDesc desc("Z pre-pass", zppRootSignature);
-			desc.vertexShader = ShaderByteCode(g_zpp_vs);
-			// @NOTE: we don't have a pixel shader
-			desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
-			desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
-			desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
-			desc.depthStencil.enableDepthTest = true;
-			desc.depthStencil.enableDepthWrites = true;
-			desc.rasterizer.cullMode = CT_FRONT_SIDED;
-			zppPipeline = CreateGraphicsPipeline(desc);
-		}
-		{
 			zppVertexBuffer.Init(zppMaxVertexCount, 3 * sizeof(float));
 			{
 				BufferDesc desc("depth pre-pass vertex", zppVertexBuffer.byteCount, ResourceStates::VertexBufferBit);
@@ -277,6 +263,25 @@ void World::Init()
 			desc.constants[ShaderStage::Pixel].byteCount = sizeof(DynLightPixelRC);
 			dlRootSignature = CreateRootSignature(desc);
 		}
+	}
+
+	//
+	// depth pre-pass
+	//
+	{
+		// we could handle all 3 cull mode modes and alpha testing, but we do a partial pre-pass
+		// it wouldn't make sense going any further instead of trying a visibility buffer approach
+		GraphicsPipelineDesc desc("Z pre-pass", zppRootSignature);
+		desc.vertexShader = ShaderByteCode(g_zpp_vs);
+		// @NOTE: we don't have a pixel shader
+		desc.vertexLayout.AddAttribute(0, ShaderSemantic::Position, DataType::Float32, 3, 0);
+		desc.depthStencil.depthComparison = ComparisonFunction::GreaterEqual;
+		desc.depthStencil.depthStencilFormat = TextureFormat::Depth32_Float;
+		desc.depthStencil.enableDepthTest = true;
+		desc.depthStencil.enableDepthWrites = true;
+		desc.rasterizer.cullMode = CT_FRONT_SIDED;
+		desc.rasterizer.clampDepth = r_depthClamp->integer != 0;
+		zppPipeline = CreateGraphicsPipeline(desc);
 	}
 
 	//
