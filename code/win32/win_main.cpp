@@ -609,7 +609,7 @@ void Sys_ProcessExpensiveEvents()
 	netadr_t	adr;
 	static byte sys_packetReceived[MAX_MSGLEN]; // static or it'll blow half the stack
 	MSG_Init( &netmsg, sys_packetReceived, sizeof( sys_packetReceived ) );
-	if ( Sys_GetPacket( &adr, &netmsg ) ) {
+	while ( Sys_GetPacket( &adr, &netmsg ) ) {
 		// copy out to a separate buffer for queuing
 		// the readcount step-ahead is for SOCKS support
 		int len = sizeof( netadr_t ) + netmsg.cursize - netmsg.readcount;
