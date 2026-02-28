@@ -136,7 +136,6 @@ static void MT_ProcessSysconWindowCommand( const windowCommand_t* command )
 		stringBuffer_t& stringBuffer = g_wv.conCmdStringBuffer;
 		const char* const inputBuffer = stringBuffer.data + command->userData % (uint64_t)ARRAY_LEN( stringBuffer.data );
 		MT_StoreCommand( inputBuffer );
-		Sys_Print( va( "]%s\n", inputBuffer ) );
 		stringBuffer.readIndex = command->userData + (uint64_t)command->dataLength;
 	}
 	else if ( command->type == WCMD_WINDOW_MESSAGE && command->hWnd == s_wcd.hWnd )
@@ -347,9 +346,14 @@ static LONG WINAPI SCT_InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LP
 			Q_strcat( s_wcd.consoleText, sizeof(s_wcd.consoleText), "\n" );
 			SetWindowText( s_wcd.hwndInputLine, "" );
 
-			const uint32_t stringLength = (uint32_t)strlen(inputBuffer);
-			const uint64_t stringIndex = WIN_PushString(&g_wv.conCmdStringBuffer, inputBuffer, stringLength);
-			WIN_PushWindowCommand(&g_wv.conCmdBuffer, WCMD_PROCESS_LINE, stringIndex, stringLength);
+			const char* const echo = va( "]%s\r\n", inputBuffer );
+			SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xFFFF );
+			SendMessage( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
+			SendMessage( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)echo );
+
+			const uint32_t stringLength = (uint32_t)strlen( inputBuffer );
+			const uint64_t stringIndex = WIN_PushString( &g_wv.conCmdStringBuffer, inputBuffer, stringLength );
+			WIN_PushWindowCommand( &g_wv.conCmdBuffer, WCMD_PROCESS_LINE, stringIndex, stringLength );
 
 			return 0;
 		}
