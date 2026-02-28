@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef DEDICATED
 #include <sys/wait.h>
 #endif
+#include <emmintrin.h>
 
 #include "linux_local.h"
 
@@ -66,6 +67,19 @@ void Sys_Sleep( int ms )
 void Sys_MicroSleep( int us )
 {
 	LIN_MicroSleep(us);
+}
+
+
+void Sys_BusyWait( int us )
+{
+	if (us <= 0) {
+		return;
+	}
+
+	const int64_t target = Sys_Microseconds() + us;
+	while (Sys_Microseconds() < target) {
+		_mm_pause();
+	}
 }
 
 
@@ -698,7 +712,7 @@ void Lin_QueEvent( int time, sysEventType_t type, int value, int value2, int ptr
 }
 
 
-sysEvent_t Sys_GetEvent()
+sysEvent_t Sys_GetCheapEvent()
 {
 	// return if we have data
 	if ( eventHead > eventTail ) {
@@ -745,6 +759,11 @@ sysEvent_t Sys_GetEvent()
 	memset( &ev, 0, sizeof( ev ) );
 	ev.evTime = Sys_Milliseconds();
 	return ev;
+}
+
+
+void Sys_ProcessExpensiveEvents()
+{
 }
 
 
