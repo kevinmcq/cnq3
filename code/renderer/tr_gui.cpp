@@ -24,6 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "../client/cl_imgui.h"
 #include "../imgui/imgui_internal.h" // to get the clip rect of a InputTextMultiline
+#include "../qcommon/vm_local.h"
 
 
 qbool CL_IMGUI_IsCustomFontLoaded(const char** customFontName);
@@ -3262,6 +3263,132 @@ static void DrawSettings()
 	ImGui::PopStyleColor(1);
 }
 
+static void DrawImGUI()
+{
+	{
+		static bool activeMetrics = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "Metrics/Debugger...", "", &activeMetrics);
+		if(activeMetrics)
+		{
+			ImGui::ShowMetricsWindow(&activeMetrics);
+		}
+	}
+
+	{
+		static bool activeStack = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "Stack Tool...", "", &activeStack);
+		if(activeStack)
+		{
+			ImGui::ShowIDStackToolWindow(&activeStack);
+		}
+	}
+
+	{
+		static bool activeStyle = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "Style...", "", &activeStyle);
+		if(activeStyle)
+		{
+			if(ImGui::Begin("Style", &activeStyle, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				if(ImGui::BeginTabBar("Style Bar", ImGuiTabBarFlags_None))
+				{
+					if(ImGui::BeginTabItem("Style Editor", NULL, ImGuiTabItemFlags_None))
+					{
+						ImGui::ShowStyleEditor();
+						ImGui::EndTabItem();
+					}
+
+					if(ImGui::BeginTabItem("Style Selector", NULL, ImGuiTabItemFlags_None))
+					{
+						ImGui::ShowStyleSelector("Style Selector");
+						ImGui::EndTabItem();
+					}
+
+					if(ImGui::BeginTabItem("Font Selector", NULL, ImGuiTabItemFlags_None))
+					{
+						ImGui::ShowFontSelector("Font Selector");
+						ImGui::EndTabItem();
+					}
+
+					ImGui::EndTabBar();
+				}
+			}
+			ImGui::End();
+		}
+	}
+
+	{
+		static bool activeGuide = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "User Guide...", "", &activeGuide);
+		if(activeGuide)
+		{
+			if(ImGui::Begin("User guide", &activeGuide, ImGuiWindowFlags_AlwaysAutoResize))
+			{
+				ImGui::ShowUserGuide();
+			}
+			ImGui::End();
+		}
+	}
+
+	{
+		static bool activeDemo = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "Demo...", "", &activeDemo);
+		if(activeDemo)
+		{
+			ImGui::ShowDemoWindow(&activeDemo);
+		}
+	}
+
+	{
+		static bool activeAbout = false;
+		GUI_AddMainMenuItem(GUI_MainMenu::ImGui, "About...", "", &activeAbout);
+		if(activeAbout)
+		{
+			ImGui::ShowAboutWindow(&activeAbout);
+		}
+	}
+}
+
+static void DrawQVM(const char* title, const vm_t* vm)
+{
+	if(vm == NULL)
+	{
+		ImGui::Text("%s: not loaded", title);
+	}
+	else if(vm->entryPoint != NULL)
+	{
+		ImGui::Text("%s: native DLL/SO", title);
+	}
+	else if(vm->compiled)
+	{
+		ImGui::Text("%s: JIT-compiled QVM", title);
+	}
+	else
+	{
+		ImGui::Text("%s: interpreted QVM", title);
+	}
+}
+
+static void DrawQVMs()
+{
+	extern vm_t* cgvm;
+	extern vm_t* uivm;
+	extern vm_t* gvm;
+
+	static bool activeWindow = false;
+	GUI_AddMainMenuItem(GUI_MainMenu::Info, "QVMs...", "", &activeWindow);
+	if(activeWindow)
+	{
+		if(ImGui::Begin("QVMs", &activeWindow, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			DrawQVM("UI   ", uivm);
+			DrawQVM("CGame", cgvm);
+			DrawQVM("Game ", gvm);
+		}
+		ImGui::End();
+	}
+}
+
 void R_DrawGUI()
 {
 	DrawImageList();
@@ -3271,6 +3398,8 @@ void R_DrawGUI()
 	DrawShaderEdit();
 	DrawFrontEndStats();
 	DrawSettings();
+	DrawImGUI();
+	DrawQVMs();
 	PROF_DrawGUI();
 }
 

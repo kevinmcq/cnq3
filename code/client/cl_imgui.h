@@ -69,7 +69,8 @@ bool ApplySearchFilter(const char* string, const char* filter, bool resultOnEmpt
 	M(Tools, "Tools") \
 	M(Info, "Information") \
 	M(Perf, "Performance") \
-	M(Im3D, "Im3D")
+	M(Im3D, "Im3D") \
+	M(ImGui, "ImGui")
 
 #define M(Enum, Desc) Enum,
 struct GUI_MainMenu
