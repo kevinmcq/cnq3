@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2022-2024 Gian 'myT' Schellenbaum
+Copyright (C) 2022-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -730,7 +730,7 @@ void World::DrawGUI()
 
 	static bool active = false;
 	ToggleBooleanWithShortcut(active, ImGuiKey_W, ShortcutOptions::Global);
-	GUI_AddMainMenuItem(GUI_MainMenu::Info, "World rendering", "Ctrl+Shift+W", &active);
+	GUI_AddMainMenuItem(GUI_MainMenu::Info, "World Rendering...", "Ctrl+Shift+W", &active);
 	if(active)
 	{
 		if(ImGui::Begin("World", &active, ImGuiWindowFlags_AlwaysAutoResize))

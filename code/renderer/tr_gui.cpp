@@ -602,7 +602,7 @@ static void DrawImageList()
 {
 	static bool listActive = false;
 	ToggleBooleanWithShortcut(listActive, ImGuiKey_I, ShortcutOptions::Global);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Image Explorer", "Ctrl+Shift+I", &listActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Image Explorer...", "Ctrl+Shift+I", &listActive);
 	if(listActive)
 	{
 		if(ImGui::Begin("Image Explorer", &listActive))
@@ -914,7 +914,7 @@ static void DrawShaderList()
 {
 	static bool listActive = false;
 	ToggleBooleanWithShortcut(listActive, ImGuiKey_S, ShortcutOptions::Global);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Shader Explorer", "Ctrl+Shift+S", &listActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Shader Explorer...", "Ctrl+Shift+S", &listActive);
 	if(listActive)
 	{
 		if(ImGui::Begin("Shader Explorer", &listActive))
@@ -2435,7 +2435,7 @@ static void DrawShaderEdit()
 static void DrawFrontEndStats()
 {
 	static bool active = false;
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Front-end stats", "", &active);
+	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Front-end Stats...", "", &active);
 	if(active)
 	{
 		if(ImGui::Begin("Front-end stats", &active, ImGuiWindowFlags_AlwaysAutoResize))
@@ -3176,7 +3176,7 @@ static void DrawSettings()
 	static bool active = false;
 	static bool restartNeeded = false;
 	ToggleBooleanWithShortcut(active, ImGuiKey_O, ShortcutOptions::Global);
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Client Settings", "Ctrl+Shift+O", &active);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Client Settings...", "Ctrl+Shift+O", &active);
 	if(active)
 	{
 		const ImGuiWindowFlags flags =

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2024 Gian 'myT' Schellenbaum
+Copyright (C) 2024-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -84,7 +84,7 @@ void GBufferViz::Init()
 
 void GBufferViz::DrawVizAndGUI(HTexture renderTarget)
 {
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Show G-Buffer", "", &windowActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Show G-Buffer...", "", &windowActive);
 
 	if(!windowActive)
 	{

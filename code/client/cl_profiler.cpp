@@ -1290,7 +1290,7 @@ void Prof_DrawGUI()
 
 	static bool windowActive = false;
 	ToggleBooleanWithShortcut(windowActive, ImGuiKey_P, ShortcutOptions::Global);
-	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Profiler", "Ctrl+Shift+P", &windowActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Perf, "Profiler...", "Ctrl+Shift+P", &windowActive);
 	if (!windowActive) {
 		return;
 	}

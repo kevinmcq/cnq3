@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-Copyright (C) 2024 Gian 'myT' Schellenbaum
+Copyright (C) 2024-2026 Gian 'myT' Schellenbaum
 
 This file is part of Challenge Quake 3 (CNQ3).
 
@@ -156,7 +156,7 @@ void SunlightEditor::DrawGUI()
 		return;
 	}
 
-	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Edit Sunlight", "", &windowActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Tools, "Edit Sunlight...", "", &windowActive);
 
 	if(!windowActive)
 	{

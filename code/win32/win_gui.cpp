@@ -67,7 +67,7 @@ void Sys_DrawGUI()
 	}
 
 	static bool windowActive = false;
-	GUI_AddMainMenuItem(GUI_MainMenu::Info, "Windows", "", &windowActive);
+	GUI_AddMainMenuItem(GUI_MainMenu::Info, "Windows...", "", &windowActive);
 	if (!windowActive) {
 		return;
 	}
