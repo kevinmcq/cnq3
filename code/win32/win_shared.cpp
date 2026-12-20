@@ -69,19 +69,16 @@ void Sys_MicroSleep( int us )
 	QueryPerformanceFrequency(&frequency);
 	endTime.QuadPart += ((LONGLONG)us * frequency.QuadPart) / 1000000LL;
 
-	if (us <= 1100) {
-		goto busy_wait;
+	if (us > 1100) {
+		const int sleepDuration = us - 1000;
+		PROF_DurationBeginI("WaitForSingleObject", sleepDuration);
+		LARGE_INTEGER dueTime; // negative to be relative, in multiples of 100 nanoseconds
+		dueTime.QuadPart = -10 * LONGLONG(sleepDuration);
+		SetWaitableTimerEx(timer, &dueTime, 0, NULL, NULL, NULL, 0);
+		WaitForSingleObject(timer, INFINITE);
+		PROF_DurationEnd();
 	}
 
-	const int sleepDuration = us - 1000;
-	PROF_DurationBeginI("WaitForSingleObject", sleepDuration);
-	LARGE_INTEGER dueTime; // negative to be relative, in multiples of 100 nanoseconds
-	dueTime.QuadPart = -10 * LONGLONG(sleepDuration);
-	SetWaitableTimerEx(timer, &dueTime, 0, NULL, NULL, NULL, 0);
-	WaitForSingleObject(timer, INFINITE);
-	PROF_DurationEnd();
-
-busy_wait:
 	for (;;) {
 		LARGE_INTEGER currentTime;
 		QueryPerformanceCounter(&currentTime);
@@ -282,29 +279,30 @@ qbool WIN_CreateThread( thread_t* thread, threadFunction_t function )
 	thread->function = function;
 	thread->exitedEarly = qfalse;
 	thread->stopRequested = qfalse;
+	do {
 	thread->initDoneEvent = CreateEventA(NULL, FALSE, FALSE, NULL);
 	if (thread->initDoneEvent == NULL) {
 		PrintErrorCode("CreateEventA", GetLastError());
-		goto clean_up;
+		break;
 	}
 
 	thread->thread = CreateThread(NULL, 0, &WIN_ThreadEntryPoint, thread, 0, NULL);
 	if (thread->thread == NULL) {
 		PrintErrorCode("CreateThread", GetLastError());
-		goto clean_up;
+		break;
 	}
 
 	const HANDLE handles[2] = { thread->initDoneEvent, thread->thread };
 	const DWORD waitResult = WaitForMultipleObjects(2, handles, FALSE, INFINITE);
 	if (waitResult == WAIT_FAILED) {
 		PrintErrorCode("WaitForMultipleObjects", GetLastError());
-		goto clean_up;
+		break;
 	}
 	if (waitResult == WAIT_OBJECT_0) {
 		success = qtrue;
 	}
+	} while (false);
 
-clean_up:
 	if (thread->initDoneEvent != NULL) {
 		CloseHandle(thread->initDoneEvent);
 		thread->initDoneEvent = NULL;

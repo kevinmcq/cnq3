@@ -159,8 +159,8 @@ static qbool GLW_CreateWindow()
 	if (!glInfo.winFullscreen) {
 		dx = ri.Cvar_Get("vid_xpos", "0", 0)->integer;
 		dy = ri.Cvar_Get("vid_ypos", "0", 0)->integer;
-		dx = Com_ClampInt(0, max(0, monRect.right - monRect.left - w), dx);
-		dy = Com_ClampInt(0, max(0, monRect.bottom - monRect.top - h), dy);
+		dx = Com_ClampInt(0, max(0L, monRect.right - monRect.left - w), dx);
+		dy = Com_ClampInt(0, max(0L, monRect.bottom - monRect.top - h), dy);
 	}
 
 	const int x = monRect.left + dx;

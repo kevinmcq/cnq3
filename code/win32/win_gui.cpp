@@ -61,7 +61,7 @@ void Sys_DrawGUI()
 	if (currTime - prevTime >= 125 * 1000) {
 		const uint64_t rate = (uint64_t)1000000 * (currMoves - prevMoves) / (uint64_t)(currTime - prevTime + 1);
 		mouseRate = (int)rate;
-		maxMouseRate = max(maxMouseRate, rate);
+		maxMouseRate = max(maxMouseRate, mouseRate);
 		prevTime = Sys_Microseconds();
 		prevMoves = g_wv.mouseMoves;
 	}

@@ -28,7 +28,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #endif
 #include "win_local.h"
 #include <DbgHelp.h>
-#include <strsafe.h>
 
 
 #if !id386 && !idx64
@@ -221,7 +220,7 @@ static void WIN_CreateDumpFilePath( char* buffer, const char* fileName, SYSTEMTI
 	}
 
 	Q_strncpyz(exc_reportFolderPath, reportPath, sizeof(exc_reportFolderPath));
-	StringCchPrintfA(
+	Com_sprintf(
 		buffer, MAX_PATH, "%s\\%s_%04d.%02d.%02d_%02d.%02d.%02d",
 		exc_reportFolderPath, fileName, time->wYear, time->wMonth, time->wDay,
 		time->wHour, time->wMinute, time->wSecond);
@@ -230,7 +229,7 @@ static void WIN_CreateDumpFilePath( char* buffer, const char* fileName, SYSTEMTI
 static qboolean WIN_GetOSVersion( int* major, int* minor, int* revision )
 {
 	enum { FILE_INFO_SIZE = 4096 };
-	const DWORD fileInfoSize = min(FILE_INFO_SIZE, GetFileVersionInfoSizeA("kernel32.dll", NULL));
+	const DWORD fileInfoSize = min((DWORD)FILE_INFO_SIZE, GetFileVersionInfoSizeA("kernel32.dll", NULL));
 	if (fileInfoSize == 0)
 		return qfalse;
 		
