@@ -63,29 +63,30 @@ static qbool WIN_SetTimerResolution( ULONG nanoSeconds, ULONG* prevNanoSeconds, 
 	qbool success = qfalse;
 	const char* errorMessage = NULL;
 	HMODULE library = LoadLibraryA( "ntdll.dll" );
+	do {
 	if ( library == NULL ) {
 		errorMessage = "failed to open ntdll.dll";
-		goto clean_up;
+		break;
 	}
 
 	NtQueryTimerResolutionFPtr NtQueryTimerResolution = (NtQueryTimerResolutionFPtr)GetProcAddress( library, "NtQueryTimerResolution" );
 	NtSetTimerResolutionFPtr NtSetTimerResolution = (NtSetTimerResolutionFPtr)GetProcAddress( library, "NtSetTimerResolution" );
 	if ( NtQueryTimerResolution == NULL || NtSetTimerResolution == NULL ) {
 		errorMessage = "failed to locate functions";
-		goto clean_up;
+		break;
 	}
 
 	const ULONG desiredRes = nanoSeconds / 100;
 	ULONG minRes, maxRes, prevRes;
 	if ( (*NtQueryTimerResolution)( &minRes, &maxRes, &prevRes ) != 0 ) {
 		errorMessage = "NtQueryTimerResolution failed";
-		goto clean_up;
+		break;
 	}
 
 	ULONG currRes;
 	if ( (*NtSetTimerResolution)( desiredRes, TRUE, &currRes ) != 0 ) {
 		errorMessage = "NtSetTimerResolution failed";
-		goto clean_up;
+		break;
 	}
 
 	if ( prevNanoSeconds != NULL )
@@ -93,8 +94,8 @@ static qbool WIN_SetTimerResolution( ULONG nanoSeconds, ULONG* prevNanoSeconds, 
 	if ( currNanoSeconds != NULL )
 		*currNanoSeconds = currRes * 100;
 	success = qtrue;
+	} while (false);
 
-clean_up:
 	if ( library != NULL )
 		FreeLibrary( library );
 
@@ -641,23 +642,24 @@ static void ValidateWindowsVersion()
 	RTL_OSVERSIONINFOW version;
 	const char* errorMessage = NULL;
 
+	do {
 	const HMODULE module = GetModuleHandleA( "ntdll.dll" );
 	if ( module == NULL ) {
 		errorMessage = "failed to open ntdll.dll";
-		goto failed_check;
+		break;
 	}
 
 	const RtlGetVersionFPtr RtlGetVersion = (RtlGetVersionFPtr)GetProcAddress( module, "RtlGetVersion" );
 	if ( RtlGetVersion == NULL ) {
 		errorMessage = "failed to locate RtlGetVersion";
-		goto failed_check;
+		break;
 	}
 
 	version = {};
 	version.dwOSVersionInfoSize = sizeof( version );
 	if ( RtlGetVersion(&version) != STATUS_SUCCESS ) {
 		errorMessage = "RtlGetVersion failed";
-		goto failed_check;
+		break;
 	}
 
 	const char* const versionString = va( "%d.%d.%d",
@@ -673,8 +675,8 @@ static void ValidateWindowsVersion()
 		(version.dwMajorVersion >= 11);
 	if ( !isSupported )
 		Sys_Error( "%s requires Windows 10 22H2 (10.0.19045) or later", Q3_VERSION );
+	} while (false);
 
-failed_check:
 	if ( errorMessage != NULL )
 		Com_Printf( "^1ERROR: %s: %s\n", __FUNCTION__, errorMessage );
 }

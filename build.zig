@@ -5,7 +5,7 @@ pub fn build(b: *std.Build) void {
         .default_target = .{
             .cpu_arch = .x86_64,
             .os_tag = .windows,
-            .abi = .msvc,
+            .abi = .gnu,
         },
     });
     const optimize = b.standardOptimizeOption(.{});
@@ -24,6 +24,7 @@ pub fn build(b: *std.Build) void {
         "-DWIN32",
         "-D_WIN32",
         "-D_HAS_EXCEPTIONS=0",
+        "-fno-sanitize=undefined",
         "-msse2",
         "-Wno-error",
         "-Wno-date-time",
@@ -49,6 +50,8 @@ pub fn build(b: *std.Build) void {
         "-D_HAS_EXCEPTIONS=0",
         "-fno-rtti",
         "-fno-exceptions",
+        "-fms-extensions",
+        "-fno-sanitize=undefined",
         "-msse2",
         "-Wno-error",
         "-Wno-date-time",
@@ -71,6 +74,7 @@ pub fn build(b: *std.Build) void {
         "-D_HAS_EXCEPTIONS=0",
         "-fno-rtti",
         "-fno-exceptions",
+        "-fms-extensions",
         "-msse2",
         "-Wno-error",
         "-Wno-date-time",
@@ -93,6 +97,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .link_libcpp = (target.result.abi != .msvc),
     });
     botlib_mod.addCMacro("BOTLIB", "1");
     botlib_mod.addCSourceFiles(.{
@@ -245,7 +250,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .link_libcpp = (target.result.abi != .msvc),
     });
+    if (target.result.abi == .gnu) {
+        renderer_mod.addCMacro("WIDL_EXPLICIT_AGGREGATE_RETURNS", "1");
+    }
     renderer_mod.addIncludePath(b.path("code"));
     renderer_mod.addIncludePath(b.path("code/imgui"));
     renderer_mod.addCSourceFiles(.{
@@ -322,6 +331,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .link_libc = true,
+        .link_libcpp = (target.result.abi != .msvc),
     });
     cnq3_mod.addIncludePath(b.path("code/imgui"));
     cnq3_mod.addCSourceFiles(.{
@@ -354,7 +364,6 @@ pub fn build(b: *std.Build) void {
             "code/imgui/imgui_draw.cpp",
             "code/imgui/imgui_tables.cpp",
             "code/imgui/imgui_widgets.cpp",
-            "code/implot/example_implot.cpp",
             "code/implot/implot.cpp",
             "code/implot/implot_demo.cpp",
             "code/implot/implot_items.cpp",
@@ -414,7 +423,14 @@ pub fn build(b: *std.Build) void {
     cnq3_mod.linkLibrary(botlib_lib);
     cnq3_mod.linkLibrary(renderer_lib);
     cnq3_mod.linkLibrary(jpeg_lib);
-    cnq3_mod.addObjectFile(b.path("code/nvapi/nvapi64.lib"));
+    if (target.result.abi == .msvc) {
+        cnq3_mod.addObjectFile(b.path("code/nvapi/nvapi64.lib"));
+    } else {
+        cnq3_mod.addCSourceFile(.{
+            .file = b.path("code/nvapi/nvapi_gnu.cpp"),
+            .flags = cxx_flags,
+        });
+    }
 
     cnq3_mod.linkSystemLibrary("Winmm", .{});
     cnq3_mod.linkSystemLibrary("ws2_32", .{});
@@ -436,10 +452,12 @@ pub fn build(b: *std.Build) void {
         .root_module = cnq3_mod,
         .win32_manifest = b.path("code/win32/client.manifest"),
     });
-    exe.rc_includes = .msvc;
+    exe.rc_includes = if (target.result.abi == .msvc) .msvc else .gnu;
     exe.subsystem = .windows;
     exe.stack_size = 8388608;
-    exe.entry = .{ .symbol_name = "WinMainCRTStartup" };
+    if (target.result.abi == .msvc) {
+        exe.entry = .{ .symbol_name = "WinMainCRTStartup" };
+    }
     b.installArtifact(exe);
 }
 

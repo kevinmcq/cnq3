@@ -24,6 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
 
+#include <cstddef>
 #include "tr_local.h"
 #include "rhi_local.h"
 

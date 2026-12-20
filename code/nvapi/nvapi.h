@@ -41,6 +41,7 @@
 #include"nvapi_lite_surround.h"
 #include"nvapi_lite_stereo.h"
 #include"nvapi_lite_d3dext.h"
+#include"nvapi_lite_salstart.h"
 #ifndef _NVAPI_H
 #define _NVAPI_H
 

@@ -36,6 +36,13 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 #include "rhi_local.h"
 #include <Windows.h>
+#if !defined(_MSC_VER) && defined(__clang__)
+#undef MIDL_INTERFACE
+#define MIDL_INTERFACE(x) struct __declspec(uuid(x))
+#ifdef __uuidof
+#undef __uuidof
+#endif
+#endif
 #include "../win32/win_local.h"
 #include "d3d12/d3d12.h"
 #include <dxgi1_6.h>
@@ -46,7 +53,6 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include <dwmapi.h> // for DwmGetCompositionTimingInfo
 #include <inttypes.h> // for PRIx64
 #include <new>
-#include <strsafe.h> // for StringCchPrintfA
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
 #include "../nvapi/nvapi.h"
@@ -56,6 +62,37 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #endif
 #include "../pix/pix3.h"
 #include "../client/cl_imgui.h"
+
+
+static D3D12_RESOURCE_DESC GetResourceDesc(ID3D12Resource* resource)
+{
+#if defined(_MSC_VER) || !defined(_WIN32)
+	return resource->GetDesc();
+#else
+	D3D12_RESOURCE_DESC desc;
+	return *resource->GetDesc(&desc);
+#endif
+}
+
+static D3D12_CPU_DESCRIPTOR_HANDLE GetCPUHeapStart(ID3D12DescriptorHeap* heap)
+{
+#if defined(_MSC_VER) || !defined(_WIN32)
+	return heap->GetCPUDescriptorHandleForHeapStart();
+#else
+	D3D12_CPU_DESCRIPTOR_HANDLE handle;
+	return *heap->GetCPUDescriptorHandleForHeapStart(&handle);
+#endif
+}
+
+static D3D12_GPU_DESCRIPTOR_HANDLE GetGPUHeapStart(ID3D12DescriptorHeap* heap)
+{
+#if defined(_MSC_VER) || !defined(_WIN32)
+	return heap->GetGPUDescriptorHandleForHeapStart();
+#else
+	D3D12_GPU_DESCRIPTOR_HANDLE handle;
+	return *heap->GetGPUDescriptorHandleForHeapStart(&handle);
+#endif
+}
 
 
 extern int64_t com_targetTimeUS;
@@ -880,7 +917,7 @@ namespace RHI
 		SYSTEMTIME time;
 		GetSystemTime(&time);
 		char filePath[MAX_PATH];
-		StringCchPrintfA(
+		Com_sprintf(
 			filePath, sizeof(filePath), "%s\\cnq3_gpu_crash_%04d.%02d.%02d_%02d.%02d.%02d.txt",
 			reportPath, time.wYear, time.wMonth, time.wDay,
 			time.wHour, time.wMinute, time.wSecond);
@@ -1344,7 +1381,7 @@ namespace RHI
 		Texture& texture = rhi.textures.Get(htexture);
 		Q_assert(!texture.uploading);
 		
-		const D3D12_RESOURCE_DESC textureDesc = texture.texture->GetDesc();
+		const D3D12_RESOURCE_DESC textureDesc = GetResourceDesc(texture.texture);
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
 		UINT64 uploadByteCount;
 		rhi.device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &layout, NULL, NULL, &uploadByteCount);
@@ -1373,7 +1410,7 @@ namespace RHI
 		Texture& texture = rhi.textures.Get(htexture);
 		Q_assert(texture.uploading);
 
-		const D3D12_RESOURCE_DESC textureDesc = texture.texture->GetDesc();
+		const D3D12_RESOURCE_DESC textureDesc = GetResourceDesc(texture.texture);
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
 		rhi.device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &layout, NULL, NULL, NULL);
 
@@ -1498,7 +1535,7 @@ namespace RHI
 
 		Texture& texture = rhi.textures.Get(htexture);
 		Q_assert(texture.desc.format == TextureFormat::R8G8B8A8_UNorm);
-		const D3D12_RESOURCE_DESC textureDesc = texture.texture->GetDesc();
+		const D3D12_RESOURCE_DESC textureDesc = GetResourceDesc(texture.texture);
 		D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
 		rhi.device->GetCopyableFootprints(&textureDesc, 0, 1, 0, &layout, NULL, NULL, NULL);
 		Q_assert(layout.Footprint.Format == DXGI_FORMAT_R8G8B8A8_UNORM);
@@ -1569,7 +1606,7 @@ namespace RHI
 	{
 		heap = CreateDescriptorHeap(heapType, size, false, name);
 		freeList.Init(freeListItems, size);
-		startAddress = heap->GetCPUDescriptorHandleForHeapStart();
+		startAddress = GetCPUHeapStart(heap);
 		descriptorSize = rhi.device->GetDescriptorHandleIncrementSize(heapType);
 		type = heapType;
 	}
@@ -2582,7 +2619,7 @@ namespace RHI
 	static void CopyDescriptor(ID3D12DescriptorHeap* dstHeap, uint32_t dstIndex, DescriptorHeap& srcHeap, uint32_t srcIndex)
 	{
 		Q_assert(srcIndex != InvalidDescriptorIndex);
-		D3D12_CPU_DESCRIPTOR_HANDLE dstHandle = dstHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE dstHandle = GetCPUHeapStart(dstHeap);
 		dstHandle.ptr += dstIndex * srcHeap.descriptorSize;
 		rhi.device->CopyDescriptorsSimple(1, dstHandle, srcHeap.GetCPUHandle(srcIndex), srcHeap.type);
 	}
@@ -2686,7 +2723,7 @@ namespace RHI
 
 		DynamicResources& dr = rhi.dynamicResources;
 		const uint32_t index = dr.srvIndex.Allocate(slotAtIndex0);
-		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = GetCPUHeapStart(dr.genericDescriptorHeap);
 		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		rhi.device->CreateShaderResourceView(resource, &desc, handle);
 
@@ -2704,12 +2741,12 @@ namespace RHI
 
 		DynamicResources& dr = rhi.dynamicResources;
 		const uint32_t index = dr.uavIndex.Allocate();
-		D3D12_CPU_DESCRIPTOR_HANDLE handleGPU = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE handleGPU = GetCPUHeapStart(dr.genericDescriptorHeap);
 		handleGPU.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		rhi.device->CreateUnorderedAccessView(resource, NULL, &desc, handleGPU);
 
 		// make a CPU-visible copy at the same offset in another heap to enable UAV clears
-		D3D12_CPU_DESCRIPTOR_HANDLE handleCPU = dr.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE handleCPU = GetCPUHeapStart(dr.genericCPUDescriptorHeap);
 		handleCPU.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		rhi.device->CreateUnorderedAccessView(resource, NULL, &desc, handleCPU);
 
@@ -2725,7 +2762,7 @@ namespace RHI
 
 		DynamicResources& dr = rhi.dynamicResources;
 		const uint32_t index = dr.cbvIndex.Allocate();
-		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.genericDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = GetCPUHeapStart(dr.genericDescriptorHeap);
 		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 		rhi.device->CreateConstantBufferView(&desc, handle);
 
@@ -2741,7 +2778,7 @@ namespace RHI
 
 		DynamicResources& dr = rhi.dynamicResources;
 		const uint32_t index = dr.samplerIndex.Allocate();
-		D3D12_CPU_DESCRIPTOR_HANDLE handle = dr.samplerDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE handle = GetCPUHeapStart(dr.samplerDescriptorHeap);
 		handle.ptr += index * rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
 		rhi.device->CreateSampler(&desc, handle);
 
@@ -3035,12 +3072,12 @@ namespace RHI
 		if(rhi.commandList->GetType() == D3D12_COMMAND_LIST_TYPE_DIRECT)
 		{
 			rhi.commandList->SetGraphicsRootSignature(dr.rootSignature);
-			rhi.commandList->SetGraphicsRootDescriptorTable(0, dr.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
-			rhi.commandList->SetGraphicsRootDescriptorTable(1, dr.samplerDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+			rhi.commandList->SetGraphicsRootDescriptorTable(0, GetGPUHeapStart(dr.genericDescriptorHeap));
+			rhi.commandList->SetGraphicsRootDescriptorTable(1, GetGPUHeapStart(dr.samplerDescriptorHeap));
 		}
 		rhi.commandList->SetComputeRootSignature(dr.rootSignature);
-		rhi.commandList->SetComputeRootDescriptorTable(0, dr.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
-		rhi.commandList->SetComputeRootDescriptorTable(1, dr.samplerDescriptorHeap->GetGPUDescriptorHandleForHeapStart());
+		rhi.commandList->SetComputeRootDescriptorTable(0, GetGPUHeapStart(dr.genericDescriptorHeap));
+		rhi.commandList->SetComputeRootDescriptorTable(1, GetGPUHeapStart(dr.samplerDescriptorHeap));
 	}
 
 	static void UpdateDynamicResources()
@@ -3382,7 +3419,7 @@ namespace RHI
 				{
 					continue;
 				}
-				const D3D12_RESOURCE_DESC desc = texture->texture->GetDesc();
+				const D3D12_RESOURCE_DESC desc = GetResourceDesc(texture->texture);
 				const uint64_t byteCount = texture->allocation != NULL ? texture->allocation->GetSize() : 0;
 				TableRow(4,
 					texture->desc.name,
@@ -5445,22 +5482,22 @@ namespace RHI
 		{
 			if(sig.desc.pipelineType == PipelineType::Graphics)
 			{
-				rhi.commandList->SetGraphicsRootDescriptorTable(sig.genericTableIndex, table.genericHeap->GetGPUDescriptorHandleForHeapStart());
+				rhi.commandList->SetGraphicsRootDescriptorTable(sig.genericTableIndex, GetGPUHeapStart(table.genericHeap));
 			}
 			else if(sig.desc.pipelineType == PipelineType::Compute)
 			{
-				rhi.commandList->SetComputeRootDescriptorTable(sig.genericTableIndex, table.genericHeap->GetGPUDescriptorHandleForHeapStart());
+				rhi.commandList->SetComputeRootDescriptorTable(sig.genericTableIndex, GetGPUHeapStart(table.genericHeap));
 			}
 		}
 		if(sig.samplerTableIndex != UINT32_MAX)
 		{
 			if(sig.desc.pipelineType == PipelineType::Graphics)
 			{
-				rhi.commandList->SetGraphicsRootDescriptorTable(sig.samplerTableIndex, table.samplerHeap->GetGPUDescriptorHandleForHeapStart());
+				rhi.commandList->SetGraphicsRootDescriptorTable(sig.samplerTableIndex, GetGPUHeapStart(table.samplerHeap));
 			}
 			else if(sig.desc.pipelineType == PipelineType::Compute)
 			{
-				rhi.commandList->SetComputeRootDescriptorTable(sig.samplerTableIndex, table.samplerHeap->GetGPUDescriptorHandleForHeapStart());
+				rhi.commandList->SetComputeRootDescriptorTable(sig.samplerTableIndex, GetGPUHeapStart(table.samplerHeap));
 			}
 		}
 	}
@@ -5785,8 +5822,8 @@ namespace RHI
 
 		const uint32_t descIndex = texture.mips[mipIndex].uavIndex;
 		const UINT descSize = rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = rhi.dynamicResources.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = rhi.dynamicResources.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = GetCPUHeapStart(rhi.dynamicResources.genericCPUDescriptorHeap);
+		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = GetGPUHeapStart(rhi.dynamicResources.genericDescriptorHeap);
 		cpuHandle.ptr += descIndex * descSize;
 		gpuHandle.ptr += descIndex * descSize;
 		rhi.commandList->ClearUnorderedAccessViewUint(gpuHandle, cpuHandle, texture.texture, values, 0, NULL);
@@ -5801,8 +5838,8 @@ namespace RHI
 		const Buffer& buffer = rhi.buffers.Get(hbuffer);
 		const uint32_t descIndex = buffer.uavIndex;
 		const UINT descSize = rhi.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = rhi.dynamicResources.genericCPUDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = rhi.dynamicResources.genericDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+		D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = GetCPUHeapStart(rhi.dynamicResources.genericCPUDescriptorHeap);
+		D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle = GetGPUHeapStart(rhi.dynamicResources.genericDescriptorHeap);
 		cpuHandle.ptr += descIndex * descSize;
 		gpuHandle.ptr += descIndex * descSize;
 		const UINT values[4] = { value, value, value, value };

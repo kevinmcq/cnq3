@@ -243,6 +243,7 @@ void WorldTransp::BeginBatch(const shader_t* shader)
 
 void WorldTransp::EndBatch()
 {
+	do {
 	const int vertexCount = tess.numVertexes;
 	const int indexCount = tess.numIndexes;
 	if(vertexCount <= 0 ||
@@ -250,7 +251,7 @@ void WorldTransp::EndBatch()
 		tess.shader->numStages == 0 ||
 		tess.shader->numTranspPipelines <= 0)
 	{
-		goto clean_up;
+		break;
 	}
 
 	const shader_t* const shader = tess.shader;
@@ -259,7 +260,7 @@ void WorldTransp::EndBatch()
 	if(!db.CanAdd(vertexCount, indexCount, shader->numStages))
 	{
 		Q_assert(!"World surface geometry buffer too small!");
-		goto clean_up;
+		break;
 	}
 
 	RB_DeformTessGeometry(0, vertexCount, 0, indexCount);
@@ -317,8 +318,8 @@ void WorldTransp::EndBatch()
 	}
 
 	db.EndBaseBatch(vertexCount);
+	} while(false);
 
-clean_up:
 	tess.tessellator = Tessellator::None;
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;

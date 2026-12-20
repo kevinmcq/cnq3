@@ -374,13 +374,14 @@ void Prepass::EndBatch()
 	float tempMatrix[16];
 	float normalMatrix[16];
 
+	do {
 	const int vertexCount = tess.numVertexes;
 	const int indexCount = tess.numIndexes;
 	if(vertexCount <= 0 ||
 		indexCount <= 0 ||
 		tess.shader->numStages <= 0)
 	{
-		goto clean_up;
+		break;
 	}
 
 	const shader_t* const shader = tess.shader;
@@ -389,7 +390,7 @@ void Prepass::EndBatch()
 	if(!db.CanAdd(vertexCount, indexCount, shader->numStages))
 	{
 		Q_assert(!"World surface geometry buffer too small!");
-		goto clean_up;
+		break;
 	}
 
 	RB_DeformTessGeometry(0, vertexCount, 0, indexCount);
@@ -458,8 +459,8 @@ void Prepass::EndBatch()
 	db.DrawStage(vertexCount, indexCount);
 
 	db.EndBaseBatch(vertexCount);
+	} while(false);
 
-clean_up:
 	tess.tessellator = Tessellator::None;
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;

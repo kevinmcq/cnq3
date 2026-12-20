@@ -24,6 +24,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #define NK_IMPLEMENTATION
 #define NK_PRIVATE
+#define NK_INCLUDE_FIXED_TYPES
 #define NK_INCLUDE_DEFAULT_ALLOCATOR
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_INCLUDE_FONT_BAKING
@@ -129,6 +130,16 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	nk_font_atlas_init_default(&atlas);
 	nk_font_atlas_begin(&atlas);
 
+	auto cleanUp = [&]() -> qhandle_t
+	{
+		nk_font_atlas_clear(&atlas);
+		if(fontData != NULL)
+		{
+			FS_FreeFile(fontData);
+		}
+		return shaderHandle;
+	};
+
 	struct nk_font_config fontConfigs[16];
 	struct nk_font* fonts[16];
 	int numRangesPerFont[16];
@@ -138,7 +149,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	const int numFonts = *in++;
 	if(numFonts <= 0 || numFonts > ARRAY_LEN(fonts))
 	{
-		goto clean_up;
+		return cleanUp();
 	}
 
 	nk_rune* outRange = ranges;
@@ -158,14 +169,14 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 			overSampleV <= 0 ||
 			numRangePairs <= 0)
 		{
-			goto clean_up;
+			return cleanUp();
 		}
 		numRangesPerFont[i] = (numRangePairs + 1) * 2;
 
 		const int fontSize = FS_ReadFile(filePath, &fontData);
 		if(fontSize <= 0 || fontData == NULL)
 		{
-			goto clean_up;
+			return cleanUp();
 		}
 
 		const nk_rune* const rangeStart = outRange;
@@ -192,7 +203,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	byte* const imgData = (byte*)nk_font_atlas_bake(&atlas, &imgWidth, &imgHeight, NK_FONT_ATLAS_RGBA32);
 	if(imgData == NULL)
 	{
-		goto clean_up;
+		return cleanUp();
 	}
 
 	const char* const name =
@@ -202,7 +213,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	image_t* const image = R_CreateImage(name, imgData, imgWidth, imgHeight, TF_RGBA8, IMG_NOMIPMAP, TW_CLAMP_TO_EDGE);
 	if(image == NULL)
 	{
-		goto clean_up;
+		return cleanUp();
 	}
 
 	shaderHandle = RE_RegisterShaderFromImage(name, image);
@@ -213,7 +224,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 		if(fonts[i]->fallback < atlas.glyphs ||
 			fonts[i]->fallback >= atlas.glyphs + atlas.glyph_count)
 		{
-			goto clean_up;
+			return cleanUp();
 		}
 	}
 
@@ -229,7 +240,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	if(numRanges <= 0 || numRanges % 2 != 0)
 	{
 		shaderHandle = 0;
-		goto clean_up;
+		return cleanUp();
 	}
 	numRanges += 2;
 	
@@ -242,7 +253,7 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 	if(numEntries * 4 > outSize)
 	{
 		shaderHandle = 0;
-		goto clean_up;
+		return cleanUp();
 	}
 
 	int firstRange = 0;
@@ -291,12 +302,5 @@ qhandle_t RE_NK_CreateFontAtlas(vmIndex_t vmIndex, byte* outBuf, int outSize, co
 
 	Q_assert(out == (int*)outBuf + numEntries);
 
-clean_up:
-	nk_font_atlas_clear(&atlas);
-	if(fontData != NULL)
-	{
-		FS_FreeFile(fontData);
-	}
-
-	return shaderHandle;
+	return cleanUp();
 }

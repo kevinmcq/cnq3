@@ -485,6 +485,7 @@ void World::BeginBatch(const shader_t* shader, bool hasStaticGeo, BatchType::Id 
 
 void World::EndBatch()
 {
+	do {
 	const int vertexCount = tess.numVertexes;
 	const int indexCount = tess.numIndexes;
 	if((!batchHasStaticGeo && vertexCount <= 0) ||
@@ -492,7 +493,7 @@ void World::EndBatch()
 		tess.shader->numStages == 0 ||
 		tess.shader->numPipelines <= 0)
 	{
-		goto clean_up;
+		break;
 	}
 
 	if(batchType == BatchType::DynamicLight)
@@ -500,7 +501,7 @@ void World::EndBatch()
 		if(tess.shader->lightingStages[ST_DIFFUSE] < 0 ||
 			tess.shader->lightingStages[ST_DIFFUSE] >= MAX_SHADER_STAGES)
 		{
-			goto clean_up;
+			break;
 		}
 	}
 
@@ -508,7 +509,7 @@ void World::EndBatch()
 	if(r_debugSort->value > 0.0f &&
 		r_debugSort->value < tess.shader->sort)
 	{
-		goto clean_up;
+		break;
 	}
 
 	GeometryBuffers& db = dynBuffers[GetFrameIndex()];
@@ -516,7 +517,7 @@ void World::EndBatch()
 		!db.indexBuffer.CanAdd(indexCount))
 	{
 		Q_assert(!"Dynamic buffer too small!");
-		goto clean_up;
+		break;
 	}
 
 	const shader_t* const shader = tess.shader;
@@ -676,8 +677,8 @@ void World::EndBatch()
 		db.vertexBuffers.EndBatch(tess.numVertexes);
 	}
 	db.indexBuffer.EndBatch(tess.numIndexes);
+	} while(false);
 
-clean_up:
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;
 }
