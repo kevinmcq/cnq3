@@ -22,6 +22,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 
 
 #include <Windows.h>
+#include <algorithm>
 #include <stdarg.h>
 #include <stdio.h>
 #include <assert.h>
@@ -216,7 +217,7 @@ struct CommandData
 		int l = 0;
 		for(int i = 0; i < commandCount; i++)
 		{
-			l = max(l, commandLengths[i]);
+			l = (std::max)(l, commands[i].length);
 		}
 
 		return l;
@@ -944,7 +945,7 @@ int main(int /*argc*/, const char** argv)
 
 	SYSTEM_INFO systeminfo;
 	GetSystemInfo(&systeminfo);
-	maxThreadCount = min((int)systeminfo.dwNumberOfProcessors / 2, 16);
+	maxThreadCount = (std::min)((int)systeminfo.dwNumberOfProcessors / 2, 16);
 
 	const char* const rendererPath = va("%s\\code\\renderer", repoPath);
 	const char* const shaderPath = Canonicalize(va("%s\\shaders", rendererPath));
