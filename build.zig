@@ -325,6 +325,64 @@ pub fn build(b: *std.Build) void {
     });
 
     // -------------------------------------------------------------------------
+    // Shared engine / server / Win32 source lists
+    // -------------------------------------------------------------------------
+    const common_cpp_files: []const []const u8 = &.{
+        "code/qcommon/cm_load.cpp",
+        "code/qcommon/cm_patch.cpp",
+        "code/qcommon/cm_polylib.cpp",
+        "code/qcommon/cm_test.cpp",
+        "code/qcommon/cm_trace.cpp",
+        "code/qcommon/cmd.cpp",
+        "code/qcommon/common.cpp",
+        "code/qcommon/crash.cpp",
+        "code/qcommon/cvar.cpp",
+        "code/qcommon/files.cpp",
+        "code/qcommon/huffman.cpp",
+        "code/qcommon/huffman_static.cpp",
+        "code/qcommon/json.cpp",
+        "code/qcommon/md4.cpp",
+        "code/qcommon/md5.cpp",
+        "code/qcommon/msg.cpp",
+        "code/qcommon/net_chan.cpp",
+        "code/qcommon/net_ip.cpp",
+        "code/qcommon/unzip.cpp",
+        "code/qcommon/vm.cpp",
+        "code/qcommon/vm_interpreted.cpp",
+        "code/qcommon/vm_x86.cpp",
+        "code/server/sv_bot.cpp",
+        "code/server/sv_ccmds.cpp",
+        "code/server/sv_client.cpp",
+        "code/server/sv_game.cpp",
+        "code/server/sv_init.cpp",
+        "code/server/sv_main.cpp",
+        "code/server/sv_net_chan.cpp",
+        "code/server/sv_snapshot.cpp",
+        "code/server/sv_world.cpp",
+        "code/win32/win_exception.cpp",
+        "code/win32/win_main.cpp",
+        "code/win32/win_shared.cpp",
+        "code/win32/win_syscon.cpp",
+    };
+
+    const common_c_files: []const []const u8 = &.{
+        "code/qcommon/q_math.c",
+        "code/qcommon/q_shared.c",
+    };
+
+    const common_win_libs: []const []const u8 = &.{
+        "Winmm",
+        "ws2_32",
+        "Version",
+        "Shlwapi",
+        "User32",
+        "Gdi32",
+        "Shell32",
+        "Ole32",
+        "Advapi32",
+    };
+
+    // -------------------------------------------------------------------------
     // 4. cnq3 client executable
     // -------------------------------------------------------------------------
     const cnq3_mod = b.createModule(.{
@@ -367,56 +425,22 @@ pub fn build(b: *std.Build) void {
             "code/implot/implot.cpp",
             "code/implot/implot_demo.cpp",
             "code/implot/implot_items.cpp",
-            "code/qcommon/cm_load.cpp",
-            "code/qcommon/cm_patch.cpp",
-            "code/qcommon/cm_polylib.cpp",
-            "code/qcommon/cm_test.cpp",
-            "code/qcommon/cm_trace.cpp",
-            "code/qcommon/cmd.cpp",
-            "code/qcommon/common.cpp",
-            "code/qcommon/crash.cpp",
-            "code/qcommon/cvar.cpp",
-            "code/qcommon/files.cpp",
-            "code/qcommon/huffman.cpp",
-            "code/qcommon/huffman_static.cpp",
-            "code/qcommon/json.cpp",
-            "code/qcommon/md4.cpp",
-            "code/qcommon/md5.cpp",
-            "code/qcommon/msg.cpp",
-            "code/qcommon/net_chan.cpp",
-            "code/qcommon/net_ip.cpp",
-            "code/qcommon/unzip.cpp",
-            "code/qcommon/vm.cpp",
-            "code/qcommon/vm_interpreted.cpp",
-            "code/qcommon/vm_x86.cpp",
-            "code/server/sv_bot.cpp",
-            "code/server/sv_ccmds.cpp",
-            "code/server/sv_client.cpp",
-            "code/server/sv_game.cpp",
-            "code/server/sv_init.cpp",
-            "code/server/sv_main.cpp",
-            "code/server/sv_net_chan.cpp",
-            "code/server/sv_snapshot.cpp",
-            "code/server/sv_world.cpp",
-            "code/win32/win_exception.cpp",
             "code/win32/win_gui.cpp",
             "code/win32/win_hotkey.cpp",
             "code/win32/win_input.cpp",
-            "code/win32/win_main.cpp",
             "code/win32/win_rawinput.cpp",
-            "code/win32/win_shared.cpp",
             "code/win32/win_snd.cpp",
-            "code/win32/win_syscon.cpp",
             "code/win32/win_video.cpp",
             "code/win32/win_wndproc.cpp",
         },
         .flags = cxx_flags,
     });
     cnq3_mod.addCSourceFiles(.{
-        .files = &.{
-            "code/qcommon/q_math.c",
-            "code/qcommon/q_shared.c",
-        },
+        .files = common_cpp_files,
+        .flags = cxx_flags,
+    });
+    cnq3_mod.addCSourceFiles(.{
+        .files = common_c_files,
         .flags = c_flags,
     });
 
@@ -432,18 +456,12 @@ pub fn build(b: *std.Build) void {
         });
     }
 
-    cnq3_mod.linkSystemLibrary("Winmm", .{});
-    cnq3_mod.linkSystemLibrary("ws2_32", .{});
-    cnq3_mod.linkSystemLibrary("Version", .{});
-    cnq3_mod.linkSystemLibrary("Shlwapi", .{});
+    for (common_win_libs) |lib_name| {
+        cnq3_mod.linkSystemLibrary(lib_name, .{});
+    }
     cnq3_mod.linkSystemLibrary("D3D12", .{});
     cnq3_mod.linkSystemLibrary("DXGI", .{});
     cnq3_mod.linkSystemLibrary("Dwmapi", .{});
-    cnq3_mod.linkSystemLibrary("User32", .{});
-    cnq3_mod.linkSystemLibrary("Gdi32", .{});
-    cnq3_mod.linkSystemLibrary("Shell32", .{});
-    cnq3_mod.linkSystemLibrary("Ole32", .{});
-    cnq3_mod.linkSystemLibrary("Advapi32", .{});
 
     cnq3_mod.addWin32ResourceFile(.{ .file = b.path("code/win32/winquake.rc") });
 
@@ -458,7 +476,78 @@ pub fn build(b: *std.Build) void {
     if (target.result.abi == .msvc) {
         exe.entry = .{ .symbol_name = "WinMainCRTStartup" };
     }
-    b.installArtifact(exe);
+    const install_client = b.addInstallArtifact(exe, .{});
+    b.getInstallStep().dependOn(&install_client.step);
+
+    const client_step = b.step("client", "Build cnq3 client executable");
+    client_step.dependOn(&install_client.step);
+
+    // -------------------------------------------------------------------------
+    // 5. cnq3-server dedicated server executable
+    // -------------------------------------------------------------------------
+    const server_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .link_libcpp = (target.result.abi != .msvc),
+    });
+    server_mod.addCMacro("DEDICATED", "1");
+    server_mod.addCSourceFiles(.{
+        .files = common_cpp_files,
+        .flags = cxx_flags,
+    });
+    server_mod.addCSourceFiles(.{
+        .files = common_c_files,
+        .flags = c_flags,
+    });
+    server_mod.linkLibrary(botlib_lib);
+    for (common_win_libs) |lib_name| {
+        server_mod.linkSystemLibrary(lib_name, .{});
+    }
+    server_mod.addWin32ResourceFile(.{ .file = b.path("code/win32/winquake.rc") });
+
+    const server_exe = b.addExecutable(.{
+        .name = "cnq3-server",
+        .root_module = server_mod,
+    });
+    server_exe.rc_includes = if (target.result.abi == .msvc) .msvc else .gnu;
+    server_exe.subsystem = .windows;
+    server_exe.stack_size = 8388608;
+    if (target.result.abi == .msvc) {
+        server_exe.entry = .{ .symbol_name = "WinMainCRTStartup" };
+    }
+    const install_server = b.addInstallArtifact(server_exe, .{});
+    b.getInstallStep().dependOn(&install_server.step);
+
+    const server_step = b.step("server", "Build cnq3-server executable");
+    server_step.dependOn(&install_server.step);
+
+    // -------------------------------------------------------------------------
+    // 6. shadercomp shader compiler tool executable
+    // -------------------------------------------------------------------------
+    const shadercomp_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .link_libcpp = (target.result.abi != .msvc),
+    });
+    shadercomp_mod.addCSourceFile(.{
+        .file = b.path("code/shadercomp/shadercomp.cpp"),
+        .flags = cxx_flags,
+    });
+    shadercomp_mod.linkSystemLibrary("Shlwapi", .{});
+    shadercomp_mod.linkSystemLibrary("Winmm", .{});
+
+    const shadercomp_exe = b.addExecutable(.{
+        .name = "shadercomp",
+        .root_module = shadercomp_mod,
+    });
+    shadercomp_exe.subsystem = .console;
+    const install_shadercomp = b.addInstallArtifact(shadercomp_exe, .{});
+    b.getInstallStep().dependOn(&install_shadercomp.step);
+
+    const shadercomp_step = b.step("shadercomp", "Build shadercomp executable");
+    shadercomp_step.dependOn(&install_shadercomp.step);
 }
 
 fn findNasm(b: *std.Build) []const u8 {
