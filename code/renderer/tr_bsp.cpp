@@ -1567,8 +1567,12 @@ static void R_LoadEntities( const lump_t* l )
 
 	// store for reference by the cgame
 	w->entityString = RI_New<char>( l->filelen + 1 );
-	strcpy( w->entityString, p );
+	if ( l->filelen > 0 ) {
+		memcpy( w->entityString, p, l->filelen );
+	}
+	w->entityString[l->filelen] = '\0';
 	w->entityParsePoint = w->entityString;
+	p = w->entityString;
 
 	const char* token = COM_ParseExt( &p, qtrue );
 	if (!*token || *token != '{')

@@ -221,13 +221,20 @@ static void FindGrids(FileGrid* grids, fileHandle_t fh, int byteCount, const VDB
 
 	// for all grids
 	uint32_t gridByteCounts[16] = {};
-	Q_assert(fileHeader.gridCount <= ARRAY_LEN(gridByteCounts));
+	if(fileHeader.gridCount > ARRAY_LEN(gridByteCounts))
+	{
+		Q_assert(fileHeader.gridCount <= ARRAY_LEN(gridByteCounts));
+		return;
+	}
 
 	// for grids of interest
-	int fileToCNQ3[FileGrid::Count];
-	for(int g = 0; g < FileGrid::Count; g++)
+	int fileToCNQ3[ARRAY_LEN(gridByteCounts)];
+	for(uint32_t g = 0; g < ARRAY_LEN(fileToCNQ3); g++)
 	{
 		fileToCNQ3[g] = -1;
+	}
+	for(int g = 0; g < FileGrid::Count; g++)
+	{
 		grids[g].byteOffset = 0;
 		grids[g].byteCount = 0;
 	}
@@ -238,9 +245,15 @@ static void FindGrids(FileGrid* grids, fileHandle_t fh, int byteCount, const VDB
 		FileGridHeader gridHeader;
 		FS_Read(&gridHeader, sizeof(gridHeader), fh);
 
-		char gridName[64];
-		Q_assert(gridHeader.gridNameLength <= ARRAY_LEN(gridName));
-		FS_Read(gridName, (int)gridHeader.gridNameLength, fh);
+		char gridName[64] = {};
+		Q_assert(gridHeader.gridNameLength < ARRAY_LEN(gridName));
+		const uint32_t nameReadBytes = gridHeader.gridNameLength < ARRAY_LEN(gridName) ? gridHeader.gridNameLength : ARRAY_LEN(gridName) - 1;
+		FS_Read(gridName, (int)nameReadBytes, fh);
+		gridName[nameReadBytes] = '\0';
+		if(gridHeader.gridNameLength > nameReadBytes)
+		{
+			FS_Seek(fh, (int)(gridHeader.gridNameLength - nameReadBytes), FS_SEEK_CUR);
+		}
 
 		// vdb_lod.exe auto-renames "density" to "density_level_2" for mip level 2
 		if(Q_stristr(gridName, desc.smokeGridName) != NULL)
@@ -449,7 +462,7 @@ void NanoVDBManager::BeforeFrame()
 			}
 			else
 			{
-				requestedByteCount += frame2.smokeByteOffset + frame2.fireByteCount;
+				requestedByteCount += frame2.smokeByteCount + frame2.fireByteCount;
 			}
 
 			drawInst.buffer = streamBuffer;
@@ -637,6 +650,20 @@ bool NanoVDBManager::AddSequence(const VDBSequenceDesc& desc)
 
 			firstFrameIndex = cpuFrames.count;
 			char** fileList = ri.FS_ListFiles(desc.folderPath, ".nvdb", &fileCount);
+			if(fileCount <= 0)
+			{
+				ri.FS_FreeFileList(fileList);
+				ri.Printf(PRINT_WARNING, "^3WARNING: invalid NanoVDB folder '%s'\n", desc.folderPath);
+				return false;
+			}
+
+			if(cpuFrames.count + fileCount > cpuFrames.capacity)
+			{
+				ri.FS_FreeFileList(fileList);
+				ri.Printf(PRINT_WARNING, "^3WARNING: NanoVDB frame limit reached\n");
+				return false;
+			}
+
 			for(int f = 0; f < fileCount; f++)
 			{
 				FileGrid grids[FileGrid::Count] = {};
@@ -664,18 +691,6 @@ bool NanoVDBManager::AddSequence(const VDBSequenceDesc& desc)
 				}
 			}
 			ri.FS_FreeFileList(fileList);
-
-			if(fileCount <= 0)
-			{
-				ri.Printf(PRINT_WARNING, "^3WARNING: invalid NanoVDB folder '%s'\n", desc.folderPath);
-				return false;
-			}
-
-			if(cpuFrames.count + fileCount > cpuFrames.capacity)
-			{
-				ri.Printf(PRINT_WARNING, "^3WARNING: NanoVDB frame limit reached\n");
-				return false;
-			}
 
 			ri.Printf(PRINT_ALL, "NanoVDB: analyzed %s in %d ms\n", desc.folderPath, Sys_Milliseconds() - startTimeMS);
 		}

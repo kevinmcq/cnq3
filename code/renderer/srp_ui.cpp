@@ -195,8 +195,8 @@ void UI::CmdSetColor(const uiSetColorCommand_t& cmd)
 
 void UI::CmdDrawQuad(const uiDrawQuadCommand_t& cmd)
 {
-	if(vertexCount + 4 > maxVertexCount ||
-		indexCount + 6 > maxIndexCount)
+	if(firstVertex + vertexCount + 4 > maxVertexCount ||
+		firstIndex + indexCount + 6 > maxIndexCount)
 	{
 		return;
 	}
@@ -247,8 +247,8 @@ void UI::CmdDrawQuad(const uiDrawQuadCommand_t& cmd)
 
 void UI::CmdDrawTriangle(const uiDrawTriangleCommand_t& cmd)
 {
-	if(vertexCount + 3 > maxVertexCount ||
-		indexCount + 3 > maxIndexCount)
+	if(firstVertex + vertexCount + 3 > maxVertexCount ||
+		firstIndex + indexCount + 3 > maxIndexCount)
 	{
 		return;
 	}

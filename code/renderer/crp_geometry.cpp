@@ -130,7 +130,7 @@ void GeoBuffers::UploadBase()
 		const uint64_t byteOffset = batchOffset * buffer.stride;
 		const uint64_t byteCount = tess.numVertexes * buffer.stride;
 		Q_assert(byteOffset + byteCount <= UINT32_MAX);
-		Q_assert(byteOffset + byteCount <= buffer.totalCount);
+		Q_assert(byteOffset + byteCount <= buffer.byteCount);
 	}
 #endif
 
