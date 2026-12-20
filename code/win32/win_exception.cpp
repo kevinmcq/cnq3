@@ -424,10 +424,19 @@ static int WINAPI WIN_WriteExceptionFiles( EXCEPTION_POINTERS* pExceptionPointer
 {
 	// No exception info?
 	if (!pExceptionPointers) {
-		__try {
-			// Generate an exception to get a proper context.
-			RaiseException(EXCEPTION_BREAKPOINT, 0, 0, NULL);
-		} __except (WIN_WriteExceptionFiles(GetExceptionInformation()), EXCEPTION_CONTINUE_EXECUTION) {}
+		CONTEXT ctx;
+		EXCEPTION_RECORD rec;
+		EXCEPTION_POINTERS ep;
+		ZeroMemory(&ctx, sizeof(ctx));
+		ZeroMemory(&rec, sizeof(rec));
+		RtlCaptureContext(&ctx);
+		rec.ExceptionCode = EXCEPTION_BREAKPOINT;
+#if idx64
+		rec.ExceptionAddress = (PVOID)ctx.Rip;
+#endif
+		ep.ContextRecord = &ctx;
+		ep.ExceptionRecord = &rec;
+		WIN_WriteExceptionFilesImpl(&ep);
 
 		return EXCEPTION_EXECUTE_HANDLER;
 	}
@@ -525,41 +534,39 @@ static qbool exc_exitCalled = qfalse;
 static qbool exc_quietMode = qfalse;
 static int exc_quietModeDlgRes = IDYES;
 
+static volatile LONG exc_inHandler = 0;
+
 static LONG WIN_HandleCrash( EXCEPTION_POINTERS* ep )
 {
-	__try {
-		WIN_EndTimePeriod(); // system timer resolution
-	} __except (EXCEPTION_EXECUTE_HANDLER) {}
+	if (InterlockedCompareExchange(&exc_inHandler, 1, 0) != 0)
+		ExitProcess(666);
+
+	WIN_EndTimePeriod(); // system timer resolution
 
 #ifndef DEDICATED
-	__try {
-		CL_MapDownload_CrashCleanUp();
-	} __except(EXCEPTION_EXECUTE_HANDLER) {}
+	CL_MapDownload_CrashCleanUp();
 #endif
 
-	if (IsDebuggerPresent() && WIN_WouldDebuggingBeOkay())
+	if (IsDebuggerPresent() && WIN_WouldDebuggingBeOkay()) {
+		InterlockedExchange(&exc_inHandler, 0);
 		return EXCEPTION_CONTINUE_SEARCH;
+	}
 
 #ifndef DEDICATED
-	__try {
-		wasDevModeValid = g_wv.cdsDevModeValid;
-		if (g_wv.cdsDevModeValid)
-			WIN_SetDesktopDisplaySettings();
-	} __except (EXCEPTION_EXECUTE_HANDLER) {}
+	wasDevModeValid = g_wv.cdsDevModeValid;
+	if (g_wv.cdsDevModeValid)
+		WIN_SetDesktopDisplaySettings();
 
 	if (g_wv.hWnd != NULL) {
-		__try {
-			wasMinimized = (qbool)!!IsIconic(g_wv.hWnd);
-		} __except(EXCEPTION_EXECUTE_HANDLER) {}
-
-		__try {
-			ShowWindow(g_wv.hWnd, SW_MINIMIZE);
-		} __except(EXCEPTION_EXECUTE_HANDLER) {}
+		wasMinimized = (qbool)!!IsIconic(g_wv.hWnd);
+		ShowWindow(g_wv.hWnd, SW_MINIMIZE);
 	}
 #endif
 
-	if (exc_exitCalled || IsDebuggerPresent())
+	if (exc_exitCalled || IsDebuggerPresent()) {
+		InterlockedExchange(&exc_inHandler, 0);
 		return EXCEPTION_CONTINUE_SEARCH;
+	}
 
 	static const char* mbTitle = "CNQ3 Crash";
 	static const char* mbMsg = "CNQ3 crashed!\n\nYes to generate a crash report\nNo to continue after attaching a debugger\nCancel to quit";
@@ -573,6 +580,7 @@ static LONG WIN_HandleCrash( EXCEPTION_POINTERS* ep )
 				MessageBoxA(NULL, "CNQ3's crash report generation failed!\nExiting now", mbTitle, MB_OK | MB_ICONERROR);
 		}		
 	} else if (result == IDNO && IsDebuggerPresent()) {
+		InterlockedExchange(&exc_inHandler, 0);
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
 

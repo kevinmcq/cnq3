@@ -45,6 +45,7 @@ along with Challenge Quake 3. If not, see <https://www.gnu.org/licenses/>.
 #include "d3d12/dxcapi.h"
 #include <dwmapi.h> // for DwmGetCompositionTimingInfo
 #include <inttypes.h> // for PRIx64
+#include <new>
 #include <strsafe.h> // for StringCchPrintfA
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
 #include "D3D12MemAlloc.h"
@@ -1096,7 +1097,7 @@ namespace RHI
 		}
 
 		ID3D12DescriptorHeap* heap;
-		D3D12_DESCRIPTOR_HEAP_DESC heapDesc = { 0 };
+		D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
 		heapDesc.Type = type;
 		heapDesc.Flags = shaderVisible ? D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE : D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 		heapDesc.NumDescriptors = size;
@@ -1183,7 +1184,7 @@ namespace RHI
 		bufferByteOffset = 0;
 		mappedBuffer = MapBuffer(uploadHBuffer);
 
-		D3D12_COMMAND_QUEUE_DESC queueDesc = { 0 };
+		D3D12_COMMAND_QUEUE_DESC queueDesc = {};
 		queueDesc.Type = D3D12_COMMAND_LIST_TYPE_COPY;
 		queueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
 		queueDesc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
@@ -3913,7 +3914,7 @@ namespace RHI
 		}
 
 		{
-			D3D12_COMMAND_QUEUE_DESC commandQueueDesc = { 0 };
+			D3D12_COMMAND_QUEUE_DESC commandQueueDesc = {};
 			commandQueueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
 			commandQueueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
 			commandQueueDesc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
@@ -4015,7 +4016,7 @@ namespace RHI
 
 		for(uint32_t f = 0; f < FrameCount; ++f)
 		{
-			D3D12_QUERY_HEAP_DESC desc = { 0 };
+			D3D12_QUERY_HEAP_DESC desc = {};
 			desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
 			desc.Count = MaxDurationQueries * 2;
 			desc.NodeMask = 0;
@@ -4458,7 +4459,7 @@ namespace RHI
 	{
 		// alignment must be 64KB (D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT) or 0, which is effectively 64KB.
 		// https://msdn.microsoft.com/en-us/library/windows/desktop/dn903813(v=vs.85).aspx
-		D3D12_RESOURCE_DESC desc = { 0 };
+		D3D12_RESOURCE_DESC desc = {};
 		desc.Alignment = 0; // D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT
 		desc.DepthOrArraySize = 1;
 		desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
@@ -4483,7 +4484,7 @@ namespace RHI
 
 		bool transitionNeeded = false;
 		D3D12_RESOURCE_STATES resourceState = D3D12_RESOURCE_STATE_COMMON;
-		D3D12MA::ALLOCATION_DESC allocDesc = { 0 };
+		D3D12MA::ALLOCATION_DESC allocDesc = {};
 		allocDesc.HeapType = D3D12_HEAP_TYPE_DEFAULT;
 		if(rhiDesc.initialState == ResourceStates::RaytracingASBit)
 		{
@@ -4626,7 +4627,7 @@ namespace RHI
 		Q_assert(rhiDesc.mipCount <= MaxTextureMips);
 
 		// Alignment 0 is the same as specifying D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT
-		D3D12_RESOURCE_DESC desc = { 0 };
+		D3D12_RESOURCE_DESC desc = {};
 		desc.Alignment = 0;
 		desc.DepthOrArraySize = 1;
 		desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -4660,7 +4661,7 @@ namespace RHI
 			desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
 		}
 
-		D3D12MA::ALLOCATION_DESC allocDesc = { 0 };
+		D3D12MA::ALLOCATION_DESC allocDesc = {};
 		allocDesc.HeapType = D3D12_HEAP_TYPE_DEFAULT;
 		allocDesc.ExtraHeapFlags = D3D12_HEAP_FLAG_NONE;
 		allocDesc.Flags = D3D12MA::ALLOCATION_FLAG_STRATEGY_MIN_MEMORY;
@@ -4707,7 +4708,7 @@ namespace RHI
 		uint32_t rtvIndex = InvalidDescriptorIndex;
 		if(rhiDesc.allowedState & ResourceStates::RenderTargetBit)
 		{
-			D3D12_RENDER_TARGET_VIEW_DESC rtv = { 0 };
+			D3D12_RENDER_TARGET_VIEW_DESC rtv = {};
 			rtv.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
 			rtv.Format = desc.Format;
 			rtv.Texture2D.MipSlice = 0;
@@ -4718,7 +4719,7 @@ namespace RHI
 		uint32_t dsvIndex = InvalidDescriptorIndex;
 		if(rhiDesc.allowedState & ResourceStates::DepthWriteBit)
 		{
-			D3D12_DEPTH_STENCIL_VIEW_DESC dsv = { 0 };
+			D3D12_DEPTH_STENCIL_VIEW_DESC dsv = {};
 			dsv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
 			dsv.Format = desc.Format;
 			dsv.Flags = D3D12_DSV_FLAG_NONE;
@@ -4796,7 +4797,7 @@ namespace RHI
 			maxAnisotropy = 1;
 		}
 
-		D3D12_SAMPLER_DESC desc = { 0 };
+		D3D12_SAMPLER_DESC desc = {};
 		desc.AddressU = addressMode;
 		desc.AddressV = addressMode;
 		desc.AddressW = addressMode;
