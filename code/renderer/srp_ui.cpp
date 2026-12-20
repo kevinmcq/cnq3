@@ -193,10 +193,21 @@ void UI::CmdSetColor(const uiSetColorCommand_t& cmd)
 	colors[3] = (byte)(cmd.color[3] * 255.0f);
 }
 
+static bool CanAppendGeometry(
+	uint32_t firstVertex, uint32_t vertexCount, uint32_t maxVertexCount,
+	uint32_t firstIndex, uint32_t indexCount, uint32_t maxIndexCount,
+	uint32_t addVertices, uint32_t addIndices)
+{
+	const uint32_t frameIndex = GetFrameIndex();
+	const uint32_t frameVertexEnd = (frameIndex + 1) * maxVertexCount;
+	const uint32_t frameIndexEnd = (frameIndex + 1) * maxIndexCount;
+	return firstVertex + vertexCount + addVertices <= frameVertexEnd &&
+		firstIndex + indexCount + addIndices <= frameIndexEnd;
+}
+
 void UI::CmdDrawQuad(const uiDrawQuadCommand_t& cmd)
 {
-	if(firstVertex + vertexCount + 4 > maxVertexCount ||
-		firstIndex + indexCount + 6 > maxIndexCount)
+	if(!CanAppendGeometry(firstVertex, vertexCount, maxVertexCount, firstIndex, indexCount, maxIndexCount, 4, 6))
 	{
 		return;
 	}
@@ -247,8 +258,7 @@ void UI::CmdDrawQuad(const uiDrawQuadCommand_t& cmd)
 
 void UI::CmdDrawTriangle(const uiDrawTriangleCommand_t& cmd)
 {
-	if(firstVertex + vertexCount + 3 > maxVertexCount ||
-		firstIndex + indexCount + 3 > maxIndexCount)
+	if(!CanAppendGeometry(firstVertex, vertexCount, maxVertexCount, firstIndex, indexCount, maxIndexCount, 3, 3))
 	{
 		return;
 	}
