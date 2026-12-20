@@ -14,3 +14,5 @@ makefiles/*/obj
 .bin
 .vs
 /.project
+.zig-cache/
+zig-out/

@@ -25,7 +25,9 @@ struct VM_Arg {
 
 	VMA_CONVOP( const char );
 	VMA_CONVOP( char );
+	VMA_CONVOP( const void );
 	VMA_CONVOP( void );
+	VMA_CONVOP( const int );
 	VMA_CONVOP( byte );
 	VMA_CONVOP( const byte );
 
@@ -46,6 +48,7 @@ struct VM_Arg {
 	VMA_CONVOP( qtime_t );
 	VMA_CONVOP( trace_t );
 	VMA_CONVOP( usercmd_t );
+	VMA_CONVOP( const usercmd_t );
 
 // known types are, understandably, a little inconsistent between vm's
 
@@ -59,6 +62,7 @@ struct VM_Arg {
 
 #if defined(GAME_API_VERSION) // g_public, therefore game or cgame
 	VMA_CONVOP( sharedEntity_t );
+	VMA_CONVOP( const sharedEntity_t );
 #else
 	VMA_CONVOP( uiClientState_t );
 #endif
@@ -87,7 +91,7 @@ struct VM_Arg {
 	template<typename T>
 	operator T*() const
 	{
-		static_assert( false, "VMA_CONVOP missing for this type" );
+		static_assert( sizeof(T) == 0, "VMA_CONVOP missing for this type" );
 		return (T*)p;
 	}
 #endif

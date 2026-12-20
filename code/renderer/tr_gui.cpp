@@ -903,7 +903,7 @@ static void DrawImageWindow()
 			const ImTextureID textureId =
 				(ImTextureID)image->textureIndex |
 				(ImTextureID)(window.mip << 16) |
-				(usePointFilter ? ImTextureID(1 << 31) : ImTextureID(0));
+				(usePointFilter ? (ImTextureID)(1 << 31) : (ImTextureID)(0));
 			ImGui::Image(textureId, ImVec2(width, height));
 		}
 
@@ -2065,7 +2065,7 @@ static void SaveShaderCodeToFile()
 {
 	ShaderEditWindow& window = shaderEditWindow;
 	if(window.shader == NULL ||
-		window.shader->name == NULL ||
+		window.shader->name[0] == '\0' ||
 		window.shaderFilePath[0] == '\0' ||
 		window.code[0] == '\0')
 	{
@@ -2262,11 +2262,11 @@ static void DrawShaderEdit()
 				}
 				if(tr.shaderParseFailed)
 				{
-					ImGui::TextColored(ImVec4(1.0f, 0.25f, 0.0f, 1.0f), "Error: %s", tr.shaderParseError);
+					ImGui::TextColored(ImVec4(1.0f, 0.25f, 0.0f, 1.0f), "Error: %s", tr.shaderParseError.message);
 				}
 				for(int i = 0; i < tr.shaderParseNumWarnings; ++i)
 				{
-					ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Warning: %s", tr.shaderParseWarnings[i]);
+					ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Warning: %s", tr.shaderParseWarnings[i].message);
 				}
 
 				if(saveFile)

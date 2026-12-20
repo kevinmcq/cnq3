@@ -485,7 +485,7 @@ void PC_PrintDefineHashTable(define_t **definehash)
 
 int PC_NameHash(char *name)
 {
-	int register hash = 0;
+	int hash = 0;
 	for (int i = 0; name[i] != '\0'; i++)
 	{
 		hash += name[i] * (119 + i);

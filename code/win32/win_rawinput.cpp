@@ -131,7 +131,7 @@ static void RawInputThread( thread_t* thread )
 	static const size_t MaxInputs = 1024;
 	static const size_t InputSize = sizeof(RAWINPUT);
 	static const size_t Alignment = 16;
-	static alignas(Alignment) char inputs[InputSize * MaxInputs];
+	alignas(Alignment) static char inputs[InputSize * MaxInputs];
 
 	Q_assert(((size_t)inputs & (Alignment - 1)) == 0);
 

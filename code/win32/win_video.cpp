@@ -276,7 +276,7 @@ static qbool GLW_SetDisplaySettings( DEVMODE& dm )
 
 	ri.Printf( PRINT_ALL, "...CDS: %ix%i (C%i) failed: ", (int)dm.dmPelsWidth, (int)dm.dmPelsHeight, (int)dm.dmBitsPerPel );
 
-#define CDS_ERROR(x) case x: ri.Printf( PRINT_ALL, #x##"\n" ); break;
+#define CDS_ERROR(x) case x: ri.Printf( PRINT_ALL, #x "\n" ); break;
 	switch (ec) {
 		default:
 			ri.Printf( PRINT_ALL, "unknown error %d\n", ec );
