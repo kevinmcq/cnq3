@@ -492,13 +492,18 @@ nextInstruction2:
 				// MrE: copy range check
 				srci = r0.i & dataMask;
 				desti = r1.i & dataMask;
-				count = ((srci + count) & dataMask) - srci;
-				count = ((desti + count) & dataMask) - desti;
+				if (count > 0) {
+					const int maxSrc = (dataMask + 1) - srci;
+					const int maxDst = (dataMask + 1) - desti;
+					if (count > maxSrc)
+						count = maxSrc;
+					if (count > maxDst)
+						count = maxDst;
 
-				src = (int *)&image[ srci ];
-				dest = (int *)&image[ desti ];
-
-				memcpy( dest, src, count );
+					src = (int *)&image[ srci ];
+					dest = (int *)&image[ desti ];
+					memcpy( dest, src, count );
+				}
 				opStack -= 2;
 			}
 			break;

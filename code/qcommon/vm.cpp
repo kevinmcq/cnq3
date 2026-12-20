@@ -358,14 +358,20 @@ static char *VM_ValidateHeader( vmHeader_t *header, int fileSize )
 		((int *)header)[i] = LittleLong( ((int *)header)[i] );
 	}
 
+	// bad instruction count
+	if ( header->instructionCount <= 0 ) {
+		sprintf( errMsg, "bad instruction count %i", header->instructionCount );
+		return errMsg;
+	}
+
 	// bad code offset
-	if ( header->codeOffset >= fileSize ) {
+	if ( header->codeOffset < (int)sizeof( vmHeader_t ) || header->codeOffset >= fileSize ) {
 		sprintf( errMsg, "bad code segment offset %i", header->codeOffset );
 		return errMsg;
 	}
 
 	// bad code length
-	if ( header->codeLength <= 0 || header->codeOffset + header->codeLength > fileSize ) {
+	if ( header->codeLength <= 0 || header->codeLength > fileSize - header->codeOffset ) {
 		sprintf( errMsg, "bad code segment length %i", header->codeLength );
 		return errMsg;
 	}
@@ -377,15 +383,21 @@ static char *VM_ValidateHeader( vmHeader_t *header, int fileSize )
 	}
 
 	// bad data length
-	if ( header->dataOffset + header->dataLength > fileSize )  {
+	if ( header->dataLength < 0 || header->dataLength > fileSize - header->dataOffset )  {
 		sprintf( errMsg, "bad data segment length %i", header->dataLength );
 		return errMsg;
 	}
 
 	// bad lit length
-	if ( header->dataOffset + header->dataLength + header->litLength != fileSize )
+	if ( header->litLength < 0 || header->dataOffset + header->dataLength + header->litLength != fileSize )
 	{
 		sprintf( errMsg, "bad lit segment length %i", header->litLength );
+		return errMsg;
+	}
+
+	// bad bss length / overflow in total data allocation
+	if ( header->bssLength < 0 || header->bssLength > (1 << 30) - header->dataLength - header->litLength ) {
+		sprintf( errMsg, "bad bss segment length %i", header->bssLength );
 		return errMsg;
 	}
 

@@ -45,7 +45,7 @@ static qbool UTF8_NextCodePoint(u32* codePoint, u32* byteCount, const char* inpu
 	}
 
 	// Starts with 110?
-	if ((byte0 >> 5) == 6) {
+	if ((byte0 >> 5) == 6 && input[1] != '\0') {
 		const u8 byte1 = (u8)input[1];
 		*codePoint = ((u32)byte1 & 63) | (((u32)byte0 & 31) << 6);
 		*byteCount = 2;
@@ -53,7 +53,7 @@ static qbool UTF8_NextCodePoint(u32* codePoint, u32* byteCount, const char* inpu
 	}
 
 	// Starts with 1110?
-	if ((byte0 >> 4) == 14) {
+	if ((byte0 >> 4) == 14 && input[1] != '\0' && input[2] != '\0') {
 		const u8 byte1 = (u8)input[1];
 		const u8 byte2 = (u8)input[2];
 		*codePoint = ((u32)byte2 & 63) | (((u32)byte1 & 63) << 6) | (((u32)byte0 & 15) << 12);
@@ -62,7 +62,7 @@ static qbool UTF8_NextCodePoint(u32* codePoint, u32* byteCount, const char* inpu
 	}
 	
 	// Starts with 11110?
-	if ((byte0 >> 3) == 30) {
+	if ((byte0 >> 3) == 30 && input[1] != '\0' && input[2] != '\0' && input[3] != '\0') {
 		const u8 byte1 = (u8)input[1];
 		const u8 byte2 = (u8)input[2];
 		const u8 byte3 = (u8)input[3];
@@ -70,8 +70,11 @@ static qbool UTF8_NextCodePoint(u32* codePoint, u32* byteCount, const char* inpu
 		*byteCount = 4;
 		return qtrue;
 	}
-	
-	return qfalse;
+
+	// Fallback for invalid or truncated multi-byte sequences without reading past '\0'
+	*codePoint = (u32)byte0;
+	*byteCount = 1;
+	return qtrue;
 }
 
 typedef struct {
