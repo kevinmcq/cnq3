@@ -374,6 +374,8 @@ void GatherDepthOfField::DrawCombine()
 {
 	SCOPED_DEBUG_LABEL("DOF Combine", 0.125f, 0.125f, 0.25f);
 
+	crp.SwapRenderTargets();
+
 	CmdBeginBarrier();
 	CmdTextureBarrier(nearColorTexture, ResourceStates::PixelShaderAccessBit);
 	CmdTextureBarrier(farColorTexture, ResourceStates::PixelShaderAccessBit);
@@ -388,7 +390,7 @@ void GatherDepthOfField::DrawCombine()
 	rc.farTextureIndex = GetTextureIndexSRV(farColorTexture);
 	rc.nearCocTextureIndex = GetTextureIndexSRV(nearCocTexture);
 	rc.farCocTextureIndex = GetTextureIndexSRV(farCocTexture);
-	rc.sharpTextureIndex = GetTextureIndexSRV(crp.renderTarget);
+	rc.sharpTextureIndex = GetTextureIndexSRV(crp.GetReadRenderTarget());
 	rc.samplerIndex = GetSamplerIndex(TW_CLAMP_TO_EDGE, TextureFilter::Point);
 
 	CmdBindRenderTargets(1, &crp.renderTarget, NULL);

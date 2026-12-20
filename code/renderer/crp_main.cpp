@@ -720,7 +720,7 @@ void CRP::Blit(HTexture destination, HTexture source, const char* passName, bool
 	rc.tcScale[0] = tcScale[0];
 	rc.tcScale[1] = tcScale[1];
 	rc.tcBias[0] = tcBias[0];
-	rc.tcBias[1] = tcBias[0];
+	rc.tcBias[1] = tcBias[1];
 	CmdSetViewportAndScissor(0, 0, glConfig.vidWidth, glConfig.vidHeight);
 	CmdBindRenderTargets(1, &destination, NULL);
 	CmdBindPipeline(hdr ? blitPipelineHDR : blitPipelineLDR);

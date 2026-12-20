@@ -896,6 +896,7 @@ namespace RHI
 		if(dred == NULL)
 		{
 			ri.Printf(PRINT_ERROR, "DRED: Failed to query ID3D12DeviceRemovedExtendedData2\n");
+			fclose(file);
 			return;
 		}
 
@@ -913,7 +914,7 @@ namespace RHI
 		{
 			fprintf(file, "==== PAGE FAULT ====\n\n");
 
-			if(pageFault.PageFaultVA != NULL)
+			if(pageFault.PageFaultVA == NULL)
 			{
 				fprintf(file, "No page fault information available\n\n");
 			}
@@ -2747,6 +2748,35 @@ namespace RHI
 		return index;
 	}
 
+	static void CreateSamplerDescriptor(Sampler& sampler)
+	{
+		const SamplerDesc& rhiDesc = sampler.desc;
+		const D3D12_TEXTURE_ADDRESS_MODE addressMode = GetD3DTextureAddressMode(rhiDesc.wrapMode);
+		D3D12_FILTER filter = GetD3DFilter(rhiDesc.filterMode);
+		UINT maxAnisotropy = r_ext_max_anisotropy->integer;
+		if(filter == D3D12_FILTER_ANISOTROPIC && maxAnisotropy <= 1)
+		{
+			filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+			maxAnisotropy = 1;
+		}
+		if(filter != D3D12_FILTER_ANISOTROPIC)
+		{
+			maxAnisotropy = 1;
+		}
+
+		D3D12_SAMPLER_DESC desc = { 0 };
+		desc.AddressU = addressMode;
+		desc.AddressV = addressMode;
+		desc.AddressW = addressMode;
+		desc.ComparisonFunc = D3D12_COMPARISON_FUNC_NONE;
+		desc.MaxAnisotropy = maxAnisotropy;
+		desc.MaxLOD = 666.0f;
+		desc.MinLOD = rhiDesc.minLOD;
+		desc.MipLODBias = rhiDesc.mipLODBias;
+		desc.Filter = filter;
+		sampler.heapIndex = CreateSampler(desc);
+	}
+
 	static void CreateBufferDescriptors(Buffer& buffer)
 	{
 		const BufferDesc& rhiDesc = buffer.desc;
@@ -3063,6 +3093,13 @@ namespace RHI
 		for(int i = 0; rhi.buffers.FindNext(&buffer, &hbuffer, &i);)
 		{
 			CreateBufferDescriptors(*buffer);
+		}
+
+		Sampler* sampler;
+		HSampler hsampler;
+		for(int i = 0; rhi.samplers.FindNext(&sampler, &hsampler, &i);)
+		{
+			CreateSamplerDescriptor(*sampler);
 		}
 	}
 
@@ -4370,7 +4407,7 @@ namespace RHI
 			const Buffer& buffer = rhi.buffers.Get(handle);
 			bufferBarriers[b] = BufferBarrier(handle, buffer.desc.initialState);
 		}
-		Barrier(rhi.texturesToTransition.count, textureBarriers, rhi.buffersToTransition.count, bufferBarriers);
+		Barrier(rhi.texturesToTransition.count + 1, textureBarriers, rhi.buffersToTransition.count, bufferBarriers);
 		rhi.texturesToTransition.Clear();
 		rhi.buffersToTransition.Clear();
 
@@ -4736,7 +4773,7 @@ namespace RHI
 		texture.texture = resource;
 		texture.rtvIndex = rtvIndex;
 		texture.dsvIndex = dsvIndex;
-		texture.currentState = D3D12_RESOURCE_STATE_COPY_DEST;
+		texture.currentState = rhiDesc.nativeResource != NULL ? GetD3DResourceStates(rhiDesc.initialState) : D3D12_RESOURCE_STATE_COPY_DEST;
 		texture.shortLifeTime = rhiDesc.shortLifeTime;
 		CreateTextureDescriptors(texture);
 
@@ -4783,35 +4820,10 @@ namespace RHI
 
 	HSampler CreateSampler(const SamplerDesc& rhiDesc)
 	{
-		const D3D12_TEXTURE_ADDRESS_MODE addressMode = GetD3DTextureAddressMode(rhiDesc.wrapMode);
-		D3D12_FILTER filter = GetD3DFilter(rhiDesc.filterMode);
-		UINT maxAnisotropy = r_ext_max_anisotropy->integer;
-		if(filter == D3D12_FILTER_ANISOTROPIC && maxAnisotropy <= 1)
-		{
-			filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
-			maxAnisotropy = 1;
-		}
-		if(filter != D3D12_FILTER_ANISOTROPIC)
-		{
-			maxAnisotropy = 1;
-		}
-
-		D3D12_SAMPLER_DESC desc = { 0 };
-		desc.AddressU = addressMode;
-		desc.AddressV = addressMode;
-		desc.AddressW = addressMode;
-		desc.ComparisonFunc = D3D12_COMPARISON_FUNC_NONE;
-		desc.MaxAnisotropy = maxAnisotropy;
-		desc.MaxLOD = 666.0f;
-		desc.MinLOD = rhiDesc.minLOD;
-		desc.MipLODBias = rhiDesc.mipLODBias;
-		desc.Filter = filter;
-		const uint32_t index = CreateSampler(desc);
-
 		Sampler sampler;
 		sampler.desc = rhiDesc;
 		sampler.shortLifeTime = rhiDesc.shortLifeTime;
-		sampler.heapIndex = index;
+		CreateSamplerDescriptor(sampler);
 		const HSampler handle = rhi.samplers.Add(sampler);
 
 		return handle;
@@ -6001,7 +6013,7 @@ namespace RHI
 		WaitForTempCommandList();
 
 		// GPU wait for the copy queue to be done executing on the GPU
-		rhi.upload.WaitToStartDrawing(rhi.computeCommandQueue);
+		rhi.upload.WaitToStartDrawing(rhi.commandList == rhi.tempCommandList ? rhi.computeCommandQueue : rhi.mainCommandQueue);
 
 		BindDynamicResources();
 	}
@@ -6306,7 +6318,7 @@ namespace RHI
 		EndBufferUpload(rhi.raytracingInstanceBuffer);
 
 		// GPU wait for the copy queue to be done executing on the GPU
-		rhi.upload.WaitToStartDrawing(rhi.computeCommandQueue);
+		rhi.upload.WaitToStartDrawing(rhi.commandList == rhi.tempCommandList ? rhi.computeCommandQueue : rhi.mainCommandQueue);
 
 		// InstanceDescs: D3D12_RAYTRACING_INSTANCE_DESC_BYTE_ALIGNMENT
 		D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS inputs = {};

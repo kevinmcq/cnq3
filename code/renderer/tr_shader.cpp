@@ -1834,7 +1834,7 @@ static void SortNewShader()
 	litSurf_t* litSurfs = tr.refdef.litSurfs;
 	for ( i = 0; i < numLitSurfs; ++i, ++litSurfs ) {
 		R_DecomposeLitSort( litSurfs->sort, &entityNum, &wrongShader );
-		litSurfs->sort = R_ComposeLitSort( entityNum, tr.shaders[litSurfs->shaderNum], drawSurfs->staticGeoChunk );
+		litSurfs->sort = R_ComposeLitSort( entityNum, tr.shaders[litSurfs->shaderNum], litSurfs->staticGeoChunk );
 	}
 }
 
