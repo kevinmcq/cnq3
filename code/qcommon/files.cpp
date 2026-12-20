@@ -779,7 +779,11 @@ fileHandle_t FS_OpenPipeWrite( const char* command ) {
 	fileHandle_t f = FS_HandleForFile();
 	fsh[f].zipFile = qfalse;
 
-	fsh[f].handleFiles.file.o = Sys_OpenPipeWrite( command );
+	FILE* const pipe = Sys_OpenPipeWrite( command );
+	if ( !pipe ) {
+		return 0;
+	}
+	fsh[f].handleFiles.file.o = pipe;
 	fsh[f].handleFiles.isPipe = qtrue;
 	Q_strncpyz( fsh[f].name, "$pipe", sizeof(fsh[f].name));
 	fsh[f].handleSync = qfalse;
@@ -1644,7 +1648,13 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 	fs_numHeaderLongs = 0;
 
 	uf = unzOpen(zipfile);
+	if (uf == NULL)
+		return NULL;
 	err = unzGetGlobalInfo (uf,&gi);
+	if (err != UNZ_OK) {
+		unzClose(uf);
+		return NULL;
+	}
 
 	if (err != UNZ_OK)
 		return NULL;

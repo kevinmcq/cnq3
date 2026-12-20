@@ -289,7 +289,7 @@ void QDECL Com_ErrorExt( int code, int module, qbool realError, PRINTF_FORMAT_ST
 
 	va_list argptr;
 	va_start( argptr, fmt );
-	vsprintf( com_errorMessage, fmt, argptr );
+	Q_vsnprintf( com_errorMessage, sizeof(com_errorMessage), fmt, argptr );
 	va_end( argptr );
 
 #if defined(_MSC_VER) && defined(_DEBUG)
@@ -1945,7 +1945,7 @@ void Com_ReadCDKey( const char *filename ) {
 	char			buffer[33];
 	char			fbuffer[MAX_OSPATH];
 
-	sprintf(fbuffer, "%s/q3key", filename);
+	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
 
 	FS_SV_FOpenFileRead( fbuffer, &f );
 	if ( !f ) {
@@ -1976,7 +1976,7 @@ void Com_AppendCDKey( const char *filename ) {
 	char			buffer[33];
 	char			fbuffer[MAX_OSPATH];
 
-	sprintf(fbuffer, "%s/q3key", filename);
+	Com_sprintf(fbuffer, sizeof(fbuffer), "%s/q3key", filename);
 
 	FS_SV_FOpenFileRead( fbuffer, &f );
 	if (!f) {
@@ -1990,7 +1990,7 @@ void Com_AppendCDKey( const char *filename ) {
 	FS_FCloseFile( f );
 
 	if (CL_CDKeyValidate(buffer, NULL)) {
-		strcat( &cl_cdkey[16], buffer );
+		Q_strncpyz( &cl_cdkey[16], buffer, 17 );
 	} else {
 		Q_strncpyz( &cl_cdkey[16], "                ", 17 );
 	}

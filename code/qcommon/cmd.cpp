@@ -342,9 +342,9 @@ const char* Cmd_ArgsFrom( int arg )
 		Com_Error( ERR_FATAL, "Cmd_ArgsFrom: arg < 0" );
 
 	for (int i = arg; i < cmd_argc; ++i) {
-		strcat( cmd_args, cmd_argv[i] );
+		Q_strcat( cmd_args, sizeof(cmd_args), cmd_argv[i] );
 		if (i != cmd_argc-1) {
-			strcat( cmd_args, " " );
+			Q_strcat( cmd_args, sizeof(cmd_args), " " );
 		}
 	}
 
