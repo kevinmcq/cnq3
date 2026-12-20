@@ -129,7 +129,7 @@ unsigned short CRC_ProcessString(unsigned char *data, int length)
 	for (i = 0; i < length; i++)
 	{
 		ind = (crcvalue >> 8) ^ data[i];
-		if (ind < 0 || ind > 256) ind = 0;
+		if (ind < 0 || ind >= 256) ind = 0;
 		crcvalue = (crcvalue << 8) ^ crctable[ind];
 	} //end for
 	return CRC_Value(crcvalue);
@@ -146,6 +146,6 @@ void CRC_ContinueProcessString(unsigned short *crc, char *data, int length)
 
 	for (i = 0; i < length; i++)
 	{
-		*crc = (*crc << 8) ^ crctable[(*crc >> 8) ^ data[i]];
+		*crc = (*crc << 8) ^ crctable[(*crc >> 8) ^ (byte)data[i]];
 	} //end for
 } //end of the function CRC_ProcessString
