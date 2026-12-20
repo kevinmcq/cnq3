@@ -2637,7 +2637,10 @@ static void DrawCVarValue(cvar_t* cvar)
 			ImGui::SameLine();
 			ImGui::Text(titles[i]);
 		}
-		Cvar_Set2(cvar->name, colorCodes, 0);
+		if(clicked)
+		{
+			Cvar_Set2(cvar->name, colorCodes, 0);
+		}
 	}
 	else if(cvar->gui.numValues > 0 && cvar->type == CVART_BITMASK)
 	{
@@ -2937,7 +2940,7 @@ static void DrawCVarValueCombo(const char* cvarName, int count, ...)
 		for(int i = 0; i < count; ++i)
 		{
 			const char* value = va_arg(args, const char*);
-			bool selected;
+			bool selected = (oldValue == cvar->validator.i.min + i);
 			if(ImGui::Selectable(value, &selected, ImGuiSelectableFlags_None))
 			{
 				Cvar_Set2(cvar->name, va("%d", cvar->validator.i.min + i), 0);
@@ -2988,7 +2991,7 @@ static void DrawCVarValueStringCombo(const char* cvarName, int count, ...)
 		{
 			const char* value = va_arg(args, const char*);
 			const char* title = va_arg(args, const char*);
-			bool selected;
+			bool selected = (oldValue == cvar->validator.i.min + i);
 			if(ImGui::Selectable(title, &selected, ImGuiSelectableFlags_None))
 			{
 				Cvar_Set2(cvar->name, value, 0);

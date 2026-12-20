@@ -335,6 +335,11 @@ static qbool LoadTGA( const char* fileName, byte* buffer, int len, byte** pic, i
 {
 	*pic = NULL;
 
+	if (len < 18 || len < (int)sizeof(TargaHeader)) {
+		ri.Printf( PRINT_WARNING, "LoadTGA %s: Truncated header\n", fileName );
+		return qfalse;
+	}
+
 	byte* p = buffer;
 	byte* const pEnd = buffer + len; // 1 byte past the end
 
@@ -351,6 +356,10 @@ static qbool LoadTGA( const char* fileName, byte* buffer, int len, byte** pic, i
 	p += sizeof(TargaHeader);
 	if (targa_header.id_length != 0)
 		p += targa_header.id_length;
+	if (p > pEnd) {
+		ri.Printf( PRINT_WARNING, "LoadTGA %s: Truncated header\n", fileName );
+		return qfalse;
+	}
 
 #define ERROR(Msg, ...) ri.Printf(PRINT_WARNING, Msg "\n", ##__VA_ARGS__); return qfalse
 
@@ -389,7 +398,7 @@ static qbool LoadTGA( const char* fileName, byte* buffer, int len, byte** pic, i
 	*h = height;
 	*format = TF_RGBA8;
 
-#define UNMUNGE_PIXEL       { dst[2] = pixel[0]; dst[1] = pixel[1]; dst[0] = pixel[2]; dst[3] = pixel[3]; dst += 4; }
+#define UNMUNGE_PIXEL       { if (y < 0) { ri.Printf( PRINT_WARNING, "LoadTGA %s: RLE data overflows image\n", fileName ); ri.Free( *pic ); *pic = NULL; return qfalse; } dst[2] = pixel[0]; dst[1] = pixel[1]; dst[0] = pixel[2]; dst[3] = pixel[3]; dst += 4; }
 #define WRAP_ROW            if ((++x == width) && y--) { x = 0; dst = *pic + y*width*4; }
 #define RANGE_CHECK(Bytes)  if (p + (Bytes) > pEnd) { ri.Printf( PRINT_WARNING, "LoadTGA %s: Truncated file\n", fileName ); ri.Free( *pic ); *pic = NULL; return qfalse; }
 
@@ -914,7 +923,8 @@ qhandle_t RE_RegisterSkin( const char* name )
 	// KHB why? we're not uploading anything...   R_SyncRenderThread();
 
 	// if not a .skin file, load as a single shader
-	if ( Q_stricmpn( name + strlen( name ) - 5, ".skin", 6 ) ) {
+	const size_t nameLen = strlen( name );
+	if ( nameLen < 5 || Q_stricmpn( name + nameLen - 5, ".skin", 6 ) ) {
 		skin->numSurfaces = 1;
 		skin->surfaces[0] = RI_New<skinSurface_t>();
 		skin->surfaces[0]->shader = R_FindShader( name, LIGHTMAP_NONE, FINDSHADER_MIPRAWIMAGE_BIT );
@@ -950,6 +960,11 @@ qhandle_t RE_RegisterSkin( const char* name )
 
 		// parse the shader name
 		token = CommaParse( &p );
+
+		if ( skin->numSurfaces >= ARRAY_LEN( skin->surfaces ) ) {
+			ri.Printf( PRINT_WARNING, "WARNING: RE_RegisterSkin %s: too many surfaces\n", name );
+			break;
+		}
 
 		skinSurface_t* surf = skin->surfaces[ skin->numSurfaces ] = RI_New<skinSurface_t>();
 		Q_strncpyz( surf->name, surfName, sizeof( surf->name ) );
