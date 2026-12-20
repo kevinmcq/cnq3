@@ -328,7 +328,7 @@ void DynHuff_Decompress(msg_t *mbuf, int offset) {
 	size = mbuf->cursize - offset;
 	buffer = mbuf->data + offset;
 
-	if ( size <= 0 ) {
+	if ( size < 2 ) {
 		return;
 	}
 
@@ -345,14 +345,17 @@ void DynHuff_Decompress(msg_t *mbuf, int offset) {
 	if ( cch > mbuf->maxsize - offset ) {
 		cch = mbuf->maxsize - offset;
 	}
+	if ( cch > (int)sizeof(seq) ) {
+		cch = (int)sizeof(seq);
+	}
 	bloc = 16;
 
 	for ( j = 0; j < cch; j++ ) {
 		ch = 0;
 		// don't overflow reading from the messages
 		// FIXME: would it be better to have a overflow check in get_bit ?
-		if ( (bloc >> 3) > size ) {
-			seq[j] = 0;
+		if ( (bloc >> 3) >= size ) {
+			cch = j;
 			break;
 		}
 		Huff_Receive(huff.tree, &ch, buffer);				/* Get a character */

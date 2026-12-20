@@ -301,6 +301,10 @@ void Sys_SendPacket( int length, const void* data, netadr_t to )
 	NetadrToSockadr( &to, &addr );
 
 	if( usingSocks && to.type == NA_IP ) {
+		if( length < 0 || length + 10 > (int)sizeof(socksBuf) ) {
+			Com_Printf( "NET_SendPacket: oversized packet (%i bytes) for SOCKS relay\n", length );
+			return;
+		}
 		socksBuf[0] = 0;	// reserved
 		socksBuf[1] = 0;
 		socksBuf[2] = 0;	// fragment (not fragmented)
@@ -463,7 +467,7 @@ static void NET_OpenSocks( int port )
 	int					err;
 	struct hostent		*h;
 	int					len;
-	unsigned char		buf[64];
+	unsigned char		buf[520];
 
 	usingSocks = qfalse;
 
@@ -510,7 +514,7 @@ static void NET_OpenSocks( int port )
 	}
 	buf[2] = 0;		// method #1 - method id #00: no authentication
 	if ( rfc1929 ) {
-		buf[2] = 2;		// method #2 - method id #02: username/password
+		buf[3] = 2;		// method #2 - method id #02: username/password
 	}
 	if ( send( socks_socket, (const char*)buf, len, 0 ) == SOCKET_ERROR ) {
 		err = socketError;
@@ -542,21 +546,25 @@ static void NET_OpenSocks( int port )
 	// do username/password authentication if needed
 	if ( buf[1] == 2 ) {
 		// build the request
-		int ulen = strlen( net_socksUsername->string );
-		int plen = strlen( net_socksPassword->string );
+		const size_t ulen = strlen( net_socksUsername->string );
+		const size_t plen = strlen( net_socksPassword->string );
+		if ( ulen > 255 || plen > 255 ) {
+			Com_Printf( "NET_OpenSocks: username or password too long\n" );
+			return;
+		}
 
 		buf[0] = 1;		// username/password authentication version
-		buf[1] = ulen;
+		buf[1] = (unsigned char)ulen;
 		if ( ulen ) {
 			memcpy( &buf[2], net_socksUsername->string, ulen );
 		}
-		buf[2 + ulen] = plen;
+		buf[2 + ulen] = (unsigned char)plen;
 		if ( plen ) {
 			memcpy( &buf[3 + ulen], net_socksPassword->string, plen );
 		}
 
 		// send it
-		if ( send( socks_socket, (const char*)buf, 3 + ulen + plen, 0 ) == SOCKET_ERROR ) {
+		if ( send( socks_socket, (const char*)buf, (int)(3 + ulen + plen), 0 ) == SOCKET_ERROR ) {
 			err = socketError;
 			Com_Printf( "NET_OpenSocks: send: %s\n", NET_ErrorString() );
 			return;
