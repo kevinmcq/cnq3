@@ -106,7 +106,7 @@ static WinConData s_wcd;
 static void SCT_ExecuteCommandInMainThread( sysconCommand_t command )
 {
 	s_wcd.requestedCommand = command;
-	while ( s_wcd.requestedCommand == command )
+	while ( s_wcd.requestedCommand == command && !s_wcd.thread.stopRequested )
 	{
 		Sleep( 1 );
 	}
@@ -136,7 +136,7 @@ static void MT_ProcessSysconWindowCommand( const windowCommand_t* command )
 		stringBuffer_t& stringBuffer = g_wv.conCmdStringBuffer;
 		const char* const inputBuffer = stringBuffer.data + command->userData % (uint64_t)ARRAY_LEN( stringBuffer.data );
 		MT_StoreCommand( inputBuffer );
-		stringBuffer.readIndex = command->userData + (uint64_t)command->dataLength;
+		stringBuffer.readIndex = command->userData + (uint64_t)command->dataLength + 1;
 	}
 	else if ( command->type == WCMD_WINDOW_MESSAGE && command->hWnd == s_wcd.hWnd )
 	{
@@ -341,9 +341,12 @@ static LONG WINAPI SCT_InputLineWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LP
 		{
 			char inputBuffer[1024];
 			GetWindowText( s_wcd.hwndInputLine, inputBuffer, sizeof( inputBuffer ) );
-			strncat( s_wcd.consoleText, inputBuffer, sizeof( s_wcd.consoleText ) - strlen( s_wcd.consoleText ) - 5 );
-
-			Q_strcat( s_wcd.consoleText, sizeof(s_wcd.consoleText), "\n" );
+			const size_t curLen = strlen( s_wcd.consoleText );
+			if ( curLen + 5 < sizeof( s_wcd.consoleText ) )
+			{
+				strncat( s_wcd.consoleText, inputBuffer, sizeof( s_wcd.consoleText ) - curLen - 5 );
+				Q_strcat( s_wcd.consoleText, sizeof(s_wcd.consoleText), "\n" );
+			}
 			SetWindowText( s_wcd.hwndInputLine, "" );
 
 			const char* const echo = va( "]%s\r\n", inputBuffer );
@@ -553,7 +556,7 @@ static void SysConThread( thread_t* thread )
 				SendMessage( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xFFFF );
 				SendMessage( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
 				SendMessage( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)string );
-				stringBuffer.readIndex = command.userData + (uint64_t)command.dataLength;
+				stringBuffer.readIndex = command.userData + (uint64_t)command.dataLength + 1;
 			}
 			else if ( command.type == WCMD_SET_ERROR_TEXT && s_wcd.hwndErrorBox == NULL )
 			{
@@ -682,6 +685,7 @@ void WIN_AppendConsoleText( const char *pMsg )
 	if ( s_wcd.hWnd == NULL )
 	{
 		OutputDebugStringA( pMsg );
+		return;
 	}
 
 	//
@@ -699,7 +703,7 @@ void WIN_AppendConsoleText( const char *pMsg )
 	//
 	// copy into an intermediate buffer
 	//
-	while ( msg[i] && ( ( b - buffer ) < sizeof( buffer ) - 1 ) )
+	while ( msg[i] && ( ( b - buffer ) < (int)sizeof( buffer ) - 2 ) )
 	{
 		if ( msg[i] == '\n' && msg[i+1] == '\r' )
 		{
