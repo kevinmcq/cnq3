@@ -886,17 +886,19 @@ int BotLoadChatMessage(source_t *source, char *chatmessagestring)
 		//variable string
 		else if (token.type == TT_NUMBER && (token.subtype & TT_INTEGER))
 		{
-			if (strlen(ptr) + 7 > MAX_MESSAGE_SIZE)
+			char varbuf[32];
+			Com_sprintf(varbuf, sizeof(varbuf), "%cv%ld%c", ESCAPE_CHAR, token.intvalue, ESCAPE_CHAR);
+			if (strlen(ptr) + strlen(varbuf) + 1 > MAX_MESSAGE_SIZE)
 			{
 				SourceError(source, "chat message too long\n");
 				return qfalse;
 			} //end if
-			sprintf(&ptr[strlen(ptr)], "%cv%ld%c", ESCAPE_CHAR, token.intvalue, ESCAPE_CHAR);
+			strcat(ptr, varbuf);
 		} //end if
 		//random string
 		else if (token.type == TT_NAME)
 		{
-			if (strlen(ptr) + 7 > MAX_MESSAGE_SIZE)
+			if (strlen(ptr) + strlen(token.string) + 3 > MAX_MESSAGE_SIZE)
 			{
 				SourceError(source, "chat message too long\n");
 				return qfalse;
@@ -1546,10 +1548,14 @@ bot_stringlist_t *BotCheckChatMessageIntegrety(char *message, bot_stringlist_t *
 				{
 					//step over the 'r'
 					msgptr++;
-					for (i = 0; (*msgptr && *msgptr != ESCAPE_CHAR); i++)
+					for (i = 0; (*msgptr && *msgptr != ESCAPE_CHAR && i < (int)sizeof(temp) - 1); i++)
 					{
 						temp[i] = *msgptr++;
 					} //end while
+					while (*msgptr && *msgptr != ESCAPE_CHAR)
+					{
+						msgptr++;
+					}
 					temp[i] = '\0';
 					//step over the trailing escape char
 					if (*msgptr) msgptr++;
@@ -2294,7 +2300,7 @@ int BotExpandChatMessage(char *outmessage, char *message, unsigned long mcontext
 					} //end while
 					//step over the trailing escape char
 					if (*msgptr) msgptr++;
-					if (num > MAX_MATCHVARIABLES)
+					if (num < 0 || num >= MAX_MATCHVARIABLES)
 					{
 						botimport.Print(PRT_ERROR, "BotConstructChat: message %s variable %d out of range\n", message, num);
 						return qfalse;
@@ -2303,7 +2309,7 @@ int BotExpandChatMessage(char *outmessage, char *message, unsigned long mcontext
 					{
 					        assert( match->variables[num].offset >= 0 ); // bk001204
 						ptr = &match->string[ (int) match->variables[num].offset];
-						for (i = 0; i < match->variables[num].length; i++)
+						for (i = 0; i < match->variables[num].length && i < (int)sizeof(temp) - 1; i++)
 						{
 							temp[i] = ptr[i];
 						} //end for
@@ -2333,10 +2339,14 @@ int BotExpandChatMessage(char *outmessage, char *message, unsigned long mcontext
 				case 'r': //random
 				{
 					msgptr++;
-					for (i = 0; (*msgptr && *msgptr != ESCAPE_CHAR); i++)
+					for (i = 0; (*msgptr && *msgptr != ESCAPE_CHAR && i < (int)sizeof(temp) - 1); i++)
 					{
 						temp[i] = *msgptr++;
 					} //end while
+					while (*msgptr && *msgptr != ESCAPE_CHAR)
+					{
+						msgptr++;
+					}
 					temp[i] = '\0';
 					//step over the trailing escape char
 					if (*msgptr) msgptr++;
