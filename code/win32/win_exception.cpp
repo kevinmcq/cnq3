@@ -384,15 +384,10 @@ static qbool WIN_WriteMiniDump( const char* filePath, debug_help_t* debugHelp, E
 
 static const char* WIN_GetFileName( const char* path )
 {
-	const char* name = strrchr(path, '\\');
-	if (name != path)
-		return name + 1;
-
-	name = strrchr(path, '/');
-	if (name != path)
-		return name + 1;
-
-	return path;
+	const char* const bs = strrchr(path, '\\');
+	const char* const fs = strrchr(path, '/');
+	const char* const name = bs > fs ? bs : fs;
+	return name != NULL ? name + 1 : path;
 }
 
 // We consider the report written if at least 1 file was successfully written to.

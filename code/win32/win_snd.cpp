@@ -251,7 +251,7 @@ void Sys_S_BeginPainting( void ) {
 	DWORD	dwSize2;
 	DWORD	*pbuf, *pbuf2;
 	HRESULT	hresult;
-	DWORD	dwStatus;
+	DWORD	dwStatus = 0;
 
 	if ( !pDSBuf ) {
 		return;
@@ -260,6 +260,7 @@ void Sys_S_BeginPainting( void ) {
 	// if the buffer was lost or stopped, restore it and/or restart it
 	if ( pDSBuf->GetStatus(&dwStatus) != DS_OK ) {
 		Com_Printf ("Couldn't get sound buffer status\n");
+		return;
 	}
 
 	if (dwStatus & DSBSTATUS_BUFFERLOST)
@@ -295,8 +296,9 @@ void Sys_S_BeginPainting( void ) {
 
 void Sys_S_Submit( void )
 {
-	if ( pDSBuf ) {
+	if ( pDSBuf && dma.buffer ) {
 		pDSBuf->Unlock( dma.buffer, locksize, NULL, 0 );
+		dma.buffer = NULL;
 	}
 }
 

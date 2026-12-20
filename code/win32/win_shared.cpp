@@ -184,7 +184,7 @@ void Sys_DebugPrintf( PRINTF_FORMAT_STRING const char* fmt, ... )
 	char buffer[1024];
 	va_list argptr;
 	va_start(argptr, fmt);
-	const int len = vsprintf(buffer, fmt, argptr);
+	const int len = vsnprintf(buffer, sizeof(buffer), fmt, argptr);
 	va_end(argptr);
 
 	if (len < 0)
@@ -353,22 +353,22 @@ void Sys_Beep()
 
 #else
 
-static ID_INLINE void WaitToWriteToBuffer( const spscRingBuffer_t* buffer, uint64_t writeIndex )
+static ID_INLINE void WaitToWriteToBuffer( const spscRingBuffer_t* buffer, uint64_t writeEndIndex )
 {
-	const uint64_t minReadIndex = writeIndex < buffer->size ? 0 : writeIndex - buffer->size;
+	const uint64_t minReadIndex = writeEndIndex < buffer->size ? 0 : writeEndIndex - buffer->size;
 	while (buffer->readIndex < minReadIndex) {
 		_mm_pause();
 	}
 }
 
-#define WaitToWrite( BufferPtr, WriteIndex ) WaitToWriteToBuffer(BufferPtr, WriteIndex)
+#define WaitToWrite( BufferPtr, WriteEndIndex ) WaitToWriteToBuffer(BufferPtr, WriteEndIndex)
 
 #endif
 
 
 void WIN_PushInputEvent( inputBuffer_t* buffer, uint64_t* writeIndex, int timestamp, int event, int arg1, int arg2 )
 {
-	WaitToWrite(buffer, *writeIndex);
+	WaitToWrite(buffer, *writeIndex + 1);
 	inputEvent_t& evt = buffer->inputs[(*writeIndex)++ % ARRAY_LEN(buffer->inputs)];
 	evt.timestamp = timestamp;
 	evt.event = event;
@@ -379,7 +379,7 @@ void WIN_PushInputEvent( inputBuffer_t* buffer, uint64_t* writeIndex, int timest
 
 void WIN_PushWindowEvent( windowCommandBuffer_t* buffer, uint64_t* writeIndex, HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, uint64_t userData, uint32_t dataLength )
 {
-	WaitToWrite(buffer, *writeIndex);
+	WaitToWrite(buffer, *writeIndex + 1);
 	windowCommand_t& msg = buffer->commands[(*writeIndex)++ % ARRAY_LEN(buffer->commands)];
 	msg.type = WCMD_WINDOW_MESSAGE;
 	msg.hWnd = hWnd;
@@ -393,7 +393,7 @@ void WIN_PushWindowEvent( windowCommandBuffer_t* buffer, uint64_t* writeIndex, H
 
 void WIN_PushWindowCommand( windowCommandBuffer_t* buffer, uint64_t* writeIndex, windowCommandId_t command, uint64_t userData, uint32_t dataLength )
 {
-	WaitToWrite(buffer, *writeIndex);
+	WaitToWrite(buffer, *writeIndex + 1);
 	windowCommand_t& msg = buffer->commands[(*writeIndex)++ % ARRAY_LEN(buffer->commands)];
 	msg.type = command;
 	msg.userData = userData;
@@ -429,22 +429,25 @@ uint64_t WIN_PushString( stringBuffer_t* buffer, const char* string, uint32_t st
 {
 	const int numBytes = (int)stringLength + 1;
 	const uint64_t writeIndex = buffer->writeIndex;
-	WaitToWrite(buffer, writeIndex);
 
 	const int w = (int)(writeIndex % ARRAY_LEN(buffer->data));
 	if (numBytes > ARRAY_LEN(buffer->data)) {
 		// insert an empty string instead
 		Q_assert(!"String buffer too small");
+		WaitToWrite(buffer, writeIndex + 1);
 		buffer->data[w] = '\0';
+		buffer->writeIndex = writeIndex + 1;
 		return writeIndex;
 	}
 
 	if (w + numBytes <= ARRAY_LEN(buffer->data)) {
+		WaitToWrite(buffer, writeIndex + numBytes);
 		memcpy(buffer->data + w, string, numBytes);
 		buffer->writeIndex = writeIndex + numBytes;
 		return writeIndex;
 	} else {
 		const int pad = ARRAY_LEN(buffer->data) - w;
+		WaitToWrite(buffer, writeIndex + pad + numBytes);
 		memcpy(buffer->data, string, numBytes);
 		buffer->writeIndex = writeIndex + pad + numBytes;
 		return writeIndex + pad;
