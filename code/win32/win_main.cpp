@@ -155,7 +155,7 @@ void QDECL Sys_Error( PRINTF_FORMAT_STRING const char *error, ... )
 	char		text[4096];
 
 	va_start (argptr, error);
-	vsprintf (text, error, argptr);
+	Q_vsnprintf (text, sizeof(text), error, argptr);
 	va_end (argptr);
 
 	WIN_AppendConsoleText( text );
@@ -390,9 +390,10 @@ char *Sys_GetClipboardData( void )
 		HANDLE hClipboardData;
 
 		if ( ( hClipboardData = GetClipboardData( CF_TEXT ) ) != 0 ) {
-			if ( ( cliptext = (char*)GlobalLock( hClipboardData ) ) != 0 ) {
-				data = (char*)Z_Malloc( GlobalSize( hClipboardData ) + 1 );
-				Q_strncpyz( data, cliptext, GlobalSize( hClipboardData ) );
+			const SIZE_T clipSize = GlobalSize( hClipboardData );
+			if ( clipSize > 0 && ( cliptext = (char*)GlobalLock( hClipboardData ) ) != 0 ) {
+				data = (char*)Z_Malloc( (int)clipSize + 1 );
+				Q_strncpyz( data, cliptext, (int)clipSize );
 				GlobalUnlock( hClipboardData );
 				//strtok( data, "\n\r\b" ); // keep all the lines...
 			}
@@ -409,16 +410,20 @@ void Sys_SetClipboardData( const char* text )
 {
 	if ( OpenClipboard( NULL ) ) {
 		const int l = strlen( text );
-		const HGLOBAL hMemory = GlobalAlloc( GMEM_MOVEABLE, l + 1 );
+		HGLOBAL hMemory = GlobalAlloc( GMEM_MOVEABLE, l + 1 );
 		if ( hMemory ) {
 			void* const dstMemory = GlobalLock( hMemory );
 			if ( dstMemory ) {
 				strcpy( (char*)dstMemory, text );
 				GlobalUnlock( hMemory );
 				EmptyClipboard();
-				SetClipboardData( CF_TEXT, hMemory );
+				if ( SetClipboardData( CF_TEXT, hMemory ) != NULL ) {
+					hMemory = NULL; // clipboard now owns hMemory
+				}
 			}
-			GlobalFree( hMemory );
+			if ( hMemory ) {
+				GlobalFree( hMemory );
+			}
 		}
 		CloseClipboard();
 	}
