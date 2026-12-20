@@ -335,8 +335,8 @@ qbool Netchan_Process( netchan_t *chan, msg_t *msg )
 			return qfalse;
 		}
 
-		if ( chan->fragmentLength > msg->maxsize ) {
-			Com_Printf( "%s:fragmentLength %i > msg->maxsize\n"
+		if ( chan->fragmentLength + 4 > msg->maxsize ) {
+			Com_Printf( "%s:fragmentLength %i + 4 > msg->maxsize\n"
 				, NET_AdrToString (chan->remoteAddress ),
 				chan->fragmentLength );
 			return qfalse;

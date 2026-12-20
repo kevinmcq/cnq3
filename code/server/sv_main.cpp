@@ -328,7 +328,11 @@ void SVC_Status( netadr_t from ) {
 	if (Cvar_VariableValue("sv_singlePlayer"))
 		return;
 
-	strcpy( infostring, Cvar_InfoString( CVAR_SERVERINFO ) );
+	// A maximum challenge length of 128 should be more than plenty (prevent Infostring overflow)
+	if (strlen(Cmd_Argv(1)) > 128)
+		return;
+
+	Q_strncpyz( infostring, Cvar_InfoString( CVAR_SERVERINFO ), sizeof(infostring) );
 
 	// echo back the parameter to status. so master servers can use it as a challenge
 	// to prevent timed spoofed reply packets that add ghost servers

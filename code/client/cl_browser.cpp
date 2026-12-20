@@ -153,7 +153,7 @@ void CL_ServersResponsePacket( const netadr_t& from, msg_t *msg )
 	if (cls.masterNum == 0) {
 		if ( cls.numGlobalServerAddresses < MAX_GLOBAL_SERVERS ) {
 			// if we couldn't store the servers in the main list anymore
-			for (; i < numservers && count >= max; i++) {
+			for (; i < numservers && count >= max && cls.numGlobalServerAddresses < MAX_GLOBAL_SERVERS; i++) {
 				serverAddress_t *addr;
 				// just store the addresses in an additional list
 				addr = &cls.globalServerAddresses[cls.numGlobalServerAddresses++];
@@ -556,7 +556,6 @@ void CL_GlobalServers_f( void ) {
 	netadr_t	to;
 	int			i;
 	int			count;
-	char		*buffptr;
 	char		command[1024];
 
 	if ( Cmd_Argc() < 3) {
@@ -584,15 +583,16 @@ void CL_GlobalServers_f( void ) {
 	to.type = NA_IP;
 	to.port = BigShort(PORT_MASTER);
 
-	sprintf( command, "getservers %s", Cmd_Argv(2) );
+	Com_sprintf( command, sizeof( command ), "getservers %s", Cmd_Argv(2) );
 
 	// tack on keywords
-	buffptr = command + strlen( command );
-	count   = Cmd_Argc();
-	for (i=3; i<count; i++)
-		buffptr += sprintf( buffptr, " %s", Cmd_Argv(i) );
+	count = Cmd_Argc();
+	for (i=3; i<count; i++) {
+		Q_strcat( command, sizeof( command ), " " );
+		Q_strcat( command, sizeof( command ), Cmd_Argv(i) );
+	}
 
-	NET_OutOfBandPrint( NS_SERVER, to, command );
+	NET_OutOfBandPrint( NS_SERVER, to, "%s", command );
 }
 
 

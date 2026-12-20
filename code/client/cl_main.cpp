@@ -614,7 +614,7 @@ static void CL_CheckForResend()
             int		port, i;
 
             char	info[MAX_INFO_STRING];
-            char	data[MAX_INFO_STRING];
+            char	data[MAX_INFO_STRING + 16];
 		    // sending back the challenge
 		    port = Cvar_VariableIntegerValue ("net_qport");
 
@@ -628,7 +628,8 @@ static void CL_CheckForResend()
 		    //   (Com_TokenizeString tokenizes around spaces)
 		    data[8] = '"';
 
-		    for(i=0;i<strlen(info);i++) {
+		    const size_t infoLen = strlen(info);
+		    for(i=0;i<infoLen;i++) {
 			    data[9+i] = info[i];	// + (clc.challenge)&0x3;
 		    }
 		    data[9+i] = '"';
@@ -976,7 +977,10 @@ static void CL_Rcon_f( void )
 	Q_strcat (message, MAX_RCON_MESSAGE, " ");
 
 	// https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=543
-	Q_strcat (message, MAX_RCON_MESSAGE, Cmd_Cmd()+5);
+	const char* const cmd = Cmd_Cmd();
+	if ( strlen(cmd) > 5 ) {
+		Q_strcat (message, MAX_RCON_MESSAGE, cmd + 5);
+	}
 
 	netadr_t to;
 	if ( cls.state >= CA_CONNECTED ) {

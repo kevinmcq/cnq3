@@ -490,7 +490,7 @@ static qbool Download_SendFileRequest( mapDownload_t* dl )
 	const char* const hostName = dl->addressIndex >= dl->addressCount ? source.numericHostName : source.hostName;
 	const char* const query = dl->query;
 
-	char request[256];
+	char request[1024];
 	Com_sprintf(request, sizeof(request), "GET /%s HTTP/1.0\r\nHost: %s:%d\r\n\r\n", query, hostName, port);
 	const int requestLength = strlen(request);
 	if (send(dl->socket, request, requestLength, 0) != requestLength) {
@@ -697,9 +697,11 @@ static qbool Download_Begin( mapDownload_t* dl, int sourceIndex )
 		addrInfo_t* a = addresses;
 
 		while (a != NULL && dl->addressCount < ARRAY_LEN(dl->addresses)) {
-			sockaddr_in& address = dl->addresses[dl->addressCount++];
-			memset(&address, 0, sizeof(sockaddr_in));
-			memcpy(&address, a->ai_addr, sizeof(*a->ai_addr));
+			if (a->ai_family == AF_INET && a->ai_addr != NULL && a->ai_addrlen <= sizeof(sockaddr_in)) {
+				sockaddr_in& address = dl->addresses[dl->addressCount++];
+				memset(&address, 0, sizeof(sockaddr_in));
+				memcpy(&address, a->ai_addr, a->ai_addrlen);
+			}
 			a = a->ai_next;
 		}
 

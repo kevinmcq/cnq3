@@ -361,7 +361,7 @@ static qbool OpenAVI( const char* fileNameNoExt, qbool reOpen )
 		if (cl_ffmpegOutPath->string[0] == '\0') {
 			const char* homePath = Cvar_VariableString("fs_homepath");
 			const char* final = FS_BuildOSPath(homePath, NULL, va("videos/%s.%s", fileNameNoExt, fileExtension));
-			Com_sprintf(afd.fileName, sizeof(afd.fileName), final);
+			Com_sprintf(afd.fileName, sizeof(afd.fileName), "%s", final);
 		} else {
 			Com_sprintf(afd.fileName, sizeof(afd.fileName), "%s/%s.%s", cl_ffmpegOutPath->string, fileNameNoExt, fileExtension);
 			FS_ReplaceSeparators(afd.fileName);
