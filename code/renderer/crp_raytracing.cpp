@@ -294,7 +294,6 @@ void Raytracing::BeforeFrame(bool wantUpdate)
 	FrameData& fd = frameData[GetRTFrameIndex()];
 
 	TLASInstance* traceInstances = (TLASInstance*)BeginBufferUpload(fd.tlasInstanceBuffer);
-	uint32_t instanceId = 0;
 	for(uint32_t i = 0; i < ARRAY_LEN(staticBLASBuffers); i++)
 	{
 		const BLASBuffers& buffers = staticBLASBuffers[i];
@@ -303,12 +302,11 @@ void Raytracing::BeforeFrame(bool wantUpdate)
 			continue;
 		}
 
-		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
 		TLASInstance traceInst = {};
 		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
 		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
 		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
-		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
+		traceInst.cullMode = i;
 		*traceInstances++ = traceInst;
 	}
 	for(uint32_t i = 0; i < ARRAY_LEN(fd.dynamicBLASBuffers); i++)
@@ -319,12 +317,11 @@ void Raytracing::BeforeFrame(bool wantUpdate)
 			continue;
 		}
 
-		Q_assert(instanceId == tlasInstanceDescs[instanceId].instanceId);
 		TLASInstance traceInst = {};
 		traceInst.meshBufferIndex = GetBufferIndexSRV(buffers.meshBuffer);
 		traceInst.vertexBufferIndex = GetBufferIndexSRV(buffers.vertexBuffer);
 		traceInst.indexBufferIndex = GetBufferIndexSRV(buffers.indexBuffer);
-		traceInst.cullMode = (uint32_t)tlasInstanceDescs[instanceId++].cullMode;
+		traceInst.cullMode = i;
 		*traceInstances++ = traceInst;
 	}
 	EndBufferUpload(fd.tlasInstanceBuffer);
@@ -382,6 +379,16 @@ void Raytracing::BeginFrame(bool wantUpdate)
 		desc.meshes = bucket.buildMeshes;
 		desc.meshCount = bucket.meshCount;
 		CmdCreateBLAS(&fd.dynamicBLASBuffers[i].blasBuffer, desc);
+	}
+	for(uint32_t i = 0; i < BLASBucket::Count; i++)
+	{
+		BLASBuilder& bucket = dynamicBLASes[i];
+		if(bucket.IsEmpty())
+		{
+			continue;
+		}
+
+		free(bucket.buildMeshes);
 	}
 	{
 		uint32_t instanceId = staticTLASInstanceCount;

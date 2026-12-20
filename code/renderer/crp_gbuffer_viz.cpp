@@ -227,11 +227,18 @@ void GBufferViz::DrawVizAndGUI(HTexture renderTarget)
 			case GBufferTexture::Sunlight: texture = crp.sunlightTexture; break;
 			default: Q_assert(!"Invalid G-Buffer texture index"); texture = crp.lightTexture; break;
 		}
-		ImGui::Image((ImTextureID)GetTextureIndexSRV(texture), resolution);
+		if(IsNullHandle(texture))
+		{
+			ImGui::TextUnformatted("Texture unavailable (inline raytracing disabled)");
+		}
+		else
+		{
+			ImGui::Image((ImTextureID)GetTextureIndexSRV(texture), resolution);
 
-		CmdBeginBarrier();
-		CmdTextureBarrier(texture, ResourceStates::PixelShaderAccessBit);
-		CmdEndBarrier();
+			CmdBeginBarrier();
+			CmdTextureBarrier(texture, ResourceStates::PixelShaderAccessBit);
+			CmdEndBarrier();
+		}
 	}
 	ImGui::End();
 }

@@ -313,6 +313,11 @@ void Im3D::Draw(const drawSceneViewCommand_t& cmd, HTexture colorTarget, HTextur
 				const uint32_t pointCount = (uint32_t)drawList.m_vertexCount;
 				const uint32_t indexCount = pointCount;
 				Q_assert(pointCount % 3 == 0);
+				if(vertexOffset + pointCount > MAX_VERTEX_COUNT)
+				{
+					Q_assert(!"Im3D vertex buffer overflow");
+					break;
+				}
 				memcpy(vertices, drawList.m_vertexData, (size_t)pointCount * sizeof(Im3d::VertexData));
 				SetupPipeline(vertexRC_CRP, vertexRC_GRP, ddhi, trianglePipeline, rootSignature, descriptorTables[frameIndex], vertexOffset);
 				CmdDraw(indexCount, 0);
@@ -325,6 +330,11 @@ void Im3D::Draw(const drawSceneViewCommand_t& cmd, HTexture colorTarget, HTextur
 				const uint32_t pointCount = (uint32_t)drawList.m_vertexCount;
 				const uint32_t indexCount = pointCount * 3;
 				Q_assert(pointCount % 2 == 0);
+				if(vertexOffset + pointCount > MAX_VERTEX_COUNT || indexCount > MAX_INDEX_COUNT)
+				{
+					Q_assert(!"Im3D vertex/index buffer overflow");
+					break;
+				}
 				memcpy(vertices, drawList.m_vertexData, (size_t)pointCount * sizeof(Im3d::VertexData));
 				SetupPipeline(vertexRC_CRP, vertexRC_GRP, ddhi, linePipeline, rootSignature, descriptorTables[frameIndex], vertexOffset);
 				CmdDrawIndexed(indexCount, 0, 0);
@@ -336,6 +346,11 @@ void Im3D::Draw(const drawSceneViewCommand_t& cmd, HTexture colorTarget, HTextur
 			{
 				const uint32_t pointCount = (uint32_t)drawList.m_vertexCount;
 				const uint32_t indexCount = pointCount * 6;
+				if(vertexOffset + pointCount > MAX_VERTEX_COUNT || indexCount > MAX_INDEX_COUNT)
+				{
+					Q_assert(!"Im3D vertex/index buffer overflow");
+					break;
+				}
 				memcpy(vertices, drawList.m_vertexData, (size_t)pointCount * sizeof(Im3d::VertexData));
 				SetupPipeline(vertexRC_CRP, vertexRC_GRP, ddhi, pointPipeline, rootSignature, descriptorTables[frameIndex], vertexOffset);
 				CmdDrawIndexed(indexCount, 0, 0);
